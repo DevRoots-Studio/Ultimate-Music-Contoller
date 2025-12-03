@@ -1,6 +1,6 @@
 import { Client, GatewayIntentBits } from "discord.js";
 import { CommandKit } from "commandkit";
-import { Config, Sequelize } from "./Database/index.js";
+import { Sequelize, YamlConfig } from "./Database/index.js";
 import path from "path";
 import chalk from "chalk";
 
@@ -10,7 +10,7 @@ class MainController {
   async Init() {
     console.log(chalk.cyan("Initializing Discord client..."));
     const client = new Client({ intents: Object.values(GatewayIntentBits) });
-    const token = await Config.get("controllerToken");
+    const token = await YamlConfig.get("controllerToken");
     if (token) {
       client.token = token;
       console.log(chalk.green("Token loaded successfully ✅"));
@@ -21,9 +21,9 @@ class MainController {
     }
     this.client = client;
     console.log(chalk.cyan("Loading dev IDs..."));
-    this.DevGuildsIds = (await Config.get("devGuildsIds")).filter(Boolean);
-    this.DevUsersIds = (await Config.get("devUsersIds")).filter(Boolean);
-    this.DevRolesIds = (await Config.get("devRolesIds")).filter(Boolean);
+    this.DevGuildsIds = (await YamlConfig.get("devGuildsIds"))?.filter(Boolean);
+    this.DevUsersIds = (await YamlConfig.get("devUsersIds"))?.filter(Boolean);
+    this.DevRolesIds = (await YamlConfig.get("devRolesIds"))?.filter(Boolean);
     console.log(chalk.green("Dev IDs loaded ✅"));
 
     console.log(chalk.cyan("Initializing CommandKit..."));
