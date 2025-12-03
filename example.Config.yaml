@@ -1,0 +1,12 @@
+controllerToken: ""
+devGuildsIds:
+  - ""
+devUsersIds:
+  - ""
+devRolesIds:
+  - ""
+googleApiKey: ""
+owners:
+  - ""
+port: 3000
+prefix: "!"
