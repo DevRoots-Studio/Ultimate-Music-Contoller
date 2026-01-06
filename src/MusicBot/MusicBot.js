@@ -1,0 +1,463 @@
+/**
+ * Music Bot Instance
+ * Represents a single music bot running in the server
+ */
+
+import {
+  Client,
+  GatewayIntentBits,
+  Collection,
+  ActivityType,
+} from "discord.js";
+import { DisTube } from "distube";
+import { SpotifyPlugin } from "@distube/spotify";
+import { SoundCloudPlugin } from "@distube/soundcloud";
+import YouTubePlugin from "../shared/utils/YouTubePlugin.js";
+import logger from "../shared/utils/logger.js";
+import path from "path";
+import fs from "fs";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export class MusicBot {
+  constructor(config) {
+    this.config = config; // { botId, token, serverId, ownerId, profile, subscription, manager }
+    this.client = null;
+    this.distube = null;
+    this.commands = new Collection();
+    this.aliases = new Collection();
+    this.isReady = false;
+    this.loggerPrefix = `MusicBot[${config.botId}]`;
+  }
+
+  /**
+   * Initialize the music bot
+   */
+  async initialize() {
+    try {
+      logger.custom(
+        "🎵",
+        `Initializing music bot ${this.config.botId}...`,
+        this.loggerPrefix
+      );
+
+      // Create Discord Client
+      this.client = new Client({
+        intents: [
+          GatewayIntentBits.Guilds,
+          GatewayIntentBits.GuildMessages,
+          GatewayIntentBits.MessageContent,
+          GatewayIntentBits.GuildVoiceStates,
+        ],
+      });
+
+      // Initialize DisTube
+      this.distube = new DisTube(this.client, {
+        emitAddSongWhenCreatingQueue: false,
+        emitAddListWhenCreatingQueue: false,
+        savePreviousSongs: true,
+        plugins: [
+          // new SpotifyPlugin(),
+          // new SoundCloudPlugin(),
+          new YouTubePlugin(this.config),
+        ],
+        emitNewSongOnly: true,
+        emitAddSongWhenCreatingQueue: false,
+        emitAddListWhenCreatingQueue: false,
+      });
+
+      // Load Handlers
+      await this._loadHandlers();
+
+      // Setup internal events
+      this._setupClientEvents();
+
+      logger.success(
+        `Music bot ${this.config.botId} initialized`,
+        this.loggerPrefix
+      );
+    } catch (error) {
+      logger.error(
+        `Failed to initialize music bot ${this.config.botId}`,
+        this.loggerPrefix,
+        error
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Start the bot (Login)
+   */
+  async start() {
+    try {
+      if (!this.config.token) {
+        throw new Error("Bot token is missing");
+      }
+      if (!this.config.token.includes(".")) {
+        throw new Error("Invalid token format");
+      }
+
+      logger.info("Logging in...", this.loggerPrefix);
+      await this.client.login(this.config.token);
+    } catch (error) {
+      logger.error("Failed to login", this.loggerPrefix, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Stop the bot
+   */
+  async shutdown() {
+    try {
+      logger.info("Shutting down...", this.loggerPrefix);
+      if (this.distube) {
+        try {
+          const queue = this.distube.getQueue(this.config.serverId);
+          if (queue) await queue.stop();
+        } catch (e) {
+          /* Ignore */
+        }
+      }
+      if (this.client) {
+        this.client.destroy();
+      }
+      this.isReady = false;
+      logger.success("Bot shut down successfully", this.loggerPrefix);
+    } catch (error) {
+      logger.error("Error during shutdown", this.loggerPrefix, error);
+    }
+  }
+
+  /**
+   * Update bot profile/customization
+   */
+  async updateProfile(profile) {
+    try {
+      const oldProfile = { ...this.config.profile };
+      this.config.profile = { ...this.config.profile, ...profile };
+      if (!this.client.user) return;
+
+      // Update Name
+      if (
+        this.config.profile.name &&
+        this.config.profile.name !== this.client.user.username
+      ) {
+        try {
+          logger.info(
+            `Attempting to update name to: ${this.config.profile.name}`,
+            this.loggerPrefix
+          );
+          await this.client.user.setUsername(this.config.profile.name);
+          logger.success(
+            `Updated bot name to: ${this.config.profile.name}`,
+            this.loggerPrefix
+          );
+        } catch (err) {
+          logger.warn(
+            `Failed to update bot name: ${err.message}`,
+            this.loggerPrefix
+          );
+
+          // Handle Name Collision or Rate Limit
+          if (
+            err.message.includes("Too many users have this username") ||
+            err.code === 50035
+          ) {
+            try {
+              const randomNum = Math.floor(1000 + Math.random() * 9000); // 4 digit random
+              const newName = `DevRoots Music Bot ${randomNum}`;
+              logger.info(
+                `Name collision detected. Retrying with default name: ${newName}`,
+                this.loggerPrefix
+              );
+              await this.client.user.setUsername(newName);
+              // Update local config to reflect the forced change
+              this.config.profile.name = newName;
+              logger.success(
+                `Successfully updated bot name to fallback: ${newName}`,
+                this.loggerPrefix
+              );
+            } catch (retryErr) {
+              logger.error(
+                `Failed to apply fallback name: ${retryErr.message}`,
+                this.loggerPrefix
+              );
+            }
+          }
+        }
+      }
+
+      // Update Avatar
+      if (
+        this.config.profile.avatarUrl &&
+        (this.config.profile.avatarUrl !== oldProfile.avatarUrl ||
+          !this.client.user.avatar)
+      ) {
+        try {
+          logger.info(
+            `Attempting to update avatar from: ${this.config.profile.avatarUrl}`,
+            this.loggerPrefix
+          );
+
+          // Fetch the image first to ensure it's valid and get the buffer
+          const response = await fetch(this.config.profile.avatarUrl);
+          if (!response.ok) {
+            throw new Error(
+              `Failed to fetch avatar image: ${response.statusText}`
+            );
+          }
+
+          const arrayBuffer = await response.arrayBuffer();
+          const buffer = Buffer.from(arrayBuffer);
+
+          await this.client.user.setAvatar(buffer);
+          logger.success(`Updated bot avatar successfully`, this.loggerPrefix);
+        } catch (err) {
+          logger.warn(
+            `Failed to update bot avatar: ${err.message}`,
+            this.loggerPrefix
+          );
+        }
+      }
+
+      this._updatePresence();
+    } catch (error) {
+      logger.error("Failed to update bot profile", this.loggerPrefix, error);
+    }
+  }
+
+  isOnline() {
+    return this.isReady && this.client?.isReady();
+  }
+
+  /**
+   * Load commands, buttons, and events
+   * @private
+   */
+  async _loadHandlers() {
+    // Load Commands
+    const commandsPath = path.join(__dirname, "commands");
+    if (fs.existsSync(commandsPath)) {
+      const commandFiles = fs
+        .readdirSync(commandsPath)
+        .filter((file) => file.endsWith(".js"));
+      for (const file of commandFiles) {
+        const filePath = path.join(commandsPath, file);
+        try {
+          const { default: command } = await import(`file://${filePath}`);
+          if (command && command.name) {
+            this.commands.set(command.name, command);
+            if (command.aliases && Array.isArray(command.aliases)) {
+              command.aliases.forEach((alias) =>
+                this.aliases.set(alias, command.name)
+              );
+            }
+            logger.debug(`Loaded command: ${command.name}`, this.loggerPrefix);
+          }
+        } catch (err) {
+          logger.error(
+            `Failed to load command ${file}`,
+            this.loggerPrefix,
+            err
+          );
+        }
+      }
+    }
+
+    // Load Events
+    const eventsPath = path.join(__dirname, "events");
+    if (fs.existsSync(eventsPath)) {
+      const eventFiles = fs
+        .readdirSync(eventsPath)
+        .filter((file) => file.endsWith(".js"));
+      for (const file of eventFiles) {
+        const filePath = path.join(eventsPath, file);
+        try {
+          const { default: event } = await import(`file://${filePath}`);
+          if (event && event.name) {
+            if (event.type === "distube") {
+              this.distube.on(event.name, (...args) =>
+                event.execute(...args, this)
+              );
+            } else {
+              this.client.on(event.name, (...args) =>
+                event.execute(...args, this)
+              );
+            }
+            logger.debug(`Loaded event: ${event.name}`, this.loggerPrefix);
+          }
+        } catch (err) {
+          logger.error(`Failed to load event ${file}`, this.loggerPrefix, err);
+        }
+      }
+    }
+  }
+
+  /**
+   * Setup client events
+   * @private
+   */
+  _setupClientEvents() {
+    this.client.once("clientReady", async () => {
+      this.isReady = true;
+      logger.custom(
+        "🚀",
+        `Bot is ready! Logged in as ${this.client.user.tag}`,
+        this.loggerPrefix
+      );
+      await this.updateProfile(this.config.profile);
+      this._joinPersistentChannel();
+    });
+
+    this.client.on("error", (err) =>
+      logger.error("Discord Client Error", this.loggerPrefix, err)
+    );
+
+    // Message Command Handler (Enhanced Multi-Bot Logic)
+    this.client.on("messageCreate", async (message) => {
+      if (message.author.bot || !message.guild) return;
+
+      const prefix = this.config.profile.prefix || "!";
+      if (!message.content.startsWith(prefix)) return;
+
+      const userVoiceChannel = message.member?.voice?.channel;
+      // Only care about allocation for voice-related commands usually, but simple check:
+      // If user is in voice, and I am in voice with them, I MUST respond.
+      // If I am in voice with SOMEONE ELSE, I MUST IGNORE.
+
+      if (userVoiceChannel) {
+        const myChannelId = message.guild.members.me?.voice?.channelId;
+
+        // 1. Am I in the user's channel?
+        if (myChannelId && myChannelId === userVoiceChannel.id) {
+          // YES. I am the designated bot. Proceed.
+        }
+        // 2. Am I in a DIFFERENT channel?
+        else if (myChannelId && myChannelId !== userVoiceChannel.id) {
+          // YES. I am busy. Ignore.
+          return;
+        }
+        // 3. I am free. But is ANOTHER bot already there?
+        else {
+          // Check siblings
+          if (this.config.manager) {
+            const allBots = this.config.manager.getAllBots();
+            const siblingInChannel = allBots.find(
+              (b) =>
+                b.config.botId !== this.config.botId &&
+                b.client.guilds.cache.get(message.guild.id)?.members.me?.voice
+                  ?.channelId === userVoiceChannel.id
+            );
+
+            if (siblingInChannel) {
+              // Another bot is already handling this user. Ignore.
+              return;
+            }
+
+            // 4. No bot is there. Allocation Logic.
+            // I need to know if I am the "Best Match".
+            // Filter free bots in this guild
+            const freeBots = allBots.filter(
+              (b) =>
+                !b.client.guilds.cache.get(message.guild.id)?.members.me?.voice
+                  ?.channelId
+            );
+
+            // Sort by ID to ensure all bots agree on the winner deterministically
+            freeBots.sort((a, b) =>
+              a.config.botId.localeCompare(b.config.botId)
+            );
+
+            if (
+              freeBots.length > 0 &&
+              freeBots[0].config.botId !== this.config.botId
+            ) {
+              // I am NOT the winner. The other bot (index 0) will handle this.
+              return;
+            }
+
+            // If I am here, I am the winner (or the only one). Proceed.
+          }
+        }
+      }
+
+      // --- EXECUTE COMMAND ---
+      const args = message.content.slice(prefix.length).trim().split(/ +/);
+      const cmdName = args.shift().toLowerCase();
+      const commandName = this.commands.has(cmdName)
+        ? cmdName
+        : this.aliases.get(cmdName);
+      const command = this.commands.get(commandName);
+
+      if (!command) return;
+
+      try {
+        if (
+          command.ownerOnly &&
+          message.author.id !== this.config.ownerId &&
+          !this.config.subscription.ownerId === message.author.id
+        ) {
+          return message.reply("❌ This command is for the bot owner only.");
+        }
+        await command.execute(message, args, this);
+      } catch (error) {
+        logger.error(
+          `Error executing command ${cmdName}`,
+          this.loggerPrefix,
+          error
+        );
+        message.reply("❌ An error occurred while executing that command.");
+      }
+    });
+
+    // Button/Interaction Handler
+    this.client.on("interactionCreate", async (interaction) => {
+      if (!interaction.isButton()) return;
+      try {
+        const buttonsPath = path.join(__dirname, "buttons");
+        const buttonAction = interaction.customId.split("_")[0];
+        const buttonFile = path.join(buttonsPath, `${buttonAction}.js`);
+        if (fs.existsSync(buttonFile)) {
+          const { default: button } = await import(`file://${buttonFile}`);
+          await button.execute(interaction, this);
+        }
+      } catch (err) {}
+    });
+  }
+
+  _updatePresence() {
+    if (!this.client.user) return;
+    const ActivityText = this.config.profile.activity || "Music";
+    this.client.user.setPresence({
+      activities: [{ name: ActivityText, type: ActivityType.Listening }],
+      status: "online",
+    });
+  }
+
+  async _joinPersistentChannel() {
+    const permChannelId = this.config.profile.permChannelId;
+    if (!permChannelId) return;
+    try {
+      const channel = await this.client.channels.fetch(permChannelId);
+      if (channel && channel.isVoiceBased()) {
+        logger.info(
+          `Joining persistent channel ${permChannelId}...`,
+          this.loggerPrefix
+        );
+        this.distube.voices.join(channel);
+      }
+    } catch (error) {
+      logger.warn(
+        `Failed to join persistent channel`,
+        this.loggerPrefix,
+        error
+      );
+    }
+  }
+}
+
+export default MusicBot;

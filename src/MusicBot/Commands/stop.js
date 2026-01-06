@@ -1,0 +1,23 @@
+export default {
+  name: "stop",
+  aliases: ["leave", "dc", "disconnect"],
+  description: "Stop music and leave the channel",
+  execute: async (message, args, bot) => {
+    const queue = bot.distube.getQueue(message);
+
+    if (!queue) {
+      // Even if no queue, force leave if connected
+      const voiceConnection = bot.distube.voices.get(message);
+      if (voiceConnection) {
+        voiceConnection.leave();
+        return message.reply("👋 | Disconnected!");
+      }
+      return message.reply("❌ | There is nothing playing!");
+    }
+
+    queue.stop();
+    // optionally leave:
+    // bot.distube.voices.leave(message);
+    message.reply("🛑 | Stopped the music and cleared the queue!");
+  },
+};

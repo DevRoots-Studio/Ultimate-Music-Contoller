@@ -1,0 +1,27 @@
+export default {
+  name: "queue",
+  aliases: ["q", "list"],
+  description: "Show the music queue",
+  execute: async (message, args, bot) => {
+    const queue = bot.distube.getQueue(message);
+    if (!queue) return message.reply("❌ | There is nothing playing!");
+
+    const q = queue.songs
+      .map(
+        (song, i) =>
+          `${i === 0 ? "Playing:" : `${i}.`} ${song.name} - \`${
+            song.formattedDuration
+          }\``
+      )
+      .join("\n");
+
+    // Basic handling for long queues (first 15 songs)
+    const qSplitted = q.split("\n").slice(0, 15).join("\n");
+
+    message.reply(
+      `**Server Queue**\n${qSplitted}\n${
+        queue.songs.length > 15 ? `...and ${queue.songs.length - 15} more` : ""
+      }`
+    );
+  },
+};

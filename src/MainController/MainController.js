@@ -1,0 +1,341 @@
+/**
+ * Main Controller
+ * Central orchestrator for the Music Controller system
+ * Manages subscriptions and coordinates sub-controllers
+ */
+
+import { Client, GatewayIntentBits, ActivityType } from "discord.js";
+import logger from "../shared/utils/logger.js";
+import Config from "../config/config.js";
+import DatabaseService from "../shared/database/DatabaseService.js";
+import SubscriptionManager from "./managers/SubscriptionManager.js";
+import SubControllerManager from "./managers/SubControllerManager.js";
+import LicenseManager from "./managers/LicenseManager.js";
+import BotProfileManager from "./managers/BotProfileManager.js";
+import NotificationService from "./services/NotificationService.js";
+
+export class MainController {
+  constructor() {
+    this.client = null;
+    this.isInitialized = false;
+    this.isShuttingDown = false;
+
+    // Managers
+    this.subscriptionManager = null;
+    this.subControllerManager = null;
+    this.licenseManager = null;
+    this.botProfileManager = null;
+
+    // Services
+    this.notificationService = null;
+
+    // Bind shutdown handlers
+    this._setupShutdownHandlers();
+  }
+
+  /**
+   * Initialize the Main Controller
+   */
+  async initialize() {
+    try {
+      logger.custom("🚀", "Initializing Main Controller...", "MainController");
+
+      // Initialize database service
+      await DatabaseService.initialize();
+
+      // Load configuration from database
+      await this._loadConfiguration();
+
+      // Create Discord client
+      this.client = new Client({
+        intents: [
+          GatewayIntentBits.Guilds,
+          GatewayIntentBits.GuildMessages,
+          GatewayIntentBits.MessageContent,
+        ],
+      });
+
+      // Setup Discord event handlers
+      this._setupDiscordEvents();
+
+      // Attach MainController to client for access in commands
+      this.client.mainController = this;
+
+      // Initialize CommandKit
+      const { CommandKit } = await import("commandkit");
+      const { fileURLToPath } = await import("url");
+      const path = await import("path");
+      const __filename = fileURLToPath(import.meta.url);
+      const __dirname = path.dirname(__filename);
+
+      new CommandKit({
+        client: this.client,
+        commandsPath: path.join(__dirname, "commands"),
+        eventsPath: path.join(__dirname, "events"),
+        validationsPath: path.join(__dirname, "validations"),
+        devUserIds: Config.PERMISSIONS.OWNER_IDS,
+        bulkRegister: true,
+      });
+
+      // Initialize managers
+      await this._initializeManagers();
+
+      // Initialize services
+      await this._initializeServices();
+
+      // Login to Discord
+      const token = await DatabaseService.get("config", "token");
+      if (!token) {
+        throw new Error("Bot token not found in configuration");
+      }
+
+      await this.client.login(token);
+
+      this.isInitialized = true;
+      logger.custom(
+        "✅",
+        "Main Controller initialized successfully!",
+        "MainController"
+      );
+    } catch (error) {
+      logger.failure(
+        "Failed to initialize Main Controller",
+        "MainController",
+        error
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Load configuration from database
+   * @private
+   */
+  async _loadConfiguration() {
+    try {
+      logger.debug("Loading configuration from database...", "MainController");
+
+      // Load owner IDs
+      const owners = await DatabaseService.get("config", "owners");
+      if (owners && Array.isArray(owners)) {
+        Config.PERMISSIONS.OWNER_IDS = owners;
+        logger.info(`Loaded ${owners.length} owner IDs`, "MainController");
+      }
+
+      // Load other config as needed
+      const embedColor = await DatabaseService.get("config", "color");
+      if (embedColor) {
+        Config.DISCORD.EMBED_COLORS.DEFAULT = embedColor;
+      }
+    } catch (error) {
+      logger.warn(
+        "Failed to load some configuration, using defaults",
+        "MainController",
+        error
+      );
+    }
+  }
+
+  /**
+   * Initialize all managers
+   * @private
+   */
+  async _initializeManagers() {
+    logger.debug("Initializing managers...", "MainController");
+
+    // Subscription Manager
+    this.subscriptionManager = new SubscriptionManager(this);
+    await this.subscriptionManager.initialize();
+
+    // SubController Manager
+    this.subControllerManager = new SubControllerManager(this);
+    await this.subControllerManager.initialize();
+
+    // License Manager
+    this.licenseManager = new LicenseManager(this);
+    await this.licenseManager.initialize();
+
+    // Bot Profile Manager
+    this.botProfileManager = new BotProfileManager(this);
+    await this.botProfileManager.initialize();
+
+    logger.success("All managers initialized", "MainController");
+  }
+
+  /**
+   * Initialize all services
+   * @private
+   */
+  async _initializeServices() {
+    logger.debug("Initializing services...", "MainController");
+
+    // Notification Service
+    this.notificationService = new NotificationService(this);
+    await this.notificationService.initialize(this.client);
+
+    logger.success("All services initialized", "MainController");
+  }
+
+  /**
+   * Setup Discord client event handlers
+   * @private
+   */
+  _setupDiscordEvents() {
+    this.client.once("clientReady", async () => {
+      logger.custom(
+        "🤖",
+        `Logged in as ${this.client.user.tag}`,
+        "MainController"
+      );
+
+      // Set bot presence
+      this.client.user.setPresence({
+        status: Config.DISCORD.PRESENCE.STATUS,
+        activities: [
+          {
+            name: Config.DISCORD.PRESENCE.ACTIVITY_NAME,
+            type: ActivityType[Config.DISCORD.PRESENCE.ACTIVITY_TYPE],
+          },
+        ],
+      });
+
+      logger.success("Main Controller is ready!", "MainController");
+    });
+
+    this.client.on("error", (error) => {
+      logger.error("Discord client error", "MainController", error);
+    });
+
+    this.client.on("warn", (warning) => {
+      logger.warn(warning, "MainController");
+    });
+
+    // Handle disconnections
+    this.client.on("shardDisconnect", (event) => {
+      logger.warn(`Shard disconnected: ${event.code}`, "MainController");
+    });
+
+    this.client.on("shardResume", () => {
+      logger.info("Shard resumed", "MainController");
+    });
+  }
+
+  /**
+   * Setup graceful shutdown handlers
+   * @private
+   */
+  _setupShutdownHandlers() {
+    const shutdownHandler = async (signal) => {
+      if (this.isShuttingDown) return;
+      this.isShuttingDown = true;
+
+      logger.custom(
+        "🛑",
+        `Received ${signal} - Initiating graceful shutdown...`,
+        "MainController"
+      );
+      await this.shutdown();
+      process.exit(0);
+    };
+
+    process.on("SIGINT", () => shutdownHandler("SIGINT"));
+    process.on("SIGTERM", () => shutdownHandler("SIGTERM"));
+
+    // Handle uncaught errors
+    process.on("unhandledRejection", (error) => {
+      logger.error("Unhandled Promise Rejection", "MainController", error);
+    });
+
+    process.on("uncaughtException", (error) => {
+      logger.error("Uncaught Exception", "MainController", error);
+      this.shutdown().then(() => process.exit(1));
+    });
+  }
+
+  /**
+   * Check if user is an owner
+   * @param {string} userId - Discord user ID
+   * @returns {boolean} True if user is an owner
+   */
+  isOwner(userId) {
+    return Config.PERMISSIONS.OWNER_IDS.includes(userId);
+  }
+
+  /**
+   * Get system statistics
+   * @returns {Object} System statistics
+   */
+  async getStatistics() {
+    try {
+      const subControllerStats = this.subControllerManager.getStatistics();
+      const activeSubscriptions =
+        await this.subscriptionManager.getActiveSubscriptions();
+      const expiredSubscriptions =
+        await this.subscriptionManager.getExpiredSubscriptions();
+
+      return {
+        subControllers: subControllerStats,
+        subscriptions: {
+          active: activeSubscriptions.length,
+          expired: expiredSubscriptions.length,
+          total: activeSubscriptions.length + expiredSubscriptions.length,
+        },
+        uptime: process.uptime(),
+        memoryUsage: process.memoryUsage(),
+      };
+    } catch (error) {
+      logger.error("Failed to get statistics", "MainController", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Graceful shutdown
+   */
+  async shutdown() {
+    try {
+      logger.custom(
+        "🔄",
+        "Starting graceful shutdown sequence...",
+        "MainController"
+      );
+
+      // Stop managers
+      if (this.subscriptionManager) {
+        await this.subscriptionManager.shutdown();
+      }
+
+      if (this.subControllerManager) {
+        await this.subControllerManager.shutdown();
+      }
+
+      if (this.licenseManager) {
+        await this.licenseManager.shutdown();
+      }
+
+      if (this.botProfileManager) {
+        await this.botProfileManager.shutdown();
+      }
+
+      // Stop services
+      if (this.notificationService) {
+        await this.notificationService.shutdown();
+      }
+
+      // Close database connections
+      await DatabaseService.close();
+
+      // Destroy Discord client
+      if (this.client) {
+        this.client.destroy();
+      }
+
+      logger.success("Main Controller shutdown complete", "MainController");
+    } catch (error) {
+      logger.error("Error during shutdown", "MainController", error);
+      throw error;
+    }
+  }
+}
+
+export default MainController;

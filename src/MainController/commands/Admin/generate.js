@@ -1,0 +1,60 @@
+import { SlashCommandBuilder } from "discord.js";
+
+export const data = new SlashCommandBuilder()
+  .setName("generate")
+  .setDescription("Generate a new license key (Owner Only)")
+  .addStringOption((option) =>
+    option
+      .setName("duration")
+      .setDescription("Duration (e.g. 1mo, 1y, 7d)")
+      .setRequired(true)
+  )
+  .addIntegerOption((option) =>
+    option
+      .setName("uses")
+      .setDescription("Max uses (Default: 1)")
+      .setRequired(false)
+  )
+  .addStringOption((option) =>
+    option.setName("note").setDescription("Optional note").setRequired(false)
+  );
+
+export async function run({ interaction, client }) {
+  const mainController = client.mainController;
+
+  // Check permissions
+  if (!mainController.isOwner(interaction.user.id)) {
+    return interaction.reply({
+      content: "❌ You do not have permission to use this command.",
+      ephemeral: true,
+    });
+  }
+
+  await interaction.deferReply({ ephemeral: true });
+
+  const duration = interaction.options.getString("duration");
+  const maxUses = interaction.options.getInteger("uses") || 1;
+  const note = interaction.options.getString("note") || "";
+
+  try {
+    const license = await mainController.licenseManager.createLicense(
+      duration,
+      maxUses,
+      note,
+      interaction.user.id
+    );
+
+    await interaction.editReply({
+      content: `✅ **License Generated!**\nCode: \`${
+        license.code
+      }\`\nDuration: \`${license.duration}\`\nUses: ${license.maxUses}\nNote: ${
+        license.note || "None"
+      }`,
+    });
+  } catch (error) {
+    console.error(error);
+    await interaction.editReply(
+      "❌ Failed to generate license: " + error.message
+    );
+  }
+}
