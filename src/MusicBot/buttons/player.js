@@ -30,12 +30,16 @@ export default {
         case "player_pause":
           if (queue.paused) {
             queue.resume();
-            // You could update the embed here to change button style if you want, but deferUpdate keeps it simple
             interaction.followUp({ content: "▶️ | Resumed!", ephemeral: true });
           } else {
             queue.pause();
             interaction.followUp({ content: "⏸️ | Paused!", ephemeral: true });
           }
+          // update the player message so button style/emoji can reflect state
+          try {
+            const { default: updatePlayingMessage } = await import("../Events/updatePlayingMessage.js");
+            await updatePlayingMessage(queue);
+          } catch (err) {}
           break;
 
         case "player_skip":
@@ -58,20 +62,113 @@ export default {
           break;
 
         case "player_loop":
-          // Toggle Loop
-          const mode = queue.setRepeatMode(
-            queue.repeatMode + 1 > 2 ? 0 : queue.repeatMode + 1
-          );
-          const modeStr = mode === 2 ? "Queue" : mode === 1 ? "Song" : "Off";
-          interaction.followUp({
-            content: `🔁 | Loop: **${modeStr}**`,
-            ephemeral: true,
-          });
+        case "player_repeat":
+          // Toggle Loop (repeat)
+          try {
+            // Prefer distube helper if available
+            if (bot.distube && typeof bot.distube.setRepeatMode === "function") {
+              bot.distube.setRepeatMode(interaction);
+            } else {
+              queue.setRepeatMode(queue.repeatMode + 1 > 2 ? 0 : queue.repeatMode + 1);
+            }
+            const mode = queue.repeatMode;
+            const modeStr = mode === 2 ? "Queue" : mode === 1 ? "Song" : "Off";
+            interaction.followUp({ content: `🔁 | Loop: **${modeStr}**`, ephemeral: true });
+            const { default: updatePlayingMessage } = await import("../Events/updatePlayingMessage.js");
+            await updatePlayingMessage(queue);
+          } catch (err) {
+            interaction.followUp({ content: `❌ | Error toggling loop`, ephemeral: true });
+          }
           break;
+
+        case "player_shuffle":
+          queue.shuffle();
+          interaction.followUp({ content: "🔀 | Shuffled the queue!", ephemeral: true });
+          break;
+
+        case "player_autoplay":
+          try {
+            await queue.toggleAutoplay?.();
+            interaction.followUp({ content: `🔂 | Autoplay: **${queue.autoplay ? "On" : "Off"}**`, ephemeral: true });
+            const { default: updatePlayingMessage } = await import("../Events/updatePlayingMessage.js");
+            await updatePlayingMessage(queue);
+          } catch (err) {
+            interaction.followUp({ content: `❌ | Error toggling autoplay`, ephemeral: true });
+          }
+          break;
+
+        case "player_volumeDown":
+          {
+            const newVol = Math.max(0, queue.volume - 10);
+            queue.setVolume(newVol);
+            interaction.followUp({ content: `🔉 | Volume: \`${newVol}%\``, ephemeral: true });
+            const { default: updatePlayingMessage } = await import("../Events/updatePlayingMessage.js");
+            await updatePlayingMessage(queue);
+          }
+          break;
+
+        case "player_volumeUp":
+          {
+            const newVol = Math.min(100, queue.volume + 10);
+            queue.setVolume(newVol);
+            interaction.followUp({ content: `🔊 | Volume: \`${newVol}%\``, ephemeral: true });
+            const { default: updatePlayingMessage } = await import("../Events/updatePlayingMessage.js");
+            await updatePlayingMessage(queue);
+          }
+          break;
+
+        case "player_queueInfo":
+          {
+            const currentSong = queue.songs[0];
+            const queueEmbed = {
+              title: `📑 Current Queue`,
+              description: `**Now:** [${currentSong.name}](${currentSong.url}) - \`${currentSong.formattedDuration}\` - Requested by ${currentSong.user}`,
+              thumbnail: { url: currentSong.thumbnail },
+              fields: [
+                { name: "Total Tracks", value: `${queue.songs.length}`, inline: true },
+                { name: "Total Duration", value: `${queue.formattedDuration || "-"}`, inline: true },
+              ],
+            };
+            const nextSongs = queue.songs.slice(1, 6).map((s, i) => `**${i + 1}.** [${s.name}](${s.url}) - \`${s.formattedDuration}\``).join("\n");
+            if (nextSongs) queueEmbed.fields.push({ name: "Up Next (first 5)", value: nextSongs });
+            interaction.followUp({ embeds: [queueEmbed], ephemeral: true });
+          }
+          break;
+
+        case "player_info":
+          interaction.followUp({ content: "🔎 | Bot info", ephemeral: true });
+          break;
+
+        case "player_rewind10":
+          try {
+            const currentTime = queue.currentTime || 0;
+            const newTime = Math.max(0, currentTime - 10);
+            await queue.seek(newTime);
+            const fmt = (bot.distube?.util?.formatTime || bot.distube?.utils?.formatTime || ((n) => n));
+            interaction.followUp({ content: `⏪ | Rewinded 10s to: \`${fmt(newTime)}\``, ephemeral: true });
+          } catch (e) {
+            interaction.followUp({ content: `❌ | Failed to rewind: ${e?.message || e}`, ephemeral: true });
+          }
+          break;
+
+        case "player_forward10":
+          try {
+            const currentTime = queue.currentTime || 0;
+            const duration = queue.songs[0]?.duration || 0;
+            const newTime = Math.min(duration, currentTime + 10);
+            await queue.seek(newTime);
+            const fmtF = (bot.distube?.util?.formatTime || bot.distube?.utils?.formatTime || ((n) => n));
+            interaction.followUp({ content: `⏩ | Forwarded 10s to: \`${fmtF(newTime)}\``, ephemeral: true });
+          } catch (e) {
+            interaction.followUp({ content: `❌ | Failed to forward: ${e?.message || e}`, ephemeral: true });
+          }
+          break;
+
+        default:
+          interaction.followUp({ content: "❌ | Unknown action", ephemeral: true });
       }
     } catch (error) {
       console.error(error);
-      // interaction.followUp({ content: '❌ | Error executing command', ephemeral: true });
     }
   },
 };

@@ -56,7 +56,7 @@ export default {
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId("player_pause")
-        .setEmoji("⏯️")
+        .setEmoji(queue.paused ? "▶️" : "⏸️")
         .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId("player_skip")
