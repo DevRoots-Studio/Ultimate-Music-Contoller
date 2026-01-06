@@ -1,0 +1,19 @@
+{
+    "list": [
+        {
+            "code": "VAS-C209D7CDD740",
+            "duration": "1y",
+            "maxUses": 1,
+            "usedCount": 1,
+            "note": "for testing",
+            "createdAt": "2026-01-06T15:16:23.441Z",
+            "createdBy": "1243122562553090071",
+            "status": "used",
+            "usedBy": [
+                "1243122562553090071"
+            ],
+            "lastUsedAt": "2026-01-06T15:18:00.547Z",
+            "lastUsedBy": "1243122562553090071"
+        }
+    ]
+}

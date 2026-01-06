@@ -1,0 +1,29 @@
+{
+  "ignore": [
+    "node_modules",
+    "dist",
+    "build",
+    "logs",
+    "logs/*",
+    "logs/**/*",
+
+    "src/Database/Data/*",
+    "src/Frontend/*",
+    "src/Frontend/**/*",
+    "src/Database/Data/**/*",
+    "src/Database/Data/Config.json",
+    "src/Database/Data/Database.sqlite",
+
+    "Plugins/**/node_modules/**",
+    "Plugins/**/package.json",
+    "Plugins/**/package-lock.json",
+    "Plugins/**/pnpm-lock.yaml",
+    "Plugins/**/yarn.lock",
+
+    "Servers/**/node_modules/**",
+    "Servers/**/package.json",
+    "Servers/**/package-lock.json",
+    "Servers/**/pnpm-lock.yaml",
+    "Servers/**/yarn.lock"
+  ]
+}
