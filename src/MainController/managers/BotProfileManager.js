@@ -33,7 +33,7 @@ export class BotProfileManager {
       logger.error(
         `Failed to get bot profile for ${botId}`,
         "BotProfileManager",
-        error
+        error,
       );
       throw error;
     }
@@ -75,7 +75,7 @@ export class BotProfileManager {
       logger.error(
         `Failed to update bot profile for ${botId}`,
         "BotProfileManager",
-        error
+        error,
       );
       throw error;
     }
@@ -176,7 +176,7 @@ export class BotProfileManager {
     try {
       const subscriptions =
         await this.mainController.subscriptionManager.getUserSubscriptions(
-          ownerId
+          ownerId,
         );
       const profiles = [];
 
@@ -195,7 +195,7 @@ export class BotProfileManager {
       logger.error(
         "Failed to get user bot profiles",
         "BotProfileManager",
-        error
+        error,
       );
       throw error;
     }
@@ -210,7 +210,7 @@ export class BotProfileManager {
     try {
       const subscriptions =
         await this.mainController.subscriptionManager.getServerSubscriptions(
-          serverId
+          serverId,
         );
       const profiles = [];
 
@@ -229,7 +229,7 @@ export class BotProfileManager {
       logger.error(
         "Failed to get server bot profiles",
         "BotProfileManager",
-        error
+        error,
       );
       throw error;
     }
@@ -264,19 +264,15 @@ export class BotProfileManager {
         await this.mainController.subscriptionManager.getSubscription(botId);
       if (!subscription) return;
 
-      await this.mainController.subControllerManager._sendCommandToSubController(
+      await this.mainController.subControllerManager.sendProfileUpdate(
+        botId,
         subscription.serverId,
-        {
-          type: "UPDATE_BOT_PROFILE",
-          botId,
-          profile,
-          timestamp: new Date().toISOString(),
-        }
+        profile,
       );
     } catch (error) {
       logger.debug(
         "Could not send profile update command",
-        "BotProfileManager"
+        "BotProfileManager",
       );
     }
   }

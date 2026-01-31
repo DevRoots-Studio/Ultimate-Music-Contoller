@@ -1,6 +1,6 @@
 export default {
   name: "autoplay",
-  aliases: ["ap"],
+  aliases: ["ap", "auto", "تلقائي"],
   description: "Toggle autoplay mode",
   execute: async (message, args, bot) => {
     const queue = bot.distube.getQueue(message);

@@ -1,5 +1,6 @@
 export default {
   name: "pause",
+  aliases: ["وقف", "stop"],
   description: "Pause the current song",
   execute: async (message, args, bot) => {
     const queue = bot.distube.getQueue(message);

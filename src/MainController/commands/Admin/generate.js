@@ -1,4 +1,4 @@
-import { SlashCommandBuilder } from "discord.js";
+import { SlashCommandBuilder, MessageFlags } from "discord.js";
 
 export const data = new SlashCommandBuilder()
   .setName("generate")
@@ -7,16 +7,16 @@ export const data = new SlashCommandBuilder()
     option
       .setName("duration")
       .setDescription("Duration (e.g. 1mo, 1y, 7d)")
-      .setRequired(true)
+      .setRequired(true),
   )
   .addIntegerOption((option) =>
     option
       .setName("uses")
       .setDescription("Max uses (Default: 1)")
-      .setRequired(false)
+      .setRequired(false),
   )
   .addStringOption((option) =>
-    option.setName("note").setDescription("Optional note").setRequired(false)
+    option.setName("note").setDescription("Optional note").setRequired(false),
   );
 
 export async function run({ interaction, client }) {
@@ -26,11 +26,11 @@ export async function run({ interaction, client }) {
   if (!mainController.isOwner(interaction.user.id)) {
     return interaction.reply({
       content: "❌ You do not have permission to use this command.",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
   }
 
-  await interaction.deferReply({ ephemeral: true });
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   const duration = interaction.options.getString("duration");
   const maxUses = interaction.options.getInteger("uses") || 1;
@@ -41,7 +41,7 @@ export async function run({ interaction, client }) {
       duration,
       maxUses,
       note,
-      interaction.user.id
+      interaction.user.id,
     );
 
     await interaction.editReply({
@@ -54,7 +54,7 @@ export async function run({ interaction, client }) {
   } catch (error) {
     console.error(error);
     await interaction.editReply(
-      "❌ Failed to generate license: " + error.message
+      "❌ Failed to generate license: " + error.message,
     );
   }
 }

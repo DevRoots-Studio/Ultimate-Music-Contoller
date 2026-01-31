@@ -1,6 +1,6 @@
 export default {
   name: "volume",
-  aliases: ["v", "vol"],
+  aliases: ["v", "vol", "صوت", "ص"],
   description: "Change the volume",
   execute: async (message, args, bot) => {
     const queue = bot.distube.getQueue(message);
