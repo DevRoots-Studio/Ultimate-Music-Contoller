@@ -4,6 +4,7 @@ import {
   TextInputBuilder,
   TextInputStyle,
   StringSelectMenuBuilder,
+  MessageFlags,
 } from "discord.js";
 import DatabaseService from "../../../shared/database/DatabaseService.js";
 
@@ -63,13 +64,13 @@ export default async function (interaction, client) {
       // Get user's bots
       const userSubs =
         await mainController.subscriptionManager.getUserSubscriptions(
-          interaction.user.id
+          interaction.user.id,
         );
 
       if (userSubs.length === 0) {
         return interaction.reply({
           content: "❌ You do not have any existing bots to extend.",
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
 
@@ -82,7 +83,7 @@ export default async function (interaction, client) {
             label: `Bot ID: ${sub.botId}`,
             description: `Expires: ${sub.endDate}`,
             value: sub.botId,
-          }))
+          })),
         );
 
       const row = new ActionRowBuilder().addComponents(select);
@@ -90,7 +91,7 @@ export default async function (interaction, client) {
       await interaction.reply({
         content: "Select the bot you want to extend:",
         components: [row],
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
   }
@@ -98,7 +99,7 @@ export default async function (interaction, client) {
   // === MODALS ===
   if (interaction.isModalSubmit()) {
     if (customId.startsWith("modal_redeem_create_")) {
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const code = customId.replace("modal_redeem_create_", "");
 
       const botId = interaction.fields.getTextInputValue("botId");
@@ -110,7 +111,7 @@ export default async function (interaction, client) {
         const licenseResult =
           await mainController.licenseManager.validateAndUseLicense(
             code,
-            interaction.user.id
+            interaction.user.id,
           );
 
         // 2. Create Subscription
@@ -119,7 +120,7 @@ export default async function (interaction, client) {
             botId,
             serverId,
             interaction.user.id,
-            licenseResult.duration
+            licenseResult.duration,
           );
 
         // 3. Save Token
@@ -136,7 +137,7 @@ export default async function (interaction, client) {
         // 4. Create Default Profile
         await mainController.botProfileManager.updateBotName(
           botId,
-          "Music Bot"
+          "Music Bot",
         ); // Sets default entry
 
         // 5. Start the bot locally
@@ -144,7 +145,7 @@ export default async function (interaction, client) {
         await mainController.subControllerManager.startBotInServer(
           botId,
           serverId,
-          newSubscription
+          newSubscription,
         );
         // Wait, startBotInServer sends a command.
         // The SubController will fetch the new subscription from DB when it receives START_BOT?
@@ -152,7 +153,7 @@ export default async function (interaction, client) {
         // So we just need to send the signal.
 
         await interaction.editReply(
-          `✅ **Success!**\nBot Created & Subscription Activated!\nID: \`${botId}\`\nDuration: \`${licenseResult.duration}\`\n\nCommand sent to server. Bot should start shortly.`
+          `✅ **Success!**\nBot Created & Subscription Activated!\nID: \`${botId}\`\nDuration: \`${licenseResult.duration}\`\n\nCommand sent to server. Bot should start shortly.`,
         );
       } catch (error) {
         console.error(error);
@@ -164,7 +165,7 @@ export default async function (interaction, client) {
   // === SELECT MENUS ===
   if (interaction.isStringSelectMenu()) {
     if (customId.startsWith("select_redeem_extend_")) {
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const code = customId.replace("select_redeem_extend_", "");
       const botId = interaction.values[0];
 
@@ -173,17 +174,17 @@ export default async function (interaction, client) {
         const licenseResult =
           await mainController.licenseManager.validateAndUseLicense(
             code,
-            interaction.user.id
+            interaction.user.id,
           );
 
         // 2. Extend Subscription
         await mainController.subscriptionManager.extendSubscription(
           botId,
-          licenseResult.duration
+          licenseResult.duration,
         );
 
         await interaction.editReply(
-          `✅ **Success!**\nSubscription extended by \`${licenseResult.duration}\`!`
+          `✅ **Success!**\nSubscription extended by \`${licenseResult.duration}\`!`,
         );
       } catch (error) {
         console.error(error);

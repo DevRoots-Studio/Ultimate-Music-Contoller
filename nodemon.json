@@ -24,6 +24,7 @@
     "Servers/**/package.json",
     "Servers/**/package-lock.json",
     "Servers/**/pnpm-lock.yaml",
-    "Servers/**/yarn.lock"
+    "Servers/**/yarn.lock",
+    "database"
   ]
 }

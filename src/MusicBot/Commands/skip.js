@@ -1,6 +1,6 @@
 export default {
   name: "skip",
-  aliases: ["s", "next"],
+  aliases: ["s", "next", "تخطي"],
   description: "Skip the current song",
   execute: async (message, args, bot) => {
     const queue = bot.distube.getQueue(message);

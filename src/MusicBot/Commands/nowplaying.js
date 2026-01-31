@@ -7,7 +7,7 @@ import {
 
 export default {
   name: "nowplaying",
-  aliases: ["np"],
+  aliases: ["np", "الان", "حاليا"],
   description: "Show current song",
   execute: async (message, args, bot) => {
     const queue = bot.distube.getQueue(message);
@@ -47,7 +47,7 @@ export default {
           name: "Autoplay",
           value: `\`${queue.autoplay ? "On" : "Off"}\``,
           inline: true,
-        }
+        },
       )
       .setThumbnail(song.thumbnail)
       .setFooter({ text: `Queue: ${queue.songs.length} songs` });
@@ -69,7 +69,7 @@ export default {
       new ButtonBuilder()
         .setCustomId("player_stop")
         .setEmoji("⏹️")
-        .setStyle(ButtonStyle.Danger)
+        .setStyle(ButtonStyle.Danger),
     );
 
     message.reply({ embeds: [embed], components: [row] });

@@ -1,6 +1,6 @@
 export default {
   name: "loop",
-  aliases: ["repeat", "lp"],
+  aliases: ["repeat", "lp", "تكرار"],
   description: "Toggle loop mode",
   execute: async (message, args, bot) => {
     const queue = bot.distube.getQueue(message);

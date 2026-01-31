@@ -1,6 +1,6 @@
 export default {
   name: "queue",
-  aliases: ["q", "list"],
+  aliases: ["q", "list", "القائمة"],
   description: "Show the music queue",
   execute: async (message, args, bot) => {
     const queue = bot.distube.getQueue(message);
@@ -11,7 +11,7 @@ export default {
         (song, i) =>
           `${i === 0 ? "Playing:" : `${i}.`} ${song.name} - \`${
             song.formattedDuration
-          }\``
+          }\``,
       )
       .join("\n");
 
@@ -21,7 +21,7 @@ export default {
     message.reply(
       `**Server Queue**\n${qSplitted}\n${
         queue.songs.length > 15 ? `...and ${queue.songs.length - 15} more` : ""
-      }`
+      }`,
     );
   },
 };

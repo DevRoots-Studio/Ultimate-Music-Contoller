@@ -1,3 +1,5 @@
+import { MessageFlags } from "discord.js";
+
 export default {
   name: "player",
   execute: async (interaction, bot) => {
@@ -7,7 +9,7 @@ export default {
     if (!queue) {
       return interaction.reply({
         content: "❌ | The music has ended!",
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -19,7 +21,7 @@ export default {
     ) {
       return interaction.reply({
         content: "❌ | You must be in the same voice channel!",
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -30,14 +32,21 @@ export default {
         case "player_pause":
           if (queue.paused) {
             queue.resume();
-            interaction.followUp({ content: "▶️ | Resumed!", ephemeral: true });
+            interaction.followUp({
+              content: "▶️ | Resumed!",
+              flags: MessageFlags.Ephemeral,
+            });
           } else {
             queue.pause();
-            interaction.followUp({ content: "⏸️ | Paused!", ephemeral: true });
+            interaction.followUp({
+              content: "⏸️ | Paused!",
+              flags: MessageFlags.Ephemeral,
+            });
           }
           // update the player message so button style/emoji can reflect state
           try {
-            const { default: updatePlayingMessage } = await import("../Events/updatePlayingMessage.js");
+            const { default: updatePlayingMessage } =
+              await import("../Events/updatePlayingMessage.js");
             await updatePlayingMessage(queue);
           } catch (err) {}
           break;
@@ -47,18 +56,24 @@ export default {
             queue.stop();
             interaction.followUp({
               content: "🛑 | Stopped (End of queue)!",
-              ephemeral: true,
+              flags: MessageFlags.Ephemeral,
             });
           } else {
             await queue.skip();
-            interaction.followUp({ content: "⏭️ | Skipped!", ephemeral: true });
+            interaction.followUp({
+              content: "⏭️ | Skipped!",
+              flags: MessageFlags.Ephemeral,
+            });
           }
           break;
 
         case "player_stop":
           queue.stop();
           interaction.message.delete().catch(() => {}); // Delete the player message
-          interaction.followUp({ content: "🛑 | Stopped!", ephemeral: true });
+          interaction.followUp({
+            content: "🛑 | Stopped!",
+            flags: MessageFlags.Ephemeral,
+          });
           break;
 
         case "player_loop":
@@ -66,34 +81,56 @@ export default {
           // Toggle Loop (repeat)
           try {
             // Prefer distube helper if available
-            if (bot.distube && typeof bot.distube.setRepeatMode === "function") {
+            if (
+              bot.distube &&
+              typeof bot.distube.setRepeatMode === "function"
+            ) {
               bot.distube.setRepeatMode(interaction);
             } else {
-              queue.setRepeatMode(queue.repeatMode + 1 > 2 ? 0 : queue.repeatMode + 1);
+              queue.setRepeatMode(
+                queue.repeatMode + 1 > 2 ? 0 : queue.repeatMode + 1,
+              );
             }
             const mode = queue.repeatMode;
             const modeStr = mode === 2 ? "Queue" : mode === 1 ? "Song" : "Off";
-            interaction.followUp({ content: `🔁 | Loop: **${modeStr}**`, ephemeral: true });
-            const { default: updatePlayingMessage } = await import("../Events/updatePlayingMessage.js");
+            interaction.followUp({
+              content: `🔁 | Loop: **${modeStr}**`,
+              flags: MessageFlags.Ephemeral,
+            });
+            const { default: updatePlayingMessage } =
+              await import("../Events/updatePlayingMessage.js");
             await updatePlayingMessage(queue);
           } catch (err) {
-            interaction.followUp({ content: `❌ | Error toggling loop`, ephemeral: true });
+            interaction.followUp({
+              content: `❌ | Error toggling loop`,
+              flags: MessageFlags.Ephemeral,
+            });
           }
           break;
 
         case "player_shuffle":
           queue.shuffle();
-          interaction.followUp({ content: "🔀 | Shuffled the queue!", ephemeral: true });
+          interaction.followUp({
+            content: "🔀 | Shuffled the queue!",
+            flags: MessageFlags.Ephemeral,
+          });
           break;
 
         case "player_autoplay":
           try {
             await queue.toggleAutoplay?.();
-            interaction.followUp({ content: `🔂 | Autoplay: **${queue.autoplay ? "On" : "Off"}**`, ephemeral: true });
-            const { default: updatePlayingMessage } = await import("../Events/updatePlayingMessage.js");
+            interaction.followUp({
+              content: `🔂 | Autoplay: **${queue.autoplay ? "On" : "Off"}**`,
+              flags: MessageFlags.Ephemeral,
+            });
+            const { default: updatePlayingMessage } =
+              await import("../Events/updatePlayingMessage.js");
             await updatePlayingMessage(queue);
           } catch (err) {
-            interaction.followUp({ content: `❌ | Error toggling autoplay`, ephemeral: true });
+            interaction.followUp({
+              content: `❌ | Error toggling autoplay`,
+              flags: MessageFlags.Ephemeral,
+            });
           }
           break;
 
@@ -101,8 +138,12 @@ export default {
           {
             const newVol = Math.max(0, queue.volume - 10);
             queue.setVolume(newVol);
-            interaction.followUp({ content: `🔉 | Volume: \`${newVol}%\``, ephemeral: true });
-            const { default: updatePlayingMessage } = await import("../Events/updatePlayingMessage.js");
+            interaction.followUp({
+              content: `🔉 | Volume: \`${newVol}%\``,
+              flags: MessageFlags.Ephemeral,
+            });
+            const { default: updatePlayingMessage } =
+              await import("../Events/updatePlayingMessage.js");
             await updatePlayingMessage(queue);
           }
           break;
@@ -111,8 +152,12 @@ export default {
           {
             const newVol = Math.min(100, queue.volume + 10);
             queue.setVolume(newVol);
-            interaction.followUp({ content: `🔊 | Volume: \`${newVol}%\``, ephemeral: true });
-            const { default: updatePlayingMessage } = await import("../Events/updatePlayingMessage.js");
+            interaction.followUp({
+              content: `🔊 | Volume: \`${newVol}%\``,
+              flags: MessageFlags.Ephemeral,
+            });
+            const { default: updatePlayingMessage } =
+              await import("../Events/updatePlayingMessage.js");
             await updatePlayingMessage(queue);
           }
           break;
@@ -125,18 +170,42 @@ export default {
               description: `**Now:** [${currentSong.name}](${currentSong.url}) - \`${currentSong.formattedDuration}\` - Requested by ${currentSong.user}`,
               thumbnail: { url: currentSong.thumbnail },
               fields: [
-                { name: "Total Tracks", value: `${queue.songs.length}`, inline: true },
-                { name: "Total Duration", value: `${queue.formattedDuration || "-"}`, inline: true },
+                {
+                  name: "Total Tracks",
+                  value: `${queue.songs.length}`,
+                  inline: true,
+                },
+                {
+                  name: "Total Duration",
+                  value: `${queue.formattedDuration || "-"}`,
+                  inline: true,
+                },
               ],
             };
-            const nextSongs = queue.songs.slice(1, 6).map((s, i) => `**${i + 1}.** [${s.name}](${s.url}) - \`${s.formattedDuration}\``).join("\n");
-            if (nextSongs) queueEmbed.fields.push({ name: "Up Next (first 5)", value: nextSongs });
-            interaction.followUp({ embeds: [queueEmbed], ephemeral: true });
+            const nextSongs = queue.songs
+              .slice(1, 6)
+              .map(
+                (s, i) =>
+                  `**${i + 1}.** [${s.name}](${s.url}) - \`${s.formattedDuration}\``,
+              )
+              .join("\n");
+            if (nextSongs)
+              queueEmbed.fields.push({
+                name: "Up Next (first 5)",
+                value: nextSongs,
+              });
+            interaction.followUp({
+              embeds: [queueEmbed],
+              flags: MessageFlags.Ephemeral,
+            });
           }
           break;
 
         case "player_info":
-          interaction.followUp({ content: "🔎 | Bot info", ephemeral: true });
+          interaction.followUp({
+            content: "🔎 | Bot info",
+            flags: MessageFlags.Ephemeral,
+          });
           break;
 
         case "player_rewind10":
@@ -144,10 +213,19 @@ export default {
             const currentTime = queue.currentTime || 0;
             const newTime = Math.max(0, currentTime - 10);
             await queue.seek(newTime);
-            const fmt = (bot.distube?.util?.formatTime || bot.distube?.utils?.formatTime || ((n) => n));
-            interaction.followUp({ content: `⏪ | Rewinded 10s to: \`${fmt(newTime)}\``, ephemeral: true });
+            const fmt =
+              bot.distube?.util?.formatTime ||
+              bot.distube?.utils?.formatTime ||
+              ((n) => n);
+            interaction.followUp({
+              content: `⏪ | Rewinded 10s to: \`${fmt(newTime)}\``,
+              flags: MessageFlags.Ephemeral,
+            });
           } catch (e) {
-            interaction.followUp({ content: `❌ | Failed to rewind: ${e?.message || e}`, ephemeral: true });
+            interaction.followUp({
+              content: `❌ | Failed to rewind: ${e?.message || e}`,
+              flags: MessageFlags.Ephemeral,
+            });
           }
           break;
 
@@ -157,15 +235,27 @@ export default {
             const duration = queue.songs[0]?.duration || 0;
             const newTime = Math.min(duration, currentTime + 10);
             await queue.seek(newTime);
-            const fmtF = (bot.distube?.util?.formatTime || bot.distube?.utils?.formatTime || ((n) => n));
-            interaction.followUp({ content: `⏩ | Forwarded 10s to: \`${fmtF(newTime)}\``, ephemeral: true });
+            const fmtF =
+              bot.distube?.util?.formatTime ||
+              bot.distube?.utils?.formatTime ||
+              ((n) => n);
+            interaction.followUp({
+              content: `⏩ | Forwarded 10s to: \`${fmtF(newTime)}\``,
+              flags: MessageFlags.Ephemeral,
+            });
           } catch (e) {
-            interaction.followUp({ content: `❌ | Failed to forward: ${e?.message || e}`, ephemeral: true });
+            interaction.followUp({
+              content: `❌ | Failed to forward: ${e?.message || e}`,
+              flags: MessageFlags.Ephemeral,
+            });
           }
           break;
 
         default:
-          interaction.followUp({ content: "❌ | Unknown action", ephemeral: true });
+          interaction.followUp({
+            content: "❌ | Unknown action",
+            flags: MessageFlags.Ephemeral,
+          });
       }
     } catch (error) {
       console.error(error);

@@ -40,17 +40,12 @@ export class MusicBot {
       logger.custom(
         "🎵",
         `Initializing music bot ${this.config.botId}...`,
-        this.loggerPrefix
+        this.loggerPrefix,
       );
 
       // Create Discord Client
       this.client = new Client({
-        intents: [
-          GatewayIntentBits.Guilds,
-          GatewayIntentBits.GuildMessages,
-          GatewayIntentBits.MessageContent,
-          GatewayIntentBits.GuildVoiceStates,
-        ],
+        intents: Object.values(GatewayIntentBits),
       });
 
       // Initialize DisTube
@@ -76,13 +71,13 @@ export class MusicBot {
 
       logger.success(
         `Music bot ${this.config.botId} initialized`,
-        this.loggerPrefix
+        this.loggerPrefix,
       );
     } catch (error) {
       logger.error(
         `Failed to initialize music bot ${this.config.botId}`,
         this.loggerPrefix,
-        error
+        error,
       );
       throw error;
     }
@@ -149,17 +144,17 @@ export class MusicBot {
         try {
           logger.info(
             `Attempting to update name to: ${this.config.profile.name}`,
-            this.loggerPrefix
+            this.loggerPrefix,
           );
           await this.client.user.setUsername(this.config.profile.name);
           logger.success(
             `Updated bot name to: ${this.config.profile.name}`,
-            this.loggerPrefix
+            this.loggerPrefix,
           );
         } catch (err) {
           logger.warn(
             `Failed to update bot name: ${err.message}`,
-            this.loggerPrefix
+            this.loggerPrefix,
           );
 
           // Handle Name Collision or Rate Limit
@@ -172,19 +167,19 @@ export class MusicBot {
               const newName = `DevRoots Music Bot ${randomNum}`;
               logger.info(
                 `Name collision detected. Retrying with default name: ${newName}`,
-                this.loggerPrefix
+                this.loggerPrefix,
               );
               await this.client.user.setUsername(newName);
               // Update local config to reflect the forced change
               this.config.profile.name = newName;
               logger.success(
                 `Successfully updated bot name to fallback: ${newName}`,
-                this.loggerPrefix
+                this.loggerPrefix,
               );
             } catch (retryErr) {
               logger.error(
                 `Failed to apply fallback name: ${retryErr.message}`,
-                this.loggerPrefix
+                this.loggerPrefix,
               );
             }
           }
@@ -200,14 +195,14 @@ export class MusicBot {
         try {
           logger.info(
             `Attempting to update avatar from: ${this.config.profile.avatarUrl}`,
-            this.loggerPrefix
+            this.loggerPrefix,
           );
 
           // Fetch the image first to ensure it's valid and get the buffer
           const response = await fetch(this.config.profile.avatarUrl);
           if (!response.ok) {
             throw new Error(
-              `Failed to fetch avatar image: ${response.statusText}`
+              `Failed to fetch avatar image: ${response.statusText}`,
             );
           }
 
@@ -219,9 +214,16 @@ export class MusicBot {
         } catch (err) {
           logger.warn(
             `Failed to update bot avatar: ${err.message}`,
-            this.loggerPrefix
+            this.loggerPrefix,
           );
         }
+      }
+
+      if (
+        this.config.profile.permChannelId &&
+        this.config.profile.permChannelId !== oldProfile.permChannelId
+      ) {
+        await this._joinPersistentChannel();
       }
 
       this._updatePresence();
@@ -253,7 +255,7 @@ export class MusicBot {
             this.commands.set(command.name, command);
             if (command.aliases && Array.isArray(command.aliases)) {
               command.aliases.forEach((alias) =>
-                this.aliases.set(alias, command.name)
+                this.aliases.set(alias, command.name),
               );
             }
             logger.debug(`Loaded command: ${command.name}`, this.loggerPrefix);
@@ -262,7 +264,7 @@ export class MusicBot {
           logger.error(
             `Failed to load command ${file}`,
             this.loggerPrefix,
-            err
+            err,
           );
         }
       }
@@ -281,11 +283,11 @@ export class MusicBot {
           if (event && event.name) {
             if (event.type === "distube") {
               this.distube.on(event.name, (...args) =>
-                event.execute(...args, this)
+                event.execute(...args, this),
               );
             } else {
               this.client.on(event.name, (...args) =>
-                event.execute(...args, this)
+                event.execute(...args, this),
               );
             }
             logger.debug(`Loaded event: ${event.name}`, this.loggerPrefix);
@@ -307,14 +309,14 @@ export class MusicBot {
       logger.custom(
         "🚀",
         `Bot is ready! Logged in as ${this.client.user.tag}`,
-        this.loggerPrefix
+        this.loggerPrefix,
       );
       await this.updateProfile(this.config.profile);
       this._joinPersistentChannel();
     });
 
     this.client.on("error", (err) =>
-      logger.error("Discord Client Error", this.loggerPrefix, err)
+      logger.error("Discord Client Error", this.loggerPrefix, err),
     );
 
     // Message Command Handler (Enhanced Multi-Bot Logic)
@@ -323,7 +325,7 @@ export class MusicBot {
 
       const prefix = this.config.profile.prefix || "!";
       if (!message.content.startsWith(prefix)) return;
-
+      console.log("[Debug] Message received: ", message.content);
       const userVoiceChannel = message.member?.voice?.channel;
       // Only care about allocation for voice-related commands usually, but simple check:
       // If user is in voice, and I am in voice with them, I MUST respond.
@@ -350,7 +352,7 @@ export class MusicBot {
               (b) =>
                 b.config.botId !== this.config.botId &&
                 b.client.guilds.cache.get(message.guild.id)?.members.me?.voice
-                  ?.channelId === userVoiceChannel.id
+                  ?.channelId === userVoiceChannel.id,
             );
 
             if (siblingInChannel) {
@@ -364,12 +366,12 @@ export class MusicBot {
             const freeBots = allBots.filter(
               (b) =>
                 !b.client.guilds.cache.get(message.guild.id)?.members.me?.voice
-                  ?.channelId
+                  ?.channelId,
             );
 
             // Sort by ID to ensure all bots agree on the winner deterministically
             freeBots.sort((a, b) =>
-              a.config.botId.localeCompare(b.config.botId)
+              a.config.botId.localeCompare(b.config.botId),
             );
 
             if (
@@ -408,7 +410,7 @@ export class MusicBot {
         logger.error(
           `Error executing command ${cmdName}`,
           this.loggerPrefix,
-          error
+          error,
         );
         message.reply("❌ An error occurred while executing that command.");
       }
@@ -446,7 +448,7 @@ export class MusicBot {
       if (channel && channel.isVoiceBased()) {
         logger.info(
           `Joining persistent channel ${permChannelId}...`,
-          this.loggerPrefix
+          this.loggerPrefix,
         );
         this.distube.voices.join(channel);
       }
@@ -454,7 +456,7 @@ export class MusicBot {
       logger.warn(
         `Failed to join persistent channel`,
         this.loggerPrefix,
-        error
+        error,
       );
     }
   }

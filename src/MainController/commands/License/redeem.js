@@ -3,6 +3,7 @@ import {
   ButtonBuilder,
   ButtonStyle,
   ActionRowBuilder,
+  MessageFlags,
 } from "discord.js";
 
 export const data = new SlashCommandBuilder()
@@ -12,11 +13,11 @@ export const data = new SlashCommandBuilder()
     option
       .setName("code")
       .setDescription("The license code (VAS-...)")
-      .setRequired(true)
+      .setRequired(true),
   );
 
 export async function run({ interaction, client }) {
-  await interaction.deferReply({ ephemeral: true });
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   const code = interaction.options.getString("code");
   const licenseManager = client.mainController.licenseManager;
@@ -73,7 +74,7 @@ export async function run({ interaction, client }) {
   } catch (error) {
     console.error(error);
     await interaction.editReply(
-      "❌ An error occurred while checking the code."
+      "❌ An error occurred while checking the code.",
     );
   }
 }

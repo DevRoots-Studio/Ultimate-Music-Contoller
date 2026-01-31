@@ -1,6 +1,6 @@
 export default {
   name: "resume",
-  aliases: ["unpause"],
+  aliases: ["unpause", "استئناف", "استمر"],
   description: "Resume the paused song",
   execute: async (message, args, bot) => {
     const queue = bot.distube.getQueue(message);

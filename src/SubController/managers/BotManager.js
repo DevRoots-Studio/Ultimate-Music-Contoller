@@ -11,6 +11,7 @@ export class BotManager {
   constructor(subController) {
     this.subController = subController;
     this.bots = new Map(); // botId -> MusicBot instance
+    this.botErrors = new Map(); // botId -> Error message
     this.isInitialized = false;
   }
 
@@ -71,10 +72,12 @@ export class BotManager {
 
       // Store bot instance
       this.bots.set(botId, musicBot);
+      this.botErrors.delete(botId); // Clear any previous error
 
       logger.success(`Bot ${botId} started successfully`, "BotManager");
       return musicBot;
     } catch (error) {
+      this.botErrors.set(botId, error.message || "Unknown error");
       logger.error(`Failed to start bot ${botId}`, "BotManager", error);
       throw error;
     }
@@ -139,7 +142,7 @@ export class BotManager {
       if (!bot) {
         logger.warn(
           `Bot ${botId} is not running, cannot update profile`,
-          "BotManager"
+          "BotManager",
         );
         return;
       }
@@ -151,7 +154,7 @@ export class BotManager {
       logger.error(
         `Failed to update profile for bot ${botId}`,
         "BotManager",
-        error
+        error,
       );
       throw error;
     }
@@ -178,6 +181,14 @@ export class BotManager {
    */
   isBotRunning(botId) {
     return this.bots.has(botId);
+  }
+
+  /**
+   * Get bot error message if it failed to start
+   * @param {string} botId - Bot ID
+   */
+  getBotError(botId) {
+    return this.botErrors.get(botId);
   }
 
   /**
