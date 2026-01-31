@@ -5,6 +5,7 @@ import {
   TextInputStyle,
   StringSelectMenuBuilder,
   MessageFlags,
+  LabelBuilder,
 } from "discord.js";
 import DatabaseService from "../../../shared/database/DatabaseService.js";
 
@@ -29,39 +30,51 @@ export default async function (interaction, client) {
         .setCustomId(`modal_redeem_create_${code}`)
         .setTitle("Create New Bot Subscription");
 
-      const botIdInput = new TextInputBuilder()
-        .setCustomId("botId")
-        .setLabel("Bot Application ID (Client ID)")
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setMinLength(15)
-        .setMaxLength(25);
+      modal.addLabelComponents(
+        new LabelBuilder()
+          .setLabel("Bot Application ID (Client ID)")
+          .setDescription("The Client ID of the bot you want to add.")
+          .setTextInputComponent(
+            new TextInputBuilder()
+              .setCustomId("botId")
+              .setStyle(TextInputStyle.Short)
+              .setRequired(true)
+              .setMinLength(15)
+              .setMaxLength(25),
+          ),
+      );
 
-      const tokenInput = new TextInputBuilder()
-        .setCustomId("token")
-        .setLabel("Bot Token")
-        .setStyle(TextInputStyle.Short) // Should be short, tokens are 1 line
-        .setRequired(true);
+      modal.addLabelComponents(
+        new LabelBuilder()
+          .setLabel("Bot Token")
+          .setDescription("The token of the bot you want to add.")
+          .setTextInputComponent(
+            new TextInputBuilder()
+              .setCustomId("token")
+              .setStyle(TextInputStyle.Short)
+              .setRequired(true),
+          ),
+      );
 
-      const serverIdInput = new TextInputBuilder()
-        .setCustomId("serverId")
-        .setLabel("Server ID (Where bot will live)")
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setValue(interaction.guildId || ""); // Default to current guild
+      modal.addLabelComponents(
+        new LabelBuilder()
+          .setLabel("Server ID")
+          .setDescription("The Server ID where the bot will be added.")
+          .setTextInputComponent(
+            new TextInputBuilder()
+              .setCustomId("serverId")
+              .setStyle(TextInputStyle.Short)
+              .setRequired(true)
+              .setValue(interaction.guildId || ""),
+          ),
+      );
 
-      const row1 = new ActionRowBuilder().addComponents(botIdInput);
-      const row2 = new ActionRowBuilder().addComponents(tokenInput);
-      const row3 = new ActionRowBuilder().addComponents(serverIdInput);
-
-      modal.addComponents(row1, row2, row3);
       await interaction.showModal(modal);
     }
 
     if (customId.startsWith("redeem_extend_")) {
       const code = customId.replace("redeem_extend_", "");
 
-      // Get user's bots
       const userSubs =
         await mainController.subscriptionManager.getUserSubscriptions(
           interaction.user.id,
@@ -74,7 +87,6 @@ export default async function (interaction, client) {
         });
       }
 
-      // Create Select Menu
       const select = new StringSelectMenuBuilder()
         .setCustomId(`select_redeem_extend_${code}`)
         .setPlaceholder("Select a bot to extend")
