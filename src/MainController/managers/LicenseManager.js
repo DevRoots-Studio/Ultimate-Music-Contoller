@@ -67,7 +67,7 @@ export class LicenseManager {
 
       logger.success(
         `License created: ${code} - ${duration}`,
-        "LicenseManager"
+        "LicenseManager",
       );
 
       return license;
@@ -129,7 +129,7 @@ export class LicenseManager {
 
       logger.info(
         `License redeemed: ${code} by user ${userId}`,
-        "LicenseManager"
+        "LicenseManager",
       );
 
       return {
@@ -141,7 +141,7 @@ export class LicenseManager {
     } catch (error) {
       logger.error(
         `Failed to validate license: ${error.message}`,
-        "LicenseManager"
+        "LicenseManager",
       );
       throw error;
     }

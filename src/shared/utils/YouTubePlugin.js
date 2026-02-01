@@ -29,7 +29,7 @@ class YoutubePlugin extends ExtractorPlugin {
     } catch (error) {
       console.error("Failed to initialize Innertube:", error.message);
       throw new DisTubeError(
-        `Innertube initialization failed: ${error.message}`
+        `Innertube initialization failed: ${error.message}`,
       );
     }
   }
@@ -54,15 +54,13 @@ class YoutubePlugin extends ExtractorPlugin {
     return this.yt.session.player.decipher(
       format.url,
       format.signature_cipher,
-      format.cipher
+      format.cipher,
     );
   }
 
   async searchSong(query, options) {
-    const result = await this.yt.search(query.trim());
-    const selected = result.results[0].video_id
-      ? result.results[0]
-      : result.results[1];
+    const result = await this.yt.search(query.trim(), { type: "video" });
+    const selected = result.results.find((r) => r.video_id);
     const info = await this.yt.getBasicInfo(selected.video_id, {
       client: "WEB_EMBEDDED",
     });
@@ -78,7 +76,7 @@ class YoutubePlugin extends ExtractorPlugin {
       const promises = pl.items
         .filter((i) => i.id !== undefined)
         .map(async (i) =>
-          this.yt.getBasicInfo(i.id, { client: "WEB_EMBEDDED" })
+          this.yt.getBasicInfo(i.id, { client: "WEB_EMBEDDED" }),
         );
       const songs = await Promise.all(promises);
       return new YoutubePlaylist(
@@ -91,7 +89,7 @@ class YoutubePlugin extends ExtractorPlugin {
             .url,
           songs,
         },
-        options
+        options,
       );
     } else {
       const info = await this.yt.getBasicInfo(validated.videoId, {
@@ -117,7 +115,7 @@ class YoutubeSong extends Song {
         url: `https://www.youtube.com/watch?v=${info.basic_info.id}`,
         name: info.basic_info.title,
         thumbnail: info.basic_info.thumbnail.sort(
-          (a, b) => b.width - a.width
+          (a, b) => b.width - a.width,
         )[0].url,
         duration: info.basic_info.duration,
         isLive: info.basic_info.is_live,
@@ -129,7 +127,7 @@ class YoutubeSong extends Song {
           url: `https://www.youtube.com/channel/${info.basic_info.channel_id}`,
         },
       },
-      options
+      options,
     );
   }
 }
@@ -156,7 +154,7 @@ class YoutubePlaylist extends Playlist {
             name: s.basic_info.author,
             url: `https://www.youtube.com/channel/${s.basic_info.channel_id}`,
           },
-        })
+        }),
     );
     super(
       {
@@ -167,7 +165,7 @@ class YoutubePlaylist extends Playlist {
         thumbnail: info.thumbnail,
         songs,
       },
-      options
+      options,
     );
   }
 }

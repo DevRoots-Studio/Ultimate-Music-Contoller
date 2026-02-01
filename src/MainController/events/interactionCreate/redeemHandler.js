@@ -7,7 +7,6 @@ import {
   MessageFlags,
   LabelBuilder,
 } from "discord.js";
-import DatabaseService from "../../../shared/database/DatabaseService.js";
 
 export default async function (interaction, client) {
   if (
@@ -136,33 +135,32 @@ export default async function (interaction, client) {
           );
 
         // 3. Save Token
-        const tokens = (await DatabaseService.get("tokens", "list")) || [];
-        // Check if exists
-        const existingIndex = tokens.findIndex((t) => t.botId === botId);
-        if (existingIndex !== -1) {
-          tokens[existingIndex].token = token;
-        } else {
-          tokens.push({ botId, token, serverId });
-        }
-        await DatabaseService.set("tokens", "list", tokens);
+        await mainController.tokenManager.setToken(botId, token, serverId);
 
         // 4. Create Default Profile
-        await mainController.botProfileManager.updateBotName(
-          botId,
-          "Music Bot",
-        ); // Sets default entry
+        const botUser = await client.users.fetch(botId).catch(() => null);
+
+        await mainController.botProfileManager.updateBotProfile(botId, {
+          name: "DevRoots Music Bot",
+          avatarUrl: botUser?.displayAvatarURL() || "",
+          activity: "DevRoots Studio",
+          permChannelId: "",
+        });
 
         // 5. Start the bot locally
-        // We pass the full newSubscription object so BotManager has everything it needs (startDate, endDate, etc)
+
         await mainController.subControllerManager.startBotInServer(
           botId,
           serverId,
           newSubscription,
         );
-        // Wait, startBotInServer sends a command.
-        // The SubController will fetch the new subscription from DB when it receives START_BOT?
-        // Yes, BotManager in SubController calls _getServerSubscriptions.
-        // So we just need to send the signal.
+
+        // 6. Send notification to user
+        await mainController.notificationService.notifyBotCreated(
+          botId,
+          interaction.user.id,
+          licenseResult.duration,
+        );
 
         await interaction.editReply(
           `✅ **Success!**\nBot Created & Subscription Activated!\nID: \`${botId}\`\nDuration: \`${licenseResult.duration}\`\n\nCommand sent to server. Bot should start shortly.`,
@@ -190,9 +188,18 @@ export default async function (interaction, client) {
           );
 
         // 2. Extend Subscription
-        await mainController.subscriptionManager.extendSubscription(
+        const updatedSubscription =
+          await mainController.subscriptionManager.extendSubscription(
+            botId,
+            licenseResult.duration,
+          );
+
+        // 3. Send notification to user
+        await mainController.notificationService.notifySubscriptionExtended(
           botId,
+          interaction.user.id,
           licenseResult.duration,
+          updatedSubscription.endDate,
         );
 
         await interaction.editReply(

@@ -6,7 +6,9 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "nodemon .",
-    "start": "node ."
+    "start": "node .",
+    "dev:mem": "nodemon --max-old-space-size=1024 .",
+    "start:mem": "node --max-old-space-size=1024 ."
   },
   "type": "module",
   "keywords": [],

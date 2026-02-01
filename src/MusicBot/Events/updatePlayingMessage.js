@@ -47,17 +47,17 @@ export async function updatePlayingMessage(queue) {
           queue.repeatMode === 1
             ? "Track"
             : queue.repeatMode === 2
-            ? "Queue"
-            : "Off"
-        } | 🤖 ${queue.autoplay ? "On" : "Off"}`
-    )
+              ? "Queue"
+              : "Off"
+        } | 🤖 ${queue.autoplay ? "On" : "Off"}`,
+    ),
   );
 
   if (panelAttachment) {
     infoContainer.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems({
         media: { url: "attachment://panel.png" },
-      })
+      }),
     );
   }
 
@@ -69,8 +69,8 @@ export async function updatePlayingMessage(queue) {
         state === "on"
           ? ButtonStyle.Success
           : state === "danger"
-          ? ButtonStyle.Danger
-          : ButtonStyle.Secondary
+            ? ButtonStyle.Danger
+            : ButtonStyle.Secondary,
       );
 
   const row1 = new ActionRowBuilder().addComponents(
@@ -79,10 +79,10 @@ export async function updatePlayingMessage(queue) {
     btn(
       "player_pause",
       queue.paused ? "▶️" : "⏸️",
-      queue.paused ? "on" : "off"
+      queue.paused ? "danger" : "on",
     ),
     btn("player_forward10", "⏩"),
-    btn("player_skip", "⏭️")
+    btn("player_skip", "⏭️"),
   );
 
   const row2 = new ActionRowBuilder().addComponents(
@@ -90,7 +90,7 @@ export async function updatePlayingMessage(queue) {
     btn("player_loop_track", "🔂", queue.repeatMode === 1 ? "on" : "off"),
     btn("player_shuffle", "🔀"),
     btn("player_autoplay", "🤖", queue.autoplay ? "on" : "off"),
-    btn("player_queue", "📑")
+    btn("player_queue", "📑"),
   );
 
   const row3 = new ActionRowBuilder().addComponents(
@@ -98,13 +98,13 @@ export async function updatePlayingMessage(queue) {
     btn("player_vol_up", "🔊"),
     btn("player_info", "ℹ️"),
     btn("player_stop", "🛑", "danger"),
-    btn("player_disconnect", "❌", "danger")
+    btn("player_disconnect", "❌", "danger"),
   );
 
   const controlsContainer = new ContainerBuilder().addActionRowComponents(
     row1,
     row2,
-    row3
+    row3,
   );
 
   const payload = {

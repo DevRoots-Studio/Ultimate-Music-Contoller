@@ -45,6 +45,35 @@ export class Config {
     SEND_EXPIRY_WARNINGS: true,
     WARNING_DAYS_BEFORE_EXPIRY: 7,
   };
+
+  static STARTUP = {
+    // Stagger bot logins to reduce memory spike
+    // 'parallel' - Start all bots at once (fastest, highest memory spike)
+    // 'sequential' - Start bots one at a time (slowest, lowest memory spike)
+    // 'batched' - Start bots in groups (balanced approach)
+    // MODE: process.env.STARTUP_MODE || "parallel", // 'parallel', 'sequential', 'batched'
+    MODE: "parallel",
+
+    // Delay between bot logins in sequential mode (milliseconds)
+    SEQUENTIAL_DELAY: parseInt(process.env.STARTUP_SEQUENTIAL_DELAY || "10000"),
+
+    // Number of bots to start in parallel when using batched mode
+    BATCH_SIZE: parseInt(process.env.STARTUP_BATCH_SIZE || "2"),
+
+    // Delay between batches in batched mode (milliseconds)
+    BATCH_DELAY: parseInt(process.env.STARTUP_BATCH_DELAY || "3000"),
+
+    // Whether to wait for bots to be fully ready before starting next
+    // WAIT_FOR_READY: process.env.STARTUP_WAIT_FOR_READY !== "false",
+    WAIT_FOR_READY: true,
+
+    // Maximum time to wait for a bot to become ready (milliseconds)
+    READY_TIMEOUT: parseInt(process.env.STARTUP_READY_TIMEOUT || "10000"),
+
+    // Enable memory usage logging during startup
+    // LOG_MEMORY: process.env.STARTUP_LOG_MEMORY === "true",
+    LOG_MEMORY: true,
+  };
 }
 
 export default Config;

@@ -12,6 +12,7 @@ import SubscriptionManager from "./managers/SubscriptionManager.js";
 import SubControllerManager from "./managers/SubControllerManager.js";
 import LicenseManager from "./managers/LicenseManager.js";
 import BotProfileManager from "./managers/BotProfileManager.js";
+import TokenManager from "./managers/TokenManager.js";
 import NotificationService from "./services/NotificationService.js";
 
 export class MainController {
@@ -25,6 +26,7 @@ export class MainController {
     this.subControllerManager = null;
     this.licenseManager = null;
     this.botProfileManager = null;
+    this.tokenManager = null;
 
     // Services
     this.notificationService = null;
@@ -95,13 +97,13 @@ export class MainController {
       logger.custom(
         "✅",
         "Main Controller initialized successfully!",
-        "MainController"
+        "MainController",
       );
     } catch (error) {
       logger.failure(
         "Failed to initialize Main Controller",
         "MainController",
-        error
+        error,
       );
       throw error;
     }
@@ -115,13 +117,6 @@ export class MainController {
     try {
       logger.debug("Loading configuration from database...", "MainController");
 
-      // Load owner IDs
-      const owners = await DatabaseService.get("config", "owners");
-      if (owners && Array.isArray(owners)) {
-        Config.PERMISSIONS.OWNER_IDS = owners;
-        logger.info(`Loaded ${owners.length} owner IDs`, "MainController");
-      }
-
       // Load other config as needed
       const embedColor = await DatabaseService.get("config", "color");
       if (embedColor) {
@@ -131,7 +126,7 @@ export class MainController {
       logger.warn(
         "Failed to load some configuration, using defaults",
         "MainController",
-        error
+        error,
       );
     }
   }
@@ -159,6 +154,10 @@ export class MainController {
     this.botProfileManager = new BotProfileManager(this);
     await this.botProfileManager.initialize();
 
+    // Token Manager
+    this.tokenManager = new TokenManager(this);
+    await this.tokenManager.initialize();
+
     logger.success("All managers initialized", "MainController");
   }
 
@@ -185,7 +184,7 @@ export class MainController {
       logger.custom(
         "🤖",
         `Logged in as ${this.client.user.tag}`,
-        "MainController"
+        "MainController",
       );
 
       // Set bot presence
@@ -232,7 +231,7 @@ export class MainController {
       logger.custom(
         "🛑",
         `Received ${signal} - Initiating graceful shutdown...`,
-        "MainController"
+        "MainController",
       );
       await this.shutdown();
       process.exit(0);
@@ -255,10 +254,11 @@ export class MainController {
   /**
    * Check if user is an owner
    * @param {string} userId - Discord user ID
-   * @returns {boolean} True if user is an owner
+   * @returns {Promise<boolean>} True if user is an owner
    */
-  isOwner(userId) {
-    return Config.PERMISSIONS.OWNER_IDS.includes(userId);
+  async isOwner(userId) {
+    const owners = (await DatabaseService.get("config", "owners")) || [];
+    return owners.includes(userId);
   }
 
   /**
@@ -297,7 +297,7 @@ export class MainController {
       logger.custom(
         "🔄",
         "Starting graceful shutdown sequence...",
-        "MainController"
+        "MainController",
       );
 
       // Stop managers
@@ -315,6 +315,10 @@ export class MainController {
 
       if (this.botProfileManager) {
         await this.botProfileManager.shutdown();
+      }
+
+      if (this.tokenManager) {
+        await this.tokenManager.shutdown();
       }
 
       // Stop services
