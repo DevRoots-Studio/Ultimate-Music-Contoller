@@ -248,7 +248,7 @@ export class MusicBot {
    */
   async _loadHandlers() {
     // Load Commands
-    const commandsPath = path.join(__dirname, "commands");
+    const commandsPath = path.join(__dirname, "Commands");
     if (fs.existsSync(commandsPath)) {
       const commandFiles = fs
         .readdirSync(commandsPath)
@@ -277,7 +277,7 @@ export class MusicBot {
     }
 
     // Load Events
-    const eventsPath = path.join(__dirname, "events");
+    const eventsPath = path.join(__dirname, "Events");
     if (fs.existsSync(eventsPath)) {
       const eventFiles = fs
         .readdirSync(eventsPath)
