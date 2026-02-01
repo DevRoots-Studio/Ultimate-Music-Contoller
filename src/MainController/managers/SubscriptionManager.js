@@ -45,7 +45,7 @@ export class SubscriptionManager {
     try {
       logger.debug(
         `Creating subscription for bot ${botId}`,
-        "SubscriptionManager"
+        "SubscriptionManager",
       );
 
       const startDate = new Date();
@@ -69,9 +69,9 @@ export class SubscriptionManager {
 
       logger.success(
         `Subscription created for bot ${botId} - Expires in ${formatDuration(
-          durationString
+          durationString,
         )}`,
-        "SubscriptionManager"
+        "SubscriptionManager",
       );
 
       return subscription;
@@ -79,7 +79,7 @@ export class SubscriptionManager {
       logger.error(
         `Failed to create subscription for bot ${botId}`,
         "SubscriptionManager",
-        error
+        error,
       );
       throw error;
     }
@@ -99,7 +99,7 @@ export class SubscriptionManager {
       logger.error(
         `Failed to get subscription for bot ${botId}`,
         "SubscriptionManager",
-        error
+        error,
       );
       throw error;
     }
@@ -119,7 +119,7 @@ export class SubscriptionManager {
       logger.error(
         `Failed to get subscriptions for server ${serverId}`,
         "SubscriptionManager",
-        error
+        error,
       );
       throw error;
     }
@@ -139,7 +139,7 @@ export class SubscriptionManager {
       logger.error(
         `Failed to get subscriptions for user ${ownerId}`,
         "SubscriptionManager",
-        error
+        error,
       );
       throw error;
     }
@@ -155,7 +155,7 @@ export class SubscriptionManager {
     try {
       logger.debug(
         `Extending subscription for bot ${botId} by ${additionalDuration}`,
-        "SubscriptionManager"
+        "SubscriptionManager",
       );
 
       const subscriptions =
@@ -179,9 +179,17 @@ export class SubscriptionManager {
 
       logger.success(
         `Subscription extended for bot ${botId} - New expiry: ${formatTimeRemaining(
-          newEndDate
+          newEndDate,
         )}`,
-        "SubscriptionManager"
+        "SubscriptionManager",
+      );
+
+      // Notify owner about extension
+      await this.mainController.notificationService.notifySubscriptionExtended(
+        botId,
+        subscription.ownerId,
+        additionalDuration,
+        subscription.endDate,
       );
 
       return subscription;
@@ -189,7 +197,7 @@ export class SubscriptionManager {
       logger.error(
         `Failed to extend subscription for bot ${botId}`,
         "SubscriptionManager",
-        error
+        error,
       );
       throw error;
     }
@@ -235,7 +243,7 @@ export class SubscriptionManager {
       logger.error(
         `Failed to check subscription for bot ${botId}`,
         "SubscriptionManager",
-        error
+        error,
       );
       throw error;
     }
@@ -250,7 +258,7 @@ export class SubscriptionManager {
     try {
       logger.debug(
         `Expiring subscription for bot ${botId}`,
-        "SubscriptionManager"
+        "SubscriptionManager",
       );
 
       const subscriptions =
@@ -260,7 +268,7 @@ export class SubscriptionManager {
       if (index === -1) {
         logger.warn(
           `No subscription found for bot ${botId}`,
-          "SubscriptionManager"
+          "SubscriptionManager",
         );
         return;
       }
@@ -273,7 +281,7 @@ export class SubscriptionManager {
 
       logger.info(
         `Subscription expired for bot ${botId}`,
-        "SubscriptionManager"
+        "SubscriptionManager",
       );
 
       // Notify sub-controller to stop the bot
@@ -282,7 +290,7 @@ export class SubscriptionManager {
       logger.error(
         `Failed to expire subscription for bot ${botId}`,
         "SubscriptionManager",
-        error
+        error,
       );
       throw error;
     }
@@ -297,19 +305,28 @@ export class SubscriptionManager {
     try {
       const subscriptions =
         (await DatabaseService.get("subscriptions", "list")) || [];
+      const subscription = subscriptions.find((sub) => sub.botId === botId);
       const filtered = subscriptions.filter((sub) => sub.botId !== botId);
 
       await DatabaseService.set("subscriptions", "list", filtered);
 
       logger.info(
         `Subscription deleted for bot ${botId}`,
-        "SubscriptionManager"
+        "SubscriptionManager",
       );
+
+      // Notify owner about bot removal
+      if (subscription) {
+        await this.mainController.notificationService.notifyBotRemoved(
+          botId,
+          subscription.ownerId,
+        );
+      }
     } catch (error) {
       logger.error(
         `Failed to delete subscription for bot ${botId}`,
         "SubscriptionManager",
-        error
+        error,
       );
       throw error;
     }
@@ -337,7 +354,7 @@ export class SubscriptionManager {
       logger.error(
         "Failed to get expiring subscriptions",
         "SubscriptionManager",
-        error
+        error,
       );
       throw error;
     }
@@ -360,7 +377,7 @@ export class SubscriptionManager {
       logger.error(
         "Failed to get expired subscriptions",
         "SubscriptionManager",
-        error
+        error,
       );
       throw error;
     }
@@ -376,13 +393,13 @@ export class SubscriptionManager {
         (await DatabaseService.get("subscriptions", "list")) || [];
       return subscriptions.filter(
         (sub) =>
-          sub.status === SUBSCRIPTION_STATUS.ACTIVE && !isExpired(sub.endDate)
+          sub.status === SUBSCRIPTION_STATUS.ACTIVE && !isExpired(sub.endDate),
       );
     } catch (error) {
       logger.error(
         "Failed to get active subscriptions",
         "SubscriptionManager",
-        error
+        error,
       );
       throw error;
     }
@@ -404,7 +421,7 @@ export class SubscriptionManager {
         logger.error(
           "Error during subscription monitoring",
           "SubscriptionManager",
-          error
+          error,
         );
       }
     }, checkInterval);
@@ -425,14 +442,14 @@ export class SubscriptionManager {
         if (subscription.status !== SUBSCRIPTION_STATUS.EXPIRED) {
           logger.warn(
             `Subscription expired: Bot ${subscription.botId}`,
-            "SubscriptionManager"
+            "SubscriptionManager",
           );
           await this.expireSubscription(subscription.botId);
 
           // Send notification
           await this.mainController.notificationService.notifySubscriptionExpired(
             subscription.botId,
-            subscription.ownerId
+            subscription.ownerId,
           );
         }
       }
@@ -440,7 +457,7 @@ export class SubscriptionManager {
       logger.error(
         "Failed to check expired subscriptions",
         "SubscriptionManager",
-        error
+        error,
       );
     }
   }
@@ -458,21 +475,21 @@ export class SubscriptionManager {
 
         logger.info(
           `Subscription expiring soon: Bot ${subscription.botId} (${timeLeft})`,
-          "SubscriptionManager"
+          "SubscriptionManager",
         );
 
         // Send notification
         await this.mainController.notificationService.notifySubscriptionExpiring(
           subscription.botId,
           subscription.ownerId,
-          timeLeft
+          timeLeft,
         );
       }
     } catch (error) {
       logger.error(
         "Failed to send expiration warnings",
         "SubscriptionManager",
-        error
+        error,
       );
     }
   }
@@ -495,7 +512,7 @@ export class SubscriptionManager {
     this.stopMonitoring();
     logger.info(
       "Subscription Manager shutdown complete",
-      "SubscriptionManager"
+      "SubscriptionManager",
     );
   }
 }

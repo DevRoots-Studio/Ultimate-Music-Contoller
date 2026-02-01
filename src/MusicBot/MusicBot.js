@@ -17,6 +17,7 @@ import logger from "../shared/utils/logger.js";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
+import DatabaseService from "../shared/database/DatabaseService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -45,7 +46,12 @@ export class MusicBot {
 
       // Create Discord Client
       this.client = new Client({
-        intents: Object.values(GatewayIntentBits),
+        intents: [
+          GatewayIntentBits.Guilds,
+          GatewayIntentBits.GuildVoiceStates,
+          GatewayIntentBits.GuildMessages,
+          GatewayIntentBits.MessageContent,
+        ],
       });
 
       // Initialize DisTube
@@ -323,9 +329,15 @@ export class MusicBot {
     this.client.on("messageCreate", async (message) => {
       if (message.author.bot || !message.guild) return;
 
-      const prefix = this.config.profile.prefix || "!";
-      if (!message.content.startsWith(prefix)) return;
-      console.log("[Debug] Message received: ", message.content);
+      // FETCH FRESH PROFILE DATA (Avoid stale cache)
+      const profiles =
+        (await DatabaseService.get("subscriptions", "botProfiles")) || {};
+      const currentProfile = profiles[this.config.botId] || this.config.profile;
+      this.config.profile = currentProfile; // Keep in-sync
+
+      const prefix = currentProfile.prefix ?? "";
+      if (prefix !== "" && !message.content.startsWith(prefix)) return;
+
       const userVoiceChannel = message.member?.voice?.channel;
       // Only care about allocation for voice-related commands usually, but simple check:
       // If user is in voice, and I am in voice with them, I MUST respond.

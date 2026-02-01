@@ -5,7 +5,6 @@ import {
   TextInputStyle,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
   MessageFlags,
   ContainerBuilder,
   Colors,
@@ -50,9 +49,17 @@ export default async function (interaction, client) {
       const botId = customId.replace("dash_restart_", "");
       await handleBotAction(interaction, mainController, botId, "RESTART");
     }
-    if (customId.startsWith("dash_edit_")) {
-      const botId = customId.replace("dash_edit_", "");
+    if (customId.startsWith("dash_profile_edit_")) {
+      const botId = customId.replace("dash_profile_edit_", "");
       await showEditModal(interaction, mainController, botId);
+    }
+    if (customId.startsWith("dash_settings_edit_")) {
+      const botId = customId.replace("dash_settings_edit_", "");
+      await showSettingsModal(interaction, mainController, botId);
+    }
+    if (customId.startsWith("dash_token_edit_")) {
+      const botId = customId.replace("dash_token_edit_", "");
+      await showTokenModal(interaction, mainController, botId);
     }
     if (customId === "dash_refresh") {
       // Just re-render
@@ -65,6 +72,14 @@ export default async function (interaction, client) {
     if (customId.startsWith("modal_edit_bot_")) {
       const botId = customId.replace("modal_edit_bot_", "");
       await handleEditSubmit(interaction, mainController, botId);
+    }
+    if (customId.startsWith("modal_edit_settings_bot_")) {
+      const botId = customId.replace("modal_edit_settings_bot_", "");
+      await handleEditSettingsSubmit(interaction, mainController, botId);
+    }
+    if (customId.startsWith("modal_edit_token_bot_")) {
+      const botId = customId.replace("modal_edit_token_bot_", "");
+      await handleUpdateTokenSubmit(interaction, mainController, botId);
     }
   }
 }
@@ -82,21 +97,6 @@ async function showBotControls(interaction, mainController, botId) {
 
   const profile = await mainController.botProfileManager.getBotProfile(botId);
 
-  const embed = new EmbedBuilder()
-    .setTitle(`Control Panel: ${profile.name || "Music Bot"}`)
-    .setDescription(
-      `
-**ID:** \`${botId}\`
-**Status:** ${sub.status.toUpperCase()}
-**Expires:** <t:${Math.floor(new Date(sub.endDate).getTime() / 1000)}:R>
-**Server:** \`${sub.serverId}\`
-
-Use the buttons below to control this bot.
-        `,
-    )
-    .setThumbnail(profile.avatarUrl || null)
-    .setColor("Green");
-
   const container = new ContainerBuilder()
     .setAccentColor(Colors.Green)
     .addTextDisplayComponents(
@@ -109,7 +109,8 @@ Use the buttons below to control this bot.
     container.addSectionComponents(
       new SectionBuilder()
         .addTextDisplayComponents(
-          `
+          new TextDisplayBuilder().setContent(
+            `
 **ID:** \`${botId}\`
 **Status:** ${sub.status.toUpperCase()}
 **Expires:** <t:${Math.floor(new Date(sub.endDate).getTime() / 1000)}:R>
@@ -117,6 +118,7 @@ Use the buttons below to control this bot.
 
 Use the buttons below to control this bot.
         `,
+          ),
         )
         .setThumbnailAccessory(
           new ThumbnailBuilder().setURL(profile.avatarUrl),
@@ -136,33 +138,43 @@ Use the buttons below to control this bot.
   }
   container.addSeparatorComponents(new SeparatorBuilder());
 
-  const startBtn = new ButtonBuilder()
-    .setCustomId(`dash_start_${botId}`)
-    .setLabel("Start")
-    .setStyle(ButtonStyle.Success)
-    .setEmoji("▶️");
-  const stopBtn = new ButtonBuilder()
-    .setCustomId(`dash_stop_${botId}`)
-    .setLabel("Stop")
-    .setStyle(ButtonStyle.Danger)
-    .setEmoji("⏹️");
-  const restartBtn = new ButtonBuilder()
-    .setCustomId(`dash_restart_${botId}`)
-    .setLabel("Restart")
-    .setStyle(ButtonStyle.Primary)
-    .setEmoji("🔄");
-  const editBtn = new ButtonBuilder()
-    .setCustomId(`dash_edit_${botId}`)
-    .setLabel("Edit Profile")
-    .setStyle(ButtonStyle.Secondary)
-    .setEmoji("✏️");
+  container.addActionRowComponents(
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`dash_start_${botId}`)
+        .setLabel("Start")
+        .setStyle(ButtonStyle.Success)
+        .setEmoji("▶️"),
+      new ButtonBuilder()
+        .setCustomId(`dash_stop_${botId}`)
+        .setLabel("Stop")
+        .setStyle(ButtonStyle.Danger)
+        .setEmoji("⏹️"),
+      new ButtonBuilder()
+        .setCustomId(`dash_restart_${botId}`)
+        .setLabel("Restart")
+        .setStyle(ButtonStyle.Primary)
+        .setEmoji("🔄"),
+    ),
+  );
 
   container.addActionRowComponents(
     new ActionRowBuilder().addComponents(
-      startBtn,
-      stopBtn,
-      restartBtn,
-      editBtn,
+      new ButtonBuilder()
+        .setCustomId(`dash_profile_edit_${botId}`)
+        .setLabel("Edit Profile")
+        .setStyle(ButtonStyle.Secondary)
+        .setEmoji("✏️"),
+      new ButtonBuilder()
+        .setCustomId(`dash_settings_edit_${botId}`)
+        .setLabel("Edit Settings")
+        .setStyle(ButtonStyle.Secondary)
+        .setEmoji("⚙️"),
+      new ButtonBuilder()
+        .setCustomId(`dash_token_edit_${botId}`)
+        .setLabel("Update Token")
+        .setStyle(ButtonStyle.Secondary)
+        .setEmoji("🔑"),
     ),
   );
 
@@ -204,6 +216,69 @@ async function handleBotAction(interaction, mainController, botId, action) {
 }
 
 async function showEditModal(interaction, mainController, botId) {
+  // NOTE: We cannot deferReply if we want to show a Modal
+
+  try {
+    const profile = await mainController.botProfileManager.getBotProfile(botId);
+
+    // ----------------------------------------
+
+    const modal = new ModalBuilder()
+      .setCustomId(`modal_edit_bot_${botId}`)
+      .setTitle("Edit Bot Profile");
+
+    modal.addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Bot Name")
+        .setDescription("Leave it as it is if you don't want to change it.")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("name")
+            .setStyle(TextInputStyle.Short)
+            .setValue(profile.name || "")
+            .setRequired(false),
+        ),
+    );
+    modal.addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Bot Avatar")
+        .setDescription("Leave it as it is if you don't want to change it.")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("avatarUrl")
+            .setStyle(TextInputStyle.Short)
+            .setValue(profile.avatarUrl || "")
+            .setRequired(false),
+        ),
+    );
+
+    modal.addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Bot Activity")
+        .setDescription("Leave it as it is if you don't want to change it.")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("activity")
+            .setStyle(TextInputStyle.Short)
+            .setValue(profile.activity || "")
+            .setRequired(false),
+        ),
+    );
+
+    await interaction.showModal(modal);
+  } catch (error) {
+    console.error("Error showing edit modal:", error);
+    // Since we can't show modal anymore if it failed, try to reply nicely
+    if (!interaction.replied) {
+      await interaction.reply({
+        content: `❌ Error opening modal: ${error.message}`,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+  }
+}
+
+async function showSettingsModal(interaction, mainController, botId) {
   // NOTE: We cannot deferReply if we want to show a Modal
 
   try {
@@ -253,48 +328,9 @@ async function showEditModal(interaction, mainController, botId) {
     // ----------------------------------------
 
     const modal = new ModalBuilder()
-      .setCustomId(`modal_edit_bot_${botId}`)
-      .setTitle("Edit Bot Profile");
+      .setCustomId(`modal_edit_settings_bot_${botId}`)
+      .setTitle("Edit Bot Settings");
 
-    modal.addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Bot Name")
-        .setDescription("Leave it as it is if you don't want to change it.")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("name")
-            .setStyle(TextInputStyle.Short)
-            .setValue(profile.name || "")
-            .setRequired(false),
-        ),
-    );
-    modal.addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Bot Avatar")
-        .setDescription("Leave it as it is if you don't want to change it.")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("avatarUrl")
-            .setStyle(TextInputStyle.Short)
-            .setValue(profile.avatarUrl || "")
-            .setRequired(false),
-        ),
-    );
-
-    modal.addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Bot Activity")
-        .setDescription("Leave it as it is if you don't want to change it.")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("activity")
-            .setStyle(TextInputStyle.Short)
-            .setValue(profile.activity || "")
-            .setRequired(false),
-        ),
-    );
-
-    // Channel Select (Replaces ChannelSelectMenu with StringSelectMenu)
     modal.addLabelComponents(
       new LabelBuilder()
         .setLabel("Bot Channel")
@@ -307,20 +343,31 @@ async function showEditModal(interaction, mainController, botId) {
             .setDisabled(channelOptions[0].data.value === "none"),
         ),
     );
+    modal.addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Bot Prefix")
+        .setDescription("Leave it as it is if you don't want to change it.")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("prefix")
+            .setStyle(TextInputStyle.Short)
+            .setValue(profile.prefix || "")
+            .setRequired(false),
+        ),
+    );
 
     await interaction.showModal(modal);
   } catch (error) {
-    console.error("Error showing edit modal:", error);
+    console.error("Error showing edit settings modal:", error);
     // Since we can't show modal anymore if it failed, try to reply nicely
     if (!interaction.replied) {
       await interaction.reply({
-        content: `❌ Error opening modal: ${error.message}`,
+        content: `❌ Error opening settings modal: ${error.message}`,
         flags: MessageFlags.Ephemeral,
       });
     }
   }
 }
-
 /**
  * @param {import("discord.js").ModalSubmitInteraction} interaction
  * @param {MainController} mainController
@@ -335,19 +382,6 @@ async function handleEditSubmit(interaction, mainController, botId) {
     const avatarUrl = interaction.fields.getTextInputValue("avatarUrl");
     const activity = interaction.fields.getTextInputValue("activity");
 
-    // Retrieve Select Menu Value
-    // interaction.fields is ModalSubmitFields.
-    // We access the field by customId. For SelectMenus, we check the values array.
-    let permChannelId = null;
-    try {
-      const field = interaction.fields.fields.get("permChannelId");
-      if (field && field.values && field.values.length > 0) {
-        permChannelId = field.values[0];
-      }
-    } catch (e) {
-      // Fallback or ignore
-    }
-
     if (name && name !== profile.name)
       await mainController.botProfileManager.updateBotName(botId, name);
 
@@ -357,6 +391,29 @@ async function handleEditSubmit(interaction, mainController, botId) {
     if (activity && activity !== profile.activity)
       await mainController.botProfileManager.updateBotActivity(botId, activity);
 
+    await interaction.editReply(
+      "✅ **Profile Updated!** changes will reflect shortly.",
+    );
+  } catch (error) {
+    await interaction.editReply(`❌ Error updating profile: ${error.message}`);
+  }
+}
+
+async function handleEditSettingsSubmit(interaction, mainController, botId) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const profile = await mainController.botProfileManager.getBotProfile(botId);
+  const prefix = interaction.fields.getTextInputValue("prefix");
+
+  try {
+    let permChannelId = null;
+    try {
+      const field = interaction.fields.fields.get("permChannelId");
+      if (field && field.values && field.values.length > 0) {
+        permChannelId = field.values[0];
+      }
+    } catch (e) {
+      // Fallback or ignore
+    }
     if (
       permChannelId &&
       permChannelId !== "none" &&
@@ -366,11 +423,66 @@ async function handleEditSubmit(interaction, mainController, botId) {
         botId,
         permChannelId,
       );
+    console.log("prefix", prefix);
+
+    if ((prefix && prefix !== profile.prefix) || prefix === "")
+      await mainController.botProfileManager.updateBotProfile(botId, {
+        prefix,
+      });
 
     await interaction.editReply(
-      "✅ **Profile Updated!** changes will reflect shortly.",
+      "✅ **Settings Updated!** changes will reflect shortly.",
     );
   } catch (error) {
-    await interaction.editReply(`❌ Error updating profile: ${error.message}`);
+    await interaction.editReply(`❌ Error updating settings: ${error.message}`);
+  }
+}
+
+async function showTokenModal(interaction, mainController, botId) {
+  try {
+    const modal = new ModalBuilder()
+      .setCustomId(`modal_edit_token_bot_${botId}`)
+      .setTitle("Update Bot Token");
+
+    modal.addLabelComponents(
+      new LabelBuilder()
+        .setLabel("New Bot Token")
+        .setDescription("Paste the new token for your bot here.")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("token")
+            .setStyle(TextInputStyle.Short)
+            .setPlaceholder("MTQ1NjM3Mjk5MDUxMjk5MjI1Ng.GwyXqP...")
+            .setRequired(true),
+        ),
+    );
+
+    await interaction.showModal(modal);
+  } catch (error) {
+    console.error("Error showing token modal:", error);
+    if (!interaction.replied) {
+      await interaction.reply({
+        content: `❌ Error opening token modal: ${error.message}`,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+  }
+}
+
+async function handleUpdateTokenSubmit(interaction, mainController, botId) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    const token = interaction.fields.getTextInputValue("token");
+
+    if (!token) throw new Error("Token cannot be empty.");
+
+    await mainController.tokenManager.updateToken(botId, token);
+
+    await interaction.editReply(
+      "✅ **Token Updated!** Please restart your bot for changes to take effect.",
+    );
+  } catch (error) {
+    await interaction.editReply(`❌ Error updating token: ${error.message}`);
   }
 }

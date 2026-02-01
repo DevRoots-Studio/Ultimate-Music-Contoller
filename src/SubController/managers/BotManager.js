@@ -78,7 +78,7 @@ export class BotManager {
       return musicBot;
     } catch (error) {
       this.botErrors.set(botId, error.message || "Unknown error");
-      logger.error(`Failed to start bot ${botId}`, "BotManager", error);
+      // logger.error(`Failed to start bot ${botId}`, "BotManager", error);
       throw error;
     }
   }

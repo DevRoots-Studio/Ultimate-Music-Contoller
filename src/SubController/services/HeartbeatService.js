@@ -26,7 +26,7 @@ export class HeartbeatService {
       logger.error(
         "Failed to initialize Heartbeat Service",
         "HeartbeatService",
-        error
+        error,
       );
       throw error;
     }
@@ -44,7 +44,7 @@ export class HeartbeatService {
     this.isRunning = true;
     logger.info(
       `Starting heartbeat (interval: ${this.intervalMs}ms)`,
-      "HeartbeatService"
+      "HeartbeatService",
     );
 
     // Send immediately
@@ -83,36 +83,33 @@ export class HeartbeatService {
     try {
       const serverId = this.subController.serverId;
 
-      // Get all sub-controllers
-      const subControllers =
+      // Get current list of subcontrollers
+      const subcontrollers =
         (await DatabaseService.get("subcontrollers", "list")) || [];
+      const index = subcontrollers.findIndex((sc) => sc.serverId === serverId);
 
-      // Find this controller
-      const index = subControllers.findIndex((sc) => sc.serverId === serverId);
+      let current;
+      if (index === -1) {
+        // New subcontroller
+        current = { serverId };
+        subcontrollers.push(current);
+      } else {
+        current = subcontrollers[index];
+      }
+
+      current.lastHeartbeat = Date.now();
+      current.status = "online";
+
+      if (this.subController.getStatistics) {
+        current.stats = this.subController.getStatistics();
+      }
 
       if (index !== -1) {
-        // Update heartbeat
-        const now = Date.now();
-        subControllers[index].lastHeartbeat = now;
-        subControllers[index].status = "online";
-
-        // Also update stats if available
-        if (this.subController.getStatistics) {
-          subControllers[index].stats = this.subController.getStatistics();
-        }
-
-        await DatabaseService.set("subcontrollers", "list", subControllers);
-        logger.debug(
-          `Heartbeat sent for server ${serverId}`,
-          "HeartbeatService"
-        );
-      } else {
-        logger.warn(
-          `Sub-Controller for server ${serverId} not found in database. Please register it first.`,
-          "HeartbeatService"
-        );
-        // Optionally we could auto-register here, but for now we'll just warn
+        subcontrollers[index] = current;
       }
+
+      await DatabaseService.set("subcontrollers", "list", subcontrollers);
+      logger.debug(`Heartbeat sent for server ${serverId}`, "HeartbeatService");
     } catch (error) {
       logger.error("Failed to send heartbeat", "HeartbeatService", error);
     }
@@ -127,20 +124,20 @@ export class HeartbeatService {
     // Try to set status to offline before quitting
     try {
       const serverId = this.subController.serverId;
-      const subControllers =
+      const subcontrollers =
         (await DatabaseService.get("subcontrollers", "list")) || [];
-      const index = subControllers.findIndex((sc) => sc.serverId === serverId);
+      const index = subcontrollers.findIndex((sc) => sc.serverId === serverId);
 
       if (index !== -1) {
-        subControllers[index].status = "offline";
-        await DatabaseService.set("subcontrollers", "list", subControllers);
+        subcontrollers[index].status = "offline";
+        await DatabaseService.set("subcontrollers", "list", subcontrollers);
         logger.info(`Marked server ${serverId} as offline`, "HeartbeatService");
       }
     } catch (error) {
       logger.error(
         "Failed to update status on shutdown",
         "HeartbeatService",
-        error
+        error,
       );
     }
 

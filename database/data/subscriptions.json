@@ -13,8 +13,8 @@
             "updatedAt": "2026-01-06T15:18:00.549Z"
         },
         {
-            "id": "sub_1767724640803_1458165730355712050",
-            "botId": "1458165730355712050",
+            "id": "sub_1767724640803_1428595770352730242",
+            "botId": "1428595770352730242",
             "serverId": "1454746962980241418",
             "ownerId": "1351637978837024909",
             "startDate": "2026-01-06T18:37:20.801Z",
@@ -59,6 +59,18 @@
             "status": "active",
             "createdAt": "2026-01-30T21:08:53.145Z",
             "updatedAt": "2026-01-30T21:08:53.145Z"
+        },
+        {
+            "id": "sub_1769973641453_1467600065190428675",
+            "botId": "1467600065190428675",
+            "serverId": "1466902621808758878",
+            "ownerId": "1243122562553090071",
+            "startDate": "2026-02-01T19:20:41.453Z",
+            "endDate": "2026-02-02T19:20:41.453Z",
+            "duration": "1d",
+            "status": "active",
+            "createdAt": "2026-02-01T19:20:41.453Z",
+            "updatedAt": "2026-02-01T19:20:41.453Z"
         }
     ],
     "botProfiles": {
@@ -70,26 +82,30 @@
             "avatarUrl": "https://cdn.discordapp.com/avatars/670415544222089277/e88cf72398f3b1b5d8021ba2c91632ed.webp?size=1024",
             "activity": "بيبي 🫦🫦"
         },
-        "1458165730355712050": {
-            "botId": "1458165730355712050",
+        "1428595770352730242": {
+            "botId": "1428595770352730242",
             "createdAt": "2026-01-06T18:37:20.805Z",
-            "name": "Music Bot",
+            "name": "DevRoots Music Bot",
             "updatedAt": "2026-01-06T18:37:20.805Z"
         },
         "1419713643687182477": {
             "botId": "1419713643687182477",
             "createdAt": "2026-01-06T18:50:31.753Z",
             "name": "Matrix Community",
-            "updatedAt": "2026-01-06T18:56:46.696Z",
+            "updatedAt": "2026-02-01T19:11:49.418Z",
             "activity": "🫦🫦🫦",
-            "avatarUrl": "https://cdn.discordapp.com/attachments/1435568787884740628/1458171748158800148/f45e4aa16019c1a3.png?ex=695eabc4&is=695d5a44&hm=b582bbdd21338a0e17488d8ee0a9dda08324fa5c24ac0d4a728525579d1c4ac2&"
+            "permChannelId": "1458172803395354779",
+            "avatarUrl": "https://cdn.discordapp.com/attachments/1435568787884740628/1458171748158800148/f45e4aa16019c1a3.png?ex=695eabc4&is=695d5a44&hm=b582bbdd21338a0e17488d8ee0a9dda08324fa5c24ac0d4a728525579d1c4ac2&",
+            "prefix": ""
         },
         "1414333278097506324": {
             "botId": "1414333278097506324",
             "createdAt": "2026-01-06T19:50:49.051Z",
-            "name": "Music Bot",
-            "updatedAt": "2026-01-06T19:50:49.051Z",
-            "prefix": "-"
+            "name": "DevRoot Studio © testing",
+            "updatedAt": "2026-02-01T19:25:45.550Z",
+            "prefix": "",
+            "activity": "فش احسن مني, وخاوه كمان",
+            "permChannelId": "1409138628365647912"
         },
         "1419717065274687508": {
             "botId": "1419717065274687508",
@@ -100,6 +116,12 @@
             "prefix": "",
             "permChannelId": "1466957867171975280",
             "avatarUrl": "https://cdn.discordapp.com/avatars/1243122562553090071/02d799da871202208611d3ca3807d6c5.webp?size=1024"
+        },
+        "1467600065190428675": {
+            "botId": "1467600065190428675",
+            "createdAt": "2026-02-01T19:20:41.455Z",
+            "name": "DevRoots Music Bot",
+            "updatedAt": "2026-02-01T19:20:41.455Z"
         }
     }
 }

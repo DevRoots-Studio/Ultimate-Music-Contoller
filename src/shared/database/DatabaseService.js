@@ -1,14 +1,12 @@
 /**
  * Database Service
- * Abstraction layer for database operations
- * Currently uses st.db (JSON), can be easily migrated to MongoDB/PostgreSQL
+ * Simple wrapper around st.db for managing JSON databases
  */
 
 import { Database, JSONDriver } from "st.db";
 import path from "path";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
-import Config from "../../config/config.js";
 import logger from "../utils/logger.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -24,91 +22,60 @@ class DatabaseService {
    * Initialize all database connections
    */
   async initialize() {
-    if (this.initialized) {
-      logger.warn("Database already initialized", "DatabaseService");
-      return;
-    }
+    if (this.initialized) return;
 
     try {
       const basePath = path.resolve(__dirname, "../../../database/data");
 
-      // Main Controller databases
-      this.connections.set(
+      // Create database connections
+      const databases = [
         "config",
-        this._createConnection(basePath, "config.json")
-      );
-      this.connections.set(
         "subscriptions",
-        this._createConnection(basePath, "subscriptions.json")
-      );
-      this.connections.set(
         "subcontrollers",
-        this._createConnection(basePath, "subcontrollers.json")
-      );
-      this.connections.set(
         "codes",
-        this._createConnection(basePath, "codes.json")
-      );
-      this.connections.set(
         "tokens",
-        this._createConnection(basePath, "tokens.json")
-      );
-      this.connections.set(
         "logs",
-        this._createConnection(basePath, "logs.json")
-      );
+      ];
+
+      for (const name of databases) {
+        const filePath = path.join(basePath, `${name}.json`);
+        const db = new Database({
+          driver: new JSONDriver(filePath),
+        });
+        this.connections.set(name, db);
+      }
 
       this.initialized = true;
       logger.success(
         "Database service initialized successfully",
-        "DatabaseService"
+        "DatabaseService",
       );
     } catch (error) {
       logger.error(
         "Failed to initialize database service",
         "DatabaseService",
-        error
+        error,
       );
       throw error;
     }
   }
 
   /**
-   * Create a database connection
-   * @private
-   */
-  _createConnection(basePath, filename) {
-    const filePath = path.join(basePath, filename);
-    return new Database({
-      driver: new JSONDriver(filePath),
-    });
-  }
-
-  /**
-   * Get a database connection
-   * @param {string} name - Database name
-   * @returns {Database} Database instance
+   * Get database connection
    */
   getConnection(name) {
     if (!this.initialized) {
-      throw new Error(
-        "Database service not initialized. Call initialize() first."
-      );
+      throw new Error("DatabaseService not initialized");
     }
-
-    const connection = this.connections.get(name);
-    if (!connection) {
-      throw new Error(`Database connection '${name}' not found`);
+    const db = this.connections.get(name);
+    if (!db) {
+      throw new Error(`Database ${name} not found`);
     }
-
-    return connection;
+    return db;
   }
 
   /**
    * Get value from database
-   * @param {string} dbName - Database name
-   * @param {string} key - Key to retrieve
-   * @returns {Promise<any>} Value
    */
   async get(dbName, key) {
     try {
@@ -118,7 +85,7 @@ class DatabaseService {
       logger.error(
         `Failed to get key '${key}' from '${dbName}'`,
         "DatabaseService",
-        error
+        error,
       );
       throw error;
     }
@@ -126,10 +93,6 @@ class DatabaseService {
 
   /**
    * Set value in database
-   * @param {string} dbName - Database name
-   * @param {string} key - Key to set
-   * @param {any} value - Value to set
-   * @returns {Promise<void>}
    */
   async set(dbName, key, value) {
     try {
@@ -139,48 +102,7 @@ class DatabaseService {
       logger.error(
         `Failed to set key '${key}' in '${dbName}'`,
         "DatabaseService",
-        error
-      );
-      throw error;
-    }
-  }
-
-  /**
-   * Push value to array in database
-   * @param {string} dbName - Database name
-   * @param {string} key - Key of the array
-   * @param {any} value - Value to push
-   * @returns {Promise<void>}
-   */
-  async push(dbName, key, value) {
-    try {
-      const db = this.getConnection(dbName);
-      await db.push(key, value);
-    } catch (error) {
-      logger.error(
-        `Failed to push to key '${key}' in '${dbName}'`,
-        "DatabaseService",
-        error
-      );
-      throw error;
-    }
-  }
-
-  /**
-   * Delete key from database
-   * @param {string} dbName - Database name
-   * @param {string} key - Key to delete
-   * @returns {Promise<void>}
-   */
-  async delete(dbName, key) {
-    try {
-      const db = this.getConnection(dbName);
-      await db.delete(key);
-    } catch (error) {
-      logger.error(
-        `Failed to delete key '${key}' from '${dbName}'`,
-        "DatabaseService",
-        error
+        error,
       );
       throw error;
     }
@@ -188,9 +110,6 @@ class DatabaseService {
 
   /**
    * Check if key exists
-   * @param {string} dbName - Database name
-   * @param {string} key - Key to check
-   * @returns {Promise<boolean>} True if exists
    */
   async has(dbName, key) {
     try {
@@ -200,16 +119,48 @@ class DatabaseService {
       logger.error(
         `Failed to check key '${key}' in '${dbName}'`,
         "DatabaseService",
-        error
+        error,
       );
       throw error;
     }
   }
 
   /**
-   * Get all data from a database
-   * @param {string} dbName - Database name
-   * @returns {Promise<Object>} All data
+   * Delete key from database
+   */
+  async delete(dbName, key) {
+    try {
+      const db = this.getConnection(dbName);
+      await db.delete(key);
+    } catch (error) {
+      logger.error(
+        `Failed to delete key '${key}' from '${dbName}'`,
+        "DatabaseService",
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Push value to array
+   */
+  async push(dbName, key, value) {
+    try {
+      const db = this.getConnection(dbName);
+      await db.push(key, value);
+    } catch (error) {
+      logger.error(
+        `Failed to push to key '${key}' in '${dbName}'`,
+        "DatabaseService",
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Get all data from database
    */
   async all(dbName) {
     try {
@@ -217,24 +168,21 @@ class DatabaseService {
       return await db.all();
     } catch (error) {
       logger.error(
-        `Failed to get all data from '${dbName}'`,
+        `Failed to get all from '${dbName}'`,
         "DatabaseService",
-        error
+        error,
       );
       throw error;
     }
   }
 
   /**
-   * Clear all data from a database
-   * @param {string} dbName - Database name
-   * @returns {Promise<void>}
+   * Clear database
    */
   async clear(dbName) {
     try {
       const db = this.getConnection(dbName);
       await db.clear();
-      logger.info(`Cleared all data from '${dbName}'`, "DatabaseService");
     } catch (error) {
       logger.error(`Failed to clear '${dbName}'`, "DatabaseService", error);
       throw error;
@@ -242,24 +190,12 @@ class DatabaseService {
   }
 
   /**
-   * Close all database connections
+   * Close all connections
    */
   async close() {
-    try {
-      // st.db doesn't require explicit closing, but keeping method for future compatibility
-      this.connections.clear();
-      this.initialized = false;
-      logger.info("Database connections closed", "DatabaseService");
-    } catch (error) {
-      logger.error(
-        "Failed to close database connections",
-        "DatabaseService",
-        error
-      );
-      throw error;
-    }
+    this.connections.clear();
+    this.initialized = false;
   }
 }
 
-// Export singleton instance
 export default new DatabaseService();

@@ -35,7 +35,7 @@ export async function run({ interaction, client }) {
   const mainController = client.mainController;
 
   // Check permissions (Owner Only)
-  if (!mainController.isOwner(interaction.user.id)) {
+  if (!(await mainController.isOwner(interaction.user.id))) {
     return interaction.reply({
       content: "❌ You do not have permission to use this command.",
       flags: MessageFlags.Ephemeral,

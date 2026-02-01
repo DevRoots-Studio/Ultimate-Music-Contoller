@@ -1,9 +1,10 @@
-/**
- * Notification Service
- * Handles sending notifications to users via Discord DMs
- */
-
-import { EmbedBuilder } from "discord.js";
+import {
+  Colors,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  MediaGalleryBuilder,
+  MessageFlags,
+} from "discord.js";
 import logger from "../../shared/utils/logger.js";
 import Config from "../../config/config.js";
 
@@ -13,19 +14,11 @@ export class NotificationService {
     this.client = null;
   }
 
-  /**
-   * Initialize notification service
-   * @param {Client} client - Discord client
-   */
   async initialize(client) {
     this.client = client;
     logger.success("Notification Service initialized", "NotificationService");
   }
 
-  /**
-   * Get bot details for embedding
-   * @private
-   */
   async _getBotDetails(botId) {
     try {
       const user = await this.client.users.fetch(botId).catch(() => null);
@@ -45,187 +38,183 @@ export class NotificationService {
     }
   }
 
-  /**
-   * Send notification to user
-   * @private
-   */
-  async _sendToUser(userId, embed) {
+  async _sendToUser(userId, container) {
     try {
       const user = await this.client.users.fetch(userId);
-      if (user) {
-        await user.send({ embeds: [embed] });
-        logger.debug(
-          `Notification sent to user ${userId}`,
-          "NotificationService"
-        );
-        return true;
-      }
-      return false;
+      if (!user) return false;
+
+      await user.send({
+        components: [container],
+        flags: MessageFlags.IsComponentsV2,
+      });
+
+      logger.debug(
+        `Notification sent to user ${userId}`,
+        "NotificationService",
+      );
+      return true;
     } catch (error) {
       logger.error(
         `Failed to notify user ${userId}`,
         "NotificationService",
-        error
+        error,
       );
       return false;
     }
   }
 
-  /**
-   * Notify user about new bot creation
-   */
   async notifyBotCreated(botId, ownerId, duration) {
     try {
       const bot = await this._getBotDetails(botId);
 
-      const embed = new EmbedBuilder()
-        .setAuthor({ name: "New Bot Activated", iconURL: bot.avatar })
-        .setColor(Config.DISCORD.EMBED_COLORS.SUCCESS)
-        .setThumbnail(bot.avatar)
-        .setDescription(
-          `### 🎉 **${bot.name}** is now ready!\n` +
-            `Use the dashboard to manage or invite your bot.`
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Green)
+        .addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems({
+            media: { url: bot.avatar },
+          }),
         )
-        .addFields(
-          { name: "🆔 Bot ID", value: `\`${botId}\``, inline: true },
-          { name: "⏰ Duration", value: `\`${duration}\``, inline: true }
-        )
-        .setTimestamp();
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `# 🎉 New Bot Activated\n**${bot.name}** is now ready!\nUse the dashboard to manage or invite your bot.`,
+          ),
+          new TextDisplayBuilder().setContent(
+            `**Bot ID:** \`${botId}\`\n**Duration:** \`${duration}\``,
+          ),
+        );
 
-      await this._sendToUser(ownerId, embed);
+      await this._sendToUser(ownerId, container);
     } catch (error) {
       logger.error(
         "Failed to send bot created notification",
         "NotificationService",
-        error
+        error,
       );
     }
   }
 
-  /**
-   * Notify user about subscription extension
-   */
   async notifySubscriptionExtended(botId, ownerId, addedDuration, newEndDate) {
     try {
       const bot = await this._getBotDetails(botId);
+      const ts = Math.floor(new Date(newEndDate).getTime() / 1000);
 
-      const embed = new EmbedBuilder()
-        .setAuthor({ name: "Subscription Extended", iconURL: bot.avatar })
-        .setColor(Config.DISCORD.EMBED_COLORS.SUCCESS)
-        .setDescription(`Successfully extended **${bot.name}**.`)
-        .addFields(
-          { name: "⏱️ Added", value: `\`${addedDuration}\``, inline: true },
-          {
-            name: "📅 New Expiry",
-            value: `<t:${Math.floor(new Date(newEndDate).getTime() / 1000)}:D>`,
-            inline: true,
-          }
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Green)
+        .addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems({
+            media: { url: bot.avatar },
+          }),
         )
-        .setTimestamp();
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `# ✅ Subscription Extended\nSuccessfully extended **${bot.name}**.`,
+          ),
+          new TextDisplayBuilder().setContent(
+            `**Added:** \`${addedDuration}\`\n**New Expiry:** <t:${ts}:D>`,
+          ),
+        );
 
-      await this._sendToUser(ownerId, embed);
+      await this._sendToUser(ownerId, container);
     } catch (error) {
       logger.error(
         "Failed to send subscription extended notification",
         "NotificationService",
-        error
+        error,
       );
     }
   }
 
-  /**
-   * Notify user about subscription expiration
-   */
   async notifySubscriptionExpired(botId, ownerId) {
     try {
       const bot = await this._getBotDetails(botId);
 
-      const embed = new EmbedBuilder()
-        .setAuthor({ name: "Subscription Expired", iconURL: bot.avatar })
-        .setColor(Config.DISCORD.EMBED_COLORS.ERROR)
-        .setDescription(`Your subscription for **${bot.name}** has expired.`)
-        .addFields(
-          { name: "🤖 Bot", value: `${bot.name}`, inline: true },
-          { name: "📊 Status", value: "🔴 Stopped", inline: true },
-          {
-            name: "👉 Action Required",
-            value: "Please visit the dashboard to renew.",
-            inline: false,
-          }
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Red)
+        .addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems({
+            media: { url: bot.avatar },
+          }),
         )
-        .setTimestamp()
-        .setFooter({ text: "System Notification" });
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `# ❌ Subscription Expired\nYour subscription for **${bot.name}** has expired.`,
+          ),
+          new TextDisplayBuilder().setContent(
+            `**Status:** 🔴 Stopped\nPlease visit the dashboard to renew.`,
+          ),
+        );
 
-      await this._sendToUser(ownerId, embed);
+      await this._sendToUser(ownerId, container);
     } catch (error) {
       logger.error(
         "Failed to send subscription expired notification",
         "NotificationService",
-        error
+        error,
       );
     }
   }
 
-  /**
-   * Notify user about subscription expiring soon
-   */
   async notifySubscriptionExpiring(botId, ownerId, timeRemaining) {
     try {
       const bot = await this._getBotDetails(botId);
 
-      const embed = new EmbedBuilder()
-        .setAuthor({ name: "Subscription Expiring Soon", iconURL: bot.avatar })
-        .setColor(Config.DISCORD.EMBED_COLORS.WARNING)
-        .setDescription(
-          `Subscription for **${bot.name}** ends in **${timeRemaining}**.`
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Yellow)
+        .addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems({
+            media: { url: bot.avatar },
+          }),
         )
-        .addFields(
-          { name: "🤖 Bot", value: `${bot.name}`, inline: true },
-          { name: "⏳ Time Left", value: `\`${timeRemaining}\``, inline: true }
-        )
-        .setTimestamp()
-        .setFooter({ text: "Please renew soon to avoid interruption" });
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `# ⚠️ Subscription Expiring Soon\nSubscription for **${bot.name}** ends in **${timeRemaining}**.`,
+          ),
+          new TextDisplayBuilder().setContent(
+            `**Time Left:** \`${timeRemaining}\`\nPlease renew soon to avoid interruption.`,
+          ),
+        );
 
-      await this._sendToUser(ownerId, embed);
+      await this._sendToUser(ownerId, container);
     } catch (error) {
       logger.error(
         "Failed to send subscription expiring notification",
         "NotificationService",
-        error
+        error,
       );
     }
   }
 
-  /**
-   * Notify user about bot removal
-   */
   async notifyBotRemoved(botId, ownerId) {
     try {
       const bot = await this._getBotDetails(botId);
 
-      const embed = new EmbedBuilder()
-        .setAuthor({ name: "Bot Service Terminated", iconURL: bot.avatar })
-        .setColor(Config.DISCORD.EMBED_COLORS.DEFAULT)
-        .setDescription(`**${bot.name}** has been removed from the system.`)
-        .setTimestamp();
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Grey)
+        .addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems({
+            media: { url: bot.avatar },
+          }),
+        )
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `# 🗑️ Bot Service Terminated\n**${bot.name}** has been removed from the system.`,
+          ),
+        );
 
-      await this._sendToUser(ownerId, embed);
+      await this._sendToUser(ownerId, container);
     } catch (error) {
       logger.error(
         "Failed to send bot removed notification",
         "NotificationService",
-        error
+        error,
       );
     }
   }
 
-  /**
-   * Shutdown the service
-   */
   async shutdown() {
     logger.info(
       "Notification Service shutdown complete",
-      "NotificationService"
+      "NotificationService",
     );
   }
 }
