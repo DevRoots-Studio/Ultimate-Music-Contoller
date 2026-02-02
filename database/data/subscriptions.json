@@ -68,9 +68,10 @@
             "startDate": "2026-02-01T19:20:41.453Z",
             "endDate": "2026-02-02T19:20:41.453Z",
             "duration": "1d",
-            "status": "active",
+            "status": "expired",
             "createdAt": "2026-02-01T19:20:41.453Z",
-            "updatedAt": "2026-02-01T19:20:41.453Z"
+            "updatedAt": "2026-02-02T19:33:55.641Z",
+            "expiredAt": "2026-02-02T19:33:55.641Z"
         }
     ],
     "botProfiles": {
@@ -102,7 +103,7 @@
             "botId": "1414333278097506324",
             "createdAt": "2026-01-06T19:50:49.051Z",
             "name": "DevRoot Studio © testing",
-            "updatedAt": "2026-02-01T19:25:45.550Z",
+            "updatedAt": "2026-02-01T19:52:35.039Z",
             "prefix": "",
             "activity": "فش احسن مني, وخاوه كمان",
             "permChannelId": "1409138628365647912"
