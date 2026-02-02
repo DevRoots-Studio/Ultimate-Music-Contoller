@@ -10,8 +10,6 @@ import {
   ActivityType,
 } from "discord.js";
 import { DisTube } from "distube";
-import { SpotifyPlugin } from "@distube/spotify";
-import { SoundCloudPlugin } from "@distube/soundcloud";
 import YouTubePlugin from "../shared/utils/YouTubePlugin.js";
 import logger from "../shared/utils/logger.js";
 import path from "path";
@@ -59,11 +57,7 @@ export class MusicBot {
         emitAddSongWhenCreatingQueue: false,
         emitAddListWhenCreatingQueue: false,
         savePreviousSongs: true,
-        plugins: [
-          // new SpotifyPlugin(),
-          // new SoundCloudPlugin(),
-          new YouTubePlugin(this.config),
-        ],
+        plugins: [new YouTubePlugin(this.config)],
         emitNewSongOnly: true,
         emitAddSongWhenCreatingQueue: false,
         emitAddListWhenCreatingQueue: false,
