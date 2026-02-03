@@ -8,27 +8,15 @@ import {
   MessageFlags,
   AttachmentBuilder,
 } from "discord.js";
-import { resolve, dirname } from "path";
-import { fileURLToPath } from "url";
-import fs from "fs";
 import logger from "../../shared/utils/logger.js";
+import path from "path";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const possiblePaths = [
-  resolve(__dirname, "../../assets/panel.png"),
-  resolve(__dirname, "../../../old version/src/assets/panel.png"),
-];
-
-let panelImageUrl = null;
-let panelAttachment = null;
-for (const p of possiblePaths) {
-  if (fs.existsSync(p)) {
-    panelAttachment = new AttachmentBuilder(p, { name: "panel.png" });
-    break;
-  }
-}
+const panelAttachment = new AttachmentBuilder(
+  path.resolve("src/Assets/Panel.png"),
+  {
+    name: "panel.png",
+  },
+);
 
 export async function updatePlayingMessage(queue) {
   logger.info("Updating playing message...");
