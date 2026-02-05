@@ -137,6 +137,81 @@ export class TokenManager {
       throw error;
     }
   }
+
+  /**
+   * Migrate all data from one bot ID to another (Subscription, Profile, Token)
+   * @param {string} oldBotId
+   * @param {string} newBotId
+   * @param {string} [newToken] - If specified, update the token as well
+   */
+  async migrateBotData(oldBotId, newBotId, newToken = null) {
+    try {
+      logger.info(`Migrating data: ${oldBotId} -> ${newBotId}`, "TokenManager");
+
+      // 1. Migrate Subscription
+      const subscriptions =
+        (await DatabaseService.get("subscriptions", "list")) || [];
+      const subIndex = subscriptions.findIndex((s) => s.botId === oldBotId);
+
+      if (subIndex !== -1) {
+        const oldSub = subscriptions[subIndex];
+        const newSubIndex = subscriptions.findIndex(
+          (s) => s.botId === newBotId,
+        );
+
+        const migratedSub = {
+          ...oldSub,
+          botId: newBotId,
+          updatedAt: new Date().toISOString(),
+        };
+
+        if (newSubIndex !== -1) {
+          subscriptions[newSubIndex] = {
+            ...migratedSub,
+            id: subscriptions[newSubIndex].id,
+          };
+          subscriptions.splice(subIndex, 1);
+        } else {
+          subscriptions[subIndex] = migratedSub;
+        }
+        await DatabaseService.set("subscriptions", "list", subscriptions);
+      }
+
+      // 2. Migrate Profile
+      const profiles =
+        (await DatabaseService.get("subscriptions", "botProfiles")) || {};
+      if (profiles[oldBotId]) {
+        profiles[newBotId] = { ...profiles[oldBotId], botId: newBotId };
+        delete profiles[oldBotId];
+        await DatabaseService.set("subscriptions", "botProfiles", profiles);
+      }
+
+      // 3. Migrate Token
+      const tokens = (await DatabaseService.get("tokens", "list")) || [];
+      const tokenIndex = tokens.findIndex((t) => t.botId === oldBotId);
+
+      if (tokenIndex !== -1) {
+        tokens[tokenIndex].botId = newBotId;
+        if (newToken) tokens[tokenIndex].token = newToken;
+
+        // Ensure no duplicates for the new ID
+        const finalTokens = tokens.filter(
+          (t, i) => t.botId !== newBotId || i === tokenIndex,
+        );
+        await DatabaseService.set("tokens", "list", finalTokens);
+      } else if (newToken) {
+        await this.setToken(newBotId, newToken);
+      }
+
+      logger.success(
+        `Successfully migrated all data to ${newBotId}`,
+        "TokenManager",
+      );
+    } catch (error) {
+      logger.error("Migration failed", "TokenManager", error);
+      throw error;
+    }
+  }
 }
 
 export default TokenManager;

@@ -61,6 +61,23 @@ export default async function (interaction, client) {
       const botId = customId.replace("dash_token_edit_", "");
       await showTokenModal(interaction, mainController, botId);
     }
+    if (customId.startsWith("confirm_migrate_")) {
+      const parts = customId.split("_");
+      // Format: confirm_migrate_oldId_newId_base64Token
+      const oldId = parts[2];
+      const newId = parts[3];
+      const token = Buffer.from(parts[4], "base64").toString();
+
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      try {
+        await mainController.tokenManager.migrateBotData(oldId, newId, token);
+        await interaction.editReply(
+          `✅ **Migration Successful!** Data moved from \`${oldId}\` to \`${newId}\`.`,
+        );
+      } catch (error) {
+        await interaction.editReply(`❌ Migration Failed: ${error.message}`);
+      }
+    }
     if (customId === "dash_refresh") {
       // Just re-render
       await interaction.deferUpdate();
@@ -442,17 +459,34 @@ async function showTokenModal(interaction, mainController, botId) {
   try {
     const modal = new ModalBuilder()
       .setCustomId(`modal_edit_token_bot_${botId}`)
-      .setTitle("Update Bot Token");
+      .setTitle("Update Bot Token & Identity");
+
+    modal.addLabelComponents(
+      new LabelBuilder()
+        .setLabel("Bot Client ID")
+        .setDescription(
+          "The Client ID of the bot. Change this only if you are switching to a new bot application.",
+        )
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("newBotId")
+            .setStyle(TextInputStyle.Short)
+            .setValue(botId)
+            .setRequired(true)
+            .setMinLength(15)
+            .setMaxLength(25),
+        ),
+    );
 
     modal.addLabelComponents(
       new LabelBuilder()
         .setLabel("New Bot Token")
-        .setDescription("Paste the new token for your bot here.")
+        .setDescription("Paste the token for the bot application here.")
         .setTextInputComponent(
           new TextInputBuilder()
             .setCustomId("token")
             .setStyle(TextInputStyle.Short)
-            .setPlaceholder("MTQ1NjM3Mjk5MDUxMjk5MjI1Ng.GwyXqP...")
+            .setPlaceholder("Token...")
             .setRequired(true),
         ),
     );
@@ -474,13 +508,65 @@ async function handleUpdateTokenSubmit(interaction, mainController, botId) {
 
   try {
     const token = interaction.fields.getTextInputValue("token");
+    const newBotId = interaction.fields.getTextInputValue("newBotId");
 
     if (!token) throw new Error("Token cannot be empty.");
+    if (!newBotId) throw new Error("Client ID cannot be empty.");
 
-    await mainController.tokenManager.updateToken(botId, token);
+    // SAFETY CHECK: Does this token belong to another bot already?
+    const existingBotId =
+      await mainController.tokenManager.getTokenByValue(token);
+
+    if (existingBotId && existingBotId !== newBotId) {
+      const existingSub =
+        await mainController.subscriptionManager.getSubscription(existingBotId);
+      const isActive = existingSub && existingSub.status === "active";
+
+      const confirmContainer = new ContainerBuilder()
+        .setAccentColor(Colors.Orange)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent("## ⚠️ Token Migration Warning"),
+          new TextDisplayBuilder().setContent(
+            `This token is already in use by another bot ID: \`${existingBotId}\`.
+${isActive ? "**Warning:** That bot has an active subscription." : "That bot's subscription has expired."}
+
+Do you want to **Transfer** the subscription and data from \`${existingBotId}\` to your new ID \`${newBotId}\`? 
+This will move all remaining time and settings to the new profile.`,
+          ),
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addActionRowComponents(
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setCustomId(
+                `confirm_migrate_${existingBotId}_${newBotId}_${Buffer.from(token).toString("base64")}`,
+              )
+              .setLabel("Confirm & Transfer Data")
+              .setStyle(ButtonStyle.Danger),
+            new ButtonBuilder()
+              .setCustomId("dash_refresh")
+              .setLabel("Cancel")
+              .setStyle(ButtonStyle.Secondary),
+          ),
+        );
+
+      return interaction.editReply({
+        components: [confirmContainer],
+        flags: MessageFlags.IsComponentsV2,
+      });
+    }
+
+    // Normal Update (Same ID or New Token)
+    if (botId !== newBotId) {
+      // Identity changed, migrate data internally
+      await mainController.tokenManager.migrateBotData(botId, newBotId, token);
+    } else {
+      // Just token changed
+      await mainController.tokenManager.setToken(botId, token);
+    }
 
     await interaction.editReply(
-      "✅ **Token Updated!** Please restart your bot for changes to take effect.",
+      `✅ **Identity Updated!**\nBot ID: \`${newBotId}\`\n\nPlease restart the bot from the dashboard for changes to take effect.`,
     );
   } catch (error) {
     await interaction.editReply(`❌ Error updating token: ${error.message}`);
