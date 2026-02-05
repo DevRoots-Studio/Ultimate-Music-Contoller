@@ -48,7 +48,7 @@ export class LicenseManager {
       // Validate duration format
       parseDuration(duration);
 
-      const code = `VAS-${this._generateCodeString(12)}`;
+      const code = `DevR-${this._generateCodeString(12)}`;
 
       const license = {
         code,

@@ -1,0 +1,95 @@
+export default {
+  name: "leave",
+  aliases: ["disconnect", "اطلع"],
+  description: "Make the bot leave and return to its permanent channel",
+  scope: "global",
+  execute: async (message, args, bot) => {
+    const serverId = message.guild.id;
+    const userVoiceChannel = message.member?.voice?.channel;
+
+    if (!userVoiceChannel) {
+      return message.reply("❌ | You need to be in a voice channel!");
+    }
+
+    const userChannelId = userVoiceChannel.id;
+
+    // Get all bots for this server
+    const serverBots = bot.config.manager.getBotsForServer(serverId);
+    if (!serverBots || serverBots.length === 0) {
+      return message.reply("❌ | No bots available in this server!");
+    }
+
+    // Find the bot assigned to THIS channel as a temp bot
+    const targetBot = serverBots.find(
+      (b) => b.config.profile.tempChannelId === userChannelId,
+    );
+
+    if (!targetBot) {
+      return message.reply(
+        "❌ | There is no temporary music bot assigned to your channel!",
+      );
+    }
+
+    const profile = targetBot.config.profile;
+    const permChannelId = profile.permChannelId;
+
+    // Clear the temp channel from profile (in memory)
+    try {
+      targetBot.config.profile.tempChannelId = null;
+
+      // Save to database
+      try {
+        const DatabaseService = (
+          await import("../../shared/database/DatabaseService.js")
+        ).default;
+        const profiles =
+          (await DatabaseService.get("subscriptions", "botProfiles")) || {};
+        if (profiles[targetBot.config.botId]) {
+          profiles[targetBot.config.botId].tempChannelId = null;
+          profiles[targetBot.config.botId].updatedAt = new Date().toISOString();
+          await DatabaseService.set("subscriptions", "botProfiles", profiles);
+        }
+      } catch (dbError) {
+        console.error("Error clearing tempChannelId from database:", dbError);
+      }
+
+      // Leave current voice channel
+      const queue = targetBot.distube.getQueue(serverId);
+      if (queue) {
+        await queue.stop();
+      }
+      await targetBot.distube.voices.leave(message.guild);
+
+      // Return to permanent channel if it exists
+      if (permChannelId) {
+        try {
+          const permChannel =
+            await targetBot.client.channels.fetch(permChannelId);
+          if (permChannel && permChannel.isVoiceBased()) {
+            await targetBot.distube.voices.join(permChannel);
+            message.reply(
+              `✅ | **${targetBot.client.user.username}** has returned to its permanent channel!`,
+            );
+          } else {
+            message.reply(
+              `✅ | **${targetBot.client.user.username}** has left the voice channel!`,
+            );
+          }
+        } catch (error) {
+          message.reply(
+            `✅ | **${targetBot.client.user.username}** has left the voice channel!`,
+          );
+        }
+      } else {
+        message.reply(
+          `✅ | **${targetBot.client.user.username}** has left the voice channel!`,
+        );
+      }
+    } catch (error) {
+      console.error("Error leaving voice channel:", error);
+      message.reply(
+        `❌ | Failed to make the bot leave: ${error.message || "Unknown error"}`,
+      );
+    }
+  },
+};

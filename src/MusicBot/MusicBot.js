@@ -328,6 +328,27 @@ export class MusicBot {
         this.loggerPrefix,
       );
 
+      // Reset tempChannelId on startup (in memory and database)
+      this.config.profile.tempChannelId = null;
+
+      // Persist reset to database
+      try {
+        const profiles =
+          (await DatabaseService.get("subscriptions", "botProfiles")) || {};
+        if (profiles[this.config.botId]) {
+          profiles[this.config.botId].tempChannelId = null;
+          profiles[this.config.botId].updatedAt = new Date().toISOString();
+          await DatabaseService.set("subscriptions", "botProfiles", profiles);
+          logger.debug("Reset tempChannelId on startup", this.loggerPrefix);
+        }
+      } catch (err) {
+        logger.warn(
+          "Failed to reset tempChannelId in database",
+          this.loggerPrefix,
+          err,
+        );
+      }
+
       // updateProfile will handle joining persistent channel if set
       await this.updateProfile(this.config.profile);
     });
@@ -471,22 +492,75 @@ export class MusicBot {
       } catch (err) {}
     });
 
-    // Reactive Voice Channel Recovery (Strict Locking)
+    // Integrated Voice State Management (Recovery + Auto-Return)
     this.client.on("voiceStateUpdate", async (oldState, newState) => {
-      // Only care if it's THIS bot
-      if (newState.member?.id !== this.client.user?.id) return;
-
+      const myId = this.client.user?.id;
+      const isMe = newState.member?.id === myId;
       const permChannelId = this.config.profile.permChannelId;
-      if (!permChannelId) return;
+      const tempChannelId = this.config.profile.tempChannelId;
 
-      // If the bot is anywhere OTHER than its permanent channel (including disconnected)
-      if (newState.channelId !== permChannelId) {
-        logger.info(
-          `Bot moved or disconnected from permanent channel. Forcing return to: ${permChannelId}`,
-          this.loggerPrefix,
-        );
-        // Wait a small bit to let Discord state settle, then force join back
-        setTimeout(() => this._joinPersistentChannel(), 1000);
+      // CASE 1: The Bot itself moved or disconnected (Recovery Logic)
+      if (isMe) {
+        // Determine where the bot SHOULD be
+        const targetChannelId = tempChannelId || permChannelId;
+        if (!targetChannelId) return;
+
+        // If the bot is NOT in its target channel
+        if (newState.channelId !== targetChannelId) {
+          if (!newState.channelId) {
+            // Case A: Bot was disconnected
+            logger.info(
+              `Bot disconnected. Rejoining ${tempChannelId ? "temporary" : "permanent"} channel: ${targetChannelId}`,
+              this.loggerPrefix,
+            );
+            setTimeout(() => this._rejoinTargetChannel(targetChannelId), 1000);
+          } else if (tempChannelId && newState.channelId === permChannelId) {
+            // Case B: Bot has a temp channel but ended up in perm channel (e.g. manual move or leave command)
+            logger.debug(
+              `Bot in permanent channel while temp channel is set. Syncing state...`,
+              this.loggerPrefix,
+            );
+            await this._syncTempChannelState(null);
+          } else if (!tempChannelId && newState.channelId !== permChannelId) {
+            // Case C: No temp channel, but bot is not in perm channel
+            logger.info(
+              `Bot moved from permanent channel. Forcing return to: ${permChannelId}`,
+              this.loggerPrefix,
+            );
+            setTimeout(() => this._rejoinTargetChannel(permChannelId), 1000);
+          }
+        }
+        return; // Processing for 'Me' is complete
+      }
+
+      // CASE 2: Someone else moved (Auto-Return Logic)
+      // We only care if they LEFT our current temp channel
+      if (tempChannelId && oldState.channelId === tempChannelId) {
+        try {
+          // Check occupancy of the temp channel
+          const tempChannel =
+            oldState.channel ||
+            (await this.client.channels.fetch(tempChannelId));
+          if (tempChannel?.isVoiceBased()) {
+            this._checkAndReturnFromTemp(tempChannel);
+          }
+        } catch (error) {
+          logger.debug(
+            `Error triggering temp channel check: ${error.message}`,
+            this.loggerPrefix,
+          );
+          // If channel doesn't exist (Unknown Channel), clear it
+          if (
+            error.code === 10003 ||
+            error.message?.includes("Unknown Channel")
+          ) {
+            logger.warn(
+              `Temp channel ${tempChannelId} no longer exists. Clearing assignment.`,
+              this.loggerPrefix,
+            );
+            await this._syncTempChannelState(null);
+          }
+        }
       }
     });
   }
@@ -585,6 +659,138 @@ export class MusicBot {
         this.loggerPrefix,
         error,
       );
+
+      // If channel doesn't exist, reset it in database to prevent infinite loops
+      if (error.code === 10003 || error.message?.includes("Unknown Channel")) {
+        logger.warn(
+          `Permanent channel ${permChannelId} no longer exists. Resetting in profile.`,
+          this.loggerPrefix,
+        );
+        await this._updateProfileField("permChannelId", null);
+      }
+    }
+  }
+
+  /**
+   * Rejoin a target channel (either perm or temp)
+   * @private
+   */
+  async _rejoinTargetChannel(channelId) {
+    if (!channelId) return;
+    try {
+      const channel = await this.client.channels.fetch(channelId);
+      if (channel && channel.isVoiceBased()) {
+        const me = channel.guild.members.me;
+        if (me?.voice?.channelId === channelId) {
+          logger.debug(
+            `Already in target channel ${channelId}`,
+            this.loggerPrefix,
+          );
+          return;
+        }
+
+        logger.info(
+          `Rejoining target channel ${channelId}...`,
+          this.loggerPrefix,
+        );
+        await this.distube.voices.join(channel);
+      }
+    } catch (error) {
+      logger.error(
+        `Failed to rejoin target channel ${channelId}`,
+        this.loggerPrefix,
+        error,
+      );
+
+      // If channel doesn't exist, reset it in database
+      if (error.code === 10003 || error.message?.includes("Unknown Channel")) {
+        logger.warn(
+          `Target channel ${channelId} no longer exists. Resetting in profile.`,
+          this.loggerPrefix,
+        );
+
+        if (channelId === this.config.profile.tempChannelId) {
+          await this._updateProfileField("tempChannelId", null);
+        } else if (channelId === this.config.profile.permChannelId) {
+          await this._updateProfileField("permChannelId", null);
+        }
+      }
+    }
+  }
+
+  /**
+   * Sync temp channel state to database
+   * @private
+   */
+  async _syncTempChannelState(tempChannelId) {
+    await this._updateProfileField("tempChannelId", tempChannelId);
+  }
+
+  /**
+   * Update a specific field in the bot's profile and persist to database
+   * @private
+   */
+  async _updateProfileField(field, value) {
+    try {
+      this.config.profile[field] = value;
+
+      const profiles =
+        (await DatabaseService.get("subscriptions", "botProfiles")) || {};
+      if (profiles[this.config.botId]) {
+        profiles[this.config.botId][field] = value;
+        profiles[this.config.botId].updatedAt = new Date().toISOString();
+        await DatabaseService.set("subscriptions", "botProfiles", profiles);
+        logger.debug(
+          `Synced profile field '${field}': ${value || "null"}`,
+          this.loggerPrefix,
+        );
+      }
+    } catch (error) {
+      logger.warn(
+        `Failed to sync profile field '${field}'`,
+        this.loggerPrefix,
+        error,
+      );
+    }
+  }
+
+  /**
+   * Check if temp channel is empty and return to permanent channel
+   * @private
+   */
+  async _checkAndReturnFromTemp(channel) {
+    if (!channel || !channel.members) return;
+
+    // Count non-bot members
+    const humanCount = channel.members.filter((m) => !m.user.bot).size;
+
+    // If no humans left, return to permanent channel
+    if (humanCount === 0) {
+      const permChannelId = this.config.profile.permChannelId;
+      logger.info(
+        `Temp channel ${channel.id} is empty. Returning to permanent channel: ${permChannelId || "None"}`,
+        this.loggerPrefix,
+      );
+
+      // 1. Clear temp channel state (DB + Memory)
+      await this._syncTempChannelState(null);
+
+      // 2. Stop playback
+      try {
+        const queue = this.distube.getQueue(channel.guild.id);
+        if (queue) {
+          await queue.stop().catch(() => {});
+        }
+      } catch (err) {}
+
+      // 3. Join permanent channel if available
+      if (permChannelId) {
+        // Use a small delay to ensure states are updated
+        setTimeout(() => this._rejoinTargetChannel(permChannelId), 1500);
+      } else {
+        // Just leave if no permanent channel
+        await this.distube.voices.leave(channel.guild).catch(() => {});
+      }
     }
   }
 }
