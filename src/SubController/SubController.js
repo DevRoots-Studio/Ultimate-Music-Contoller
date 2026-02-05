@@ -361,6 +361,20 @@ export class SubController {
   }
 
   /**
+   * Get all bots for a specific server
+   */
+  getBotsForServer(serverId) {
+    return this.botManager.getBotsForServer(serverId);
+  }
+
+  /**
+   * Get available (not busy) bots for a specific server
+   */
+  getAvailableBotsForServer(serverId) {
+    return this.botManager.getAvailableBotsForServer(serverId);
+  }
+
+  /**
    * Get statistics
    */
   getStatistics() {

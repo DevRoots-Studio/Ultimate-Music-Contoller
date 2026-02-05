@@ -176,6 +176,27 @@ export class BotManager {
   }
 
   /**
+   * Get all bots assigned to a specific server
+   * @param {string} serverId
+   */
+  getBotsForServer(serverId) {
+    return Array.from(this.bots.values()).filter(
+      (bot) => bot.config.serverId === serverId,
+    );
+  }
+
+  /**
+   * Get bots in a server that are not currently in a voice channel
+   * @param {string} serverId
+   */
+  getAvailableBotsForServer(serverId) {
+    return this.getBotsForServer(serverId).filter(
+      (bot) =>
+        !bot.client.guilds.cache.get(serverId)?.members.me?.voice?.channelId,
+    );
+  }
+
+  /**
    * Check if a bot is running
    * @param {string} botId - Bot ID
    */

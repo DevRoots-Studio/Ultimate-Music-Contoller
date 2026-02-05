@@ -4,6 +4,7 @@ export default {
   name: "play",
   aliases: ["p", "شغل"],
   description: "Play a song or playlist",
+  scope: "voice",
   execute: async (message, args, bot) => {
     const { channel } = message.member.voice;
 
@@ -17,7 +18,7 @@ export default {
       !permissions.has(PermissionsBitField.Flags.Speak)
     ) {
       return message.reply(
-        "❌ | I need permissions to join and speak in your voice channel!"
+        "❌ | I need permissions to join and speak in your voice channel!",
       );
     }
 
@@ -27,7 +28,7 @@ export default {
     }
 
     const searchingMsg = await message.reply(
-      `🔍 | Searching for \`${string}\`...`
+      `🔍 | Searching for \`${string}\`...`,
     );
     try {
       await bot.distube.play(channel, string, {

@@ -44,40 +44,65 @@ export class SubscriptionManager {
   async createSubscription(botId, serverId, ownerId, durationString) {
     try {
       logger.debug(
-        `Creating subscription for bot ${botId}`,
+        `Processing subscription for bot ${botId}`,
         "SubscriptionManager",
       );
 
       const startDate = new Date();
       const endDate = calculateEndDate(durationString, startDate);
 
-      const subscription = {
-        id: `sub_${Date.now()}_${botId}`,
-        botId,
+      const subscriptions =
+        (await DatabaseService.get("subscriptions", "list")) || [];
+      const existingIndex = subscriptions.findIndex((s) => s.botId === botId);
+
+      const subscriptionData = {
         serverId,
         ownerId,
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
         duration: durationString,
         status: SUBSCRIPTION_STATUS.ACTIVE,
-        createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
 
-      // Save to database
-      await DatabaseService.push("subscriptions", "list", subscription);
+      let finalSubscription;
+
+      if (existingIndex !== -1) {
+        logger.info(
+          `Updating existing subscription for bot ${botId}`,
+          "SubscriptionManager",
+        );
+        subscriptions[existingIndex] = {
+          ...subscriptions[existingIndex],
+          ...subscriptionData,
+        };
+        finalSubscription = subscriptions[existingIndex];
+        await DatabaseService.set("subscriptions", "list", subscriptions);
+      } else {
+        logger.info(
+          `Creating new subscription for bot ${botId}`,
+          "SubscriptionManager",
+        );
+        finalSubscription = {
+          id: `sub_${Date.now()}_${botId}`,
+          botId,
+          ...subscriptionData,
+          createdAt: new Date().toISOString(),
+        };
+        await DatabaseService.push("subscriptions", "list", finalSubscription);
+      }
 
       logger.success(
-        `Subscription created for bot ${botId} - Expires in ${formatDuration(
-          durationString,
-        )}`,
+        `Subscription ${
+          existingIndex !== -1 ? "updated" : "created"
+        } for bot ${botId} - Expires in ${formatDuration(durationString)}`,
         "SubscriptionManager",
       );
 
-      return subscription;
+      return finalSubscription;
     } catch (error) {
       logger.error(
-        `Failed to create subscription for bot ${botId}`,
+        `Failed to process subscription for bot ${botId}`,
         "SubscriptionManager",
         error,
       );
