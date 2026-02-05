@@ -27,6 +27,7 @@ export class MainController {
     this.licenseManager = null;
     this.botProfileManager = null;
     this.tokenManager = null;
+    this.presenceInterval = null;
 
     // Services
     this.notificationService = null;
@@ -187,16 +188,8 @@ export class MainController {
         "MainController",
       );
 
-      // Set bot presence
-      this.client.user.setPresence({
-        status: Config.DISCORD.PRESENCE.STATUS,
-        activities: [
-          {
-            name: Config.DISCORD.PRESENCE.ACTIVITY_NAME,
-            type: ActivityType[Config.DISCORD.PRESENCE.ACTIVITY_TYPE],
-          },
-        ],
-      });
+      // Start presence rotation
+      this._startPresenceRotation();
 
       logger.success("Main Controller is ready!", "MainController");
     });
@@ -217,6 +210,96 @@ export class MainController {
     this.client.on("shardResume", () => {
       logger.info("Shard resumed", "MainController");
     });
+  }
+
+  /**
+   * Start rotating bot presence
+   * @private
+   */
+  _startPresenceRotation() {
+    if (this.presenceInterval) clearInterval(this.presenceInterval);
+
+    // Initial update
+    this._updatePresence();
+
+    // Set interval
+    this.presenceInterval = setInterval(
+      () => this._updatePresence(),
+      Config.DISCORD.PRESENCE.INTERVAL || 30000,
+    );
+  }
+
+  /**
+   * Update bot presence with a random activity
+   * @private
+   */
+  async _updatePresence() {
+    try {
+      if (!this.client?.user) return;
+
+      const activities = Config.DISCORD.PRESENCE.ACTIVITIES;
+      if (!activities || activities.length === 0) return;
+
+      // Pick random activity
+      const activityTemplate =
+        activities[Math.floor(Math.random() * activities.length)];
+
+      // Get stats for placeholders
+      const stats = await this.getStatistics();
+
+      const placeholders = {
+        "{botCount}": stats.subControllers?.total || 0,
+        "{onlineBots}": stats.subControllers?.online || 0,
+        "{offlineBots}": stats.subControllers?.offline || 0,
+        "{serverCount}": this.client.guilds.cache.size,
+        "{userCount}": this.client.guilds.cache.reduce(
+          (acc, guild) => acc + (guild.memberCount || 0),
+          0,
+        ),
+        "{activeSubs}": stats.subscriptions?.active || 0,
+        "{expiringSubs}": stats.subscriptions?.expiring || 0,
+        "{expiredSubs}": stats.subscriptions?.expired || 0,
+        "{totalSubs}": stats.subscriptions?.total || 0,
+        "{uptime}": this._formatUptime(process.uptime()),
+        "{memory}": `${Math.round(process.memoryUsage().rss / 1024 / 1024)}MB`,
+      };
+
+      // Replace placeholders
+      let activityName = activityTemplate.name;
+      for (const [placeholder, value] of Object.entries(placeholders)) {
+        activityName = activityName.replaceAll(placeholder, value.toString());
+      }
+
+      // Set presence
+      this.client.user.setPresence({
+        status: activityTemplate.status || Config.DISCORD.PRESENCE.STATUS,
+        activities: [
+          {
+            name: activityName,
+            type: ActivityType[activityTemplate.type],
+          },
+        ],
+      });
+    } catch (error) {
+      logger.error("Failed to update presence", "MainController", error);
+    }
+  }
+
+  /**
+   * Format seconds into human readable uptime
+   * @private
+   */
+  _formatUptime(seconds) {
+    const days = Math.floor(seconds / (3600 * 24));
+    const hours = Math.floor((seconds % (3600 * 24)) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+
+    const parts = [];
+    if (days > 0) parts.push(`${days}d`);
+    if (hours > 0) parts.push(`${hours}h`);
+    if (minutes > 0) parts.push(`${minutes}m`);
+
+    return parts.length > 0 ? parts.join(" ") : "< 1m";
   }
 
   /**
@@ -272,12 +355,15 @@ export class MainController {
         await this.subscriptionManager.getActiveSubscriptions();
       const expiredSubscriptions =
         await this.subscriptionManager.getExpiredSubscriptions();
+      const expiringSubscriptions =
+        await this.subscriptionManager.getExpiringSubscriptions(7);
 
       return {
         subControllers: subControllerStats,
         subscriptions: {
           active: activeSubscriptions.length,
           expired: expiredSubscriptions.length,
+          expiring: expiringSubscriptions.length,
           total: activeSubscriptions.length + expiredSubscriptions.length,
         },
         uptime: process.uptime(),
@@ -328,6 +414,11 @@ export class MainController {
 
       // Close database connections
       await DatabaseService.close();
+
+      // Clear presence interval
+      if (this.presenceInterval) {
+        clearInterval(this.presenceInterval);
+      }
 
       // Destroy Discord client
       if (this.client) {

@@ -22,10 +22,47 @@ export class Config {
   };
 
   static DISCORD = {
+    /**
+     * Presence Configuration
+     *
+     * Available Placeholders:
+     * {botCount}      - Total number of music bots managed
+     * {onlineBots}    - Number of bots currently online
+     * {offlineBots}   - Number of bots currently offline
+     * {serverCount}   - Number of servers the controller is in
+     * {userCount}     - Total members across all joined servers
+     * {activeSubs}    - Number of currently active subscriptions
+     * {expiringSubs}  - Number of subscriptions expiring within 7 days
+     * {expiredSubs}   - Number of expired subscriptions
+     * {totalSubs}     - Total count of all subscriptions
+     * {uptime}        - System uptime (e.g. 1d 4h 20m)
+     * {memory}        - System memory usage (e.g. 128MB)
+     */
     PRESENCE: {
-      STATUS: "online",
-      ACTIVITY_TYPE: "WATCHING",
-      ACTIVITY_NAME: "Music Bots 🎵",
+      STATUS: "dnd",
+      INTERVAL: 2 * 1000,
+      ACTIVITIES: [
+        {
+          name: "{botCount} Bots | {onlineBots} Online 🎵",
+          type: "WATCHING",
+          status: "dnd",
+        },
+        {
+          name: "{serverCount} Servers | {userCount} Users 🚀",
+          type: "LISTENING",
+          status: "online",
+        },
+        {
+          name: "Uptime: {uptime} | RAM: {memory} ⚡",
+          type: "PLAYING",
+          status: "idle",
+        },
+        {
+          name: "{activeSubs} Active | {expiringSubs} Expiring 💎",
+          type: "WATCHING",
+          status: "dnd",
+        },
+      ],
     },
     EMBED_COLORS: {
       SUCCESS: "#57F287",
