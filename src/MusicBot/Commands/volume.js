@@ -3,6 +3,8 @@ export default {
   aliases: ["v", "vol", "صوت", "ص"],
   description: "Change the volume",
   execute: async (message, args, bot) => {
+    if (args.length > 1) return;
+
     const queue = bot.distube.getQueue(message);
     if (!queue) return message.reply("❌ | There is nothing in the queue!");
 

@@ -3,6 +3,8 @@ export default {
   description: "Check bot latency",
   scope: "global",
   execute: async (message, args, bot) => {
+    if (args.length > 0) return;
+
     const msg = await message.reply("🏓 Pinging...");
     const latency = msg.createdTimestamp - message.createdTimestamp;
     const apiLatency = Math.round(bot.client.ws.ping);
