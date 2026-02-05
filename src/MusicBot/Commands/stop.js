@@ -1,7 +1,8 @@
 export default {
   name: "stop",
   aliases: ["leave", "dc", "disconnect", "توقف", "انهي"],
-  description: "Stop music and leave the channel",
+  description: "Stop the music and clear the queue",
+  scope: "voice",
   execute: async (message, args, bot) => {
     const queue = bot.distube.getQueue(message);
 

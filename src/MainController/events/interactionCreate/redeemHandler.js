@@ -118,14 +118,33 @@ export default async function (interaction, client) {
       const serverId = interaction.fields.getTextInputValue("serverId");
 
       try {
-        // 1. Redeem Code
+        // 1. Check for token collision BEFORE using the license
+        const existingBotIdForToken =
+          await mainController.tokenManager.getTokenByValue(token);
+
+        if (existingBotIdForToken && existingBotIdForToken !== botId) {
+          logger.info(
+            `Token collision detected. Replacing old bot ${existingBotIdForToken} with new bot ${botId}`,
+            "RedeemHandler",
+          );
+          // Remove old bot's subscription and profile data to ensure clean replacement
+          await mainController.subscriptionManager.deleteSubscription(
+            existingBotIdForToken,
+          );
+          await mainController.botProfileManager.deleteBotProfile(
+            existingBotIdForToken,
+          );
+          // Token will be updated in step 3
+        }
+
+        // 2. Redeem Code
         const licenseResult =
           await mainController.licenseManager.validateAndUseLicense(
             code,
             interaction.user.id,
           );
 
-        // 2. Create Subscription
+        // 3. Create/Update Subscription
         const newSubscription =
           await mainController.subscriptionManager.createSubscription(
             botId,
@@ -134,10 +153,10 @@ export default async function (interaction, client) {
             licenseResult.duration,
           );
 
-        // 3. Save Token
+        // 4. Save Token (Handles collision internally now too)
         await mainController.tokenManager.setToken(botId, token, serverId);
 
-        // 4. Create Default Profile
+        // 5. Create Default Profile
         const botUser = await client.users.fetch(botId).catch(() => null);
 
         await mainController.botProfileManager.updateBotProfile(botId, {

@@ -2,6 +2,7 @@ export default {
   name: "skip",
   aliases: ["s", "next", "تخطي"],
   description: "Skip the current song",
+  scope: "voice",
   execute: async (message, args, bot) => {
     const queue = bot.distube.getQueue(message);
     if (!queue) return message.reply("❌ | There is nothing in the queue!");

@@ -323,77 +323,15 @@ export class MusicBot {
     this.client.on("messageCreate", async (message) => {
       if (message.author.bot || !message.guild) return;
 
-      // FETCH FRESH PROFILE DATA (Avoid stale cache)
+      // 1. Identify Command and Alias
       const profiles =
         (await DatabaseService.get("subscriptions", "botProfiles")) || {};
       const currentProfile = profiles[this.config.botId] || this.config.profile;
-      this.config.profile = currentProfile; // Keep in-sync
+      this.config.profile = currentProfile;
 
       const prefix = currentProfile.prefix ?? "";
       if (prefix !== "" && !message.content.startsWith(prefix)) return;
 
-      const userVoiceChannel = message.member?.voice?.channel;
-      // Only care about allocation for voice-related commands usually, but simple check:
-      // If user is in voice, and I am in voice with them, I MUST respond.
-      // If I am in voice with SOMEONE ELSE, I MUST IGNORE.
-
-      if (userVoiceChannel) {
-        const myChannelId = message.guild.members.me?.voice?.channelId;
-
-        // 1. Am I in the user's channel?
-        if (myChannelId && myChannelId === userVoiceChannel.id) {
-          // YES. I am the designated bot. Proceed.
-        }
-        // 2. Am I in a DIFFERENT channel?
-        else if (myChannelId && myChannelId !== userVoiceChannel.id) {
-          // YES. I am busy. Ignore.
-          return;
-        }
-        // 3. I am free. But is ANOTHER bot already there?
-        else {
-          // Check siblings
-          if (this.config.manager) {
-            const allBots = this.config.manager.getAllBots();
-            const siblingInChannel = allBots.find(
-              (b) =>
-                b.config.botId !== this.config.botId &&
-                b.client.guilds.cache.get(message.guild.id)?.members.me?.voice
-                  ?.channelId === userVoiceChannel.id,
-            );
-
-            if (siblingInChannel) {
-              // Another bot is already handling this user. Ignore.
-              return;
-            }
-
-            // 4. No bot is there. Allocation Logic.
-            // I need to know if I am the "Best Match".
-            // Filter free bots in this guild
-            const freeBots = allBots.filter(
-              (b) =>
-                !b.client.guilds.cache.get(message.guild.id)?.members.me?.voice
-                  ?.channelId,
-            );
-
-            // Sort by ID to ensure all bots agree on the winner deterministically
-            freeBots.sort((a, b) =>
-              a.config.botId.localeCompare(b.config.botId),
-            );
-
-            if (
-              freeBots.length > 0 &&
-              freeBots[0].config.botId !== this.config.botId
-            ) {
-              // I am NOT the winner. The other bot (index 0) will handle this.
-              return;
-            }
-
-            // If I am here, I am the winner (or the only one). Proceed.
-          }
-        }
-      }
-
-      // --- EXECUTE COMMAND ---
       const args = message.content.slice(prefix.length).trim().split(/ +/);
       const cmdName = args.shift().toLowerCase();
       const commandName = this.commands.has(cmdName)
@@ -403,11 +341,91 @@ export class MusicBot {
 
       if (!command) return;
 
+      // 2. Determine Permission to Respond (Leader Election)
+      const scope = command.scope || "voice"; // Default to voice for safety
+      const serverId = message.guild.id;
+
+      if (scope === "global") {
+        // GLOBAL SCOPE LOGIC:
+        // Only the bot with the lowest ID among all ONLINE bots in this server responds.
+        const serverBots = this.config.manager.getBotsForServer(serverId);
+        const onlineBots = serverBots.filter((b) => b.isOnline());
+        onlineBots.sort((a, b) => a.config.botId.localeCompare(b.config.botId));
+
+        if (
+          onlineBots.length > 0 &&
+          onlineBots[0].config.botId !== this.config.botId
+        ) {
+          return; // I am not the leader for global commands
+        }
+      } else {
+        // VOICE SCOPE LOGIC (Current Affinity logic):
+        const userVoiceChannel = message.member?.voice?.channel;
+
+        if (userVoiceChannel) {
+          const myChannelId = message.guild.members.me?.voice?.channelId;
+
+          // A. Am I already in the user's channel?
+          if (myChannelId && myChannelId === userVoiceChannel.id) {
+            // I am the designated bot.
+          }
+          // B. Am I in a DIFFERENT channel?
+          else if (myChannelId && myChannelId !== userVoiceChannel.id) {
+            return; // I am busy elsewhere.
+          }
+          // C. I am free. Is someone else in that channel?
+          else {
+            const serverBots = this.config.manager.getBotsForServer(serverId);
+            const siblingInChannel = serverBots.find(
+              (b) =>
+                b.config.botId !== this.config.botId &&
+                b.client.guilds.cache.get(serverId)?.members.me?.voice
+                  ?.channelId === userVoiceChannel.id,
+            );
+
+            if (siblingInChannel) return; // Channel already has a bot.
+
+            // D. No bot is there. Allocation via Lowest ID among FREE bots.
+            const freeBots = serverBots.filter(
+              (b) =>
+                !b.client.guilds.cache.get(serverId)?.members.me?.voice
+                  ?.channelId,
+            );
+            freeBots.sort((a, b) =>
+              a.config.botId.localeCompare(b.config.botId),
+            );
+
+            if (
+              freeBots.length > 0 &&
+              freeBots[0].config.botId !== this.config.botId
+            ) {
+              return; // Another free bot will take this.
+            }
+          }
+        } else {
+          // User is not in voice, but this is a voice command (e.g., !play)
+          // We still need a leader to reply with "Join a voice channel"
+          const serverBots = this.config.manager.getBotsForServer(serverId);
+          const onlineBots = serverBots.filter((b) => b.isOnline());
+          onlineBots.sort((a, b) =>
+            a.config.botId.localeCompare(b.config.botId),
+          );
+
+          if (
+            onlineBots.length > 0 &&
+            onlineBots[0].config.botId !== this.config.botId
+          ) {
+            return;
+          }
+        }
+      }
+
+      // --- EXECUTE COMMAND ---
       try {
         if (
           command.ownerOnly &&
           message.author.id !== this.config.ownerId &&
-          !this.config.subscription.ownerId === message.author.id
+          this.config.subscription.ownerId !== message.author.id
         ) {
           return message.reply("❌ This command is for the bot owner only.");
         }

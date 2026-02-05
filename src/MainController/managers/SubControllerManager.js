@@ -19,7 +19,7 @@ export class SubControllerManager {
     try {
       logger.info(
         "Initializing SubController Manager...",
-        "SubControllerManager"
+        "SubControllerManager",
       );
 
       // Instantiate the actual SubController logic
@@ -28,13 +28,13 @@ export class SubControllerManager {
 
       logger.success(
         "SubController Manager initialized",
-        "SubControllerManager"
+        "SubControllerManager",
       );
     } catch (error) {
       logger.error(
         "Failed to initialize SubController Manager",
         "SubControllerManager",
-        error
+        error,
       );
       throw error;
     }
@@ -79,6 +79,20 @@ export class SubControllerManager {
    */
   async sendProfileUpdate(botId, serverId, profileUpdate) {
     return await this.localSubController.updateBotProfile(botId, profileUpdate);
+  }
+
+  /**
+   * Get all bots for a specific server
+   */
+  getBotsForServer(serverId) {
+    return this.localSubController?.getBotsForServer(serverId) || [];
+  }
+
+  /**
+   * Get available (not busy) bots for a specific server
+   */
+  getAvailableBotsForServer(serverId) {
+    return this.localSubController?.getAvailableBotsForServer(serverId) || [];
   }
 
   /**

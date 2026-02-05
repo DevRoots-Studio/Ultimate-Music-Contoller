@@ -61,17 +61,16 @@
             "updatedAt": "2026-01-30T21:08:53.145Z"
         },
         {
-            "id": "sub_1769973641453_1467600065190428675",
+            "id": "sub_1770259410879_1467600065190428675",
             "botId": "1467600065190428675",
-            "serverId": "1466902621808758878",
+            "serverId": "1270240013266980914",
             "ownerId": "1243122562553090071",
-            "startDate": "2026-02-01T19:20:41.453Z",
-            "endDate": "2026-02-02T19:20:41.453Z",
-            "duration": "1d",
-            "status": "expired",
-            "createdAt": "2026-02-01T19:20:41.453Z",
-            "updatedAt": "2026-02-02T19:33:55.641Z",
-            "expiredAt": "2026-02-02T19:33:55.641Z"
+            "startDate": "2026-02-05T02:43:30.878Z",
+            "endDate": "2026-03-05T02:43:30.878Z",
+            "duration": "1mo",
+            "status": "active",
+            "createdAt": "2026-02-05T02:43:30.879Z",
+            "updatedAt": "2026-02-05T02:43:30.879Z"
         }
     ],
     "botProfiles": {
@@ -87,7 +86,8 @@
             "botId": "1428595770352730242",
             "createdAt": "2026-01-06T18:37:20.805Z",
             "name": "DevRoots Music Bot",
-            "updatedAt": "2026-01-06T18:37:20.805Z"
+            "updatedAt": "2026-01-06T18:37:20.805Z",
+            "permChannelId": "1454917885947416711"
         },
         "1419713643687182477": {
             "botId": "1419713643687182477",
@@ -102,8 +102,8 @@
         "1414333278097506324": {
             "botId": "1414333278097506324",
             "createdAt": "2026-01-06T19:50:49.051Z",
-            "name": "DevRoot Studio © testing",
-            "updatedAt": "2026-02-02T22:32:18.219Z",
+            "name": "Working ⚒",
+            "updatedAt": "2026-02-05T02:55:21.522Z",
             "prefix": "",
             "activity": "فش احسن مني, وخاو ه كمان",
             "permChannelId": "1409138628365647912"
@@ -121,8 +121,12 @@
         "1467600065190428675": {
             "botId": "1467600065190428675",
             "createdAt": "2026-02-01T19:20:41.455Z",
-            "name": "DevRoots Music Bot",
-            "updatedAt": "2026-02-01T19:20:41.455Z"
+            "name": "Meetings 💼",
+            "updatedAt": "2026-02-05T02:54:54.951Z",
+            "avatarUrl": "https://cdn.discordapp.com/embed/avatars/3.png",
+            "activity": "DevRoots Studio",
+            "permChannelId": "1417469246849683527",
+            "prefix": ""
         }
     }
 }

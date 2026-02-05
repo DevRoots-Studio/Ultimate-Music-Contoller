@@ -2,6 +2,7 @@ export default {
   name: "autoplay",
   aliases: ["ap", "auto", "تلقائي"],
   description: "Toggle autoplay mode",
+  scope: "voice",
   execute: async (message, args, bot) => {
     const queue = bot.distube.getQueue(message);
     if (!queue) return message.reply("❌ | There is nothing playing!");

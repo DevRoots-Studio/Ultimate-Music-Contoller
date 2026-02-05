@@ -89,6 +89,21 @@
             ],
             "lastUsedAt": "2026-02-01T19:20:41.452Z",
             "lastUsedBy": "1243122562553090071"
+        },
+        {
+            "code": "VAS-2497A056A213",
+            "duration": "1mo",
+            "maxUses": 10,
+            "usedCount": 1,
+            "note": "",
+            "createdAt": "2026-02-05T02:42:30.794Z",
+            "createdBy": "1243122562553090071",
+            "status": "active",
+            "usedBy": [
+                "1243122562553090071"
+            ],
+            "lastUsedAt": "2026-02-05T02:43:30.874Z",
+            "lastUsedBy": "1243122562553090071"
         }
     ]
 }
