@@ -105,6 +105,53 @@ export default async function (interaction, client) {
         flags: MessageFlags.Ephemeral,
       });
     }
+
+    if (customId.startsWith("confirm_redeem_migrate_")) {
+      const parts = customId.split("_");
+      // Format: confirm_redeem_migrate_oldId_newId_code_base64Token_serverId
+      const oldId = parts[3];
+      const newId = parts[4];
+      const code = parts[5];
+      const token = Buffer.from(parts[6], "base64").toString();
+      const serverId = parts[7];
+
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+      try {
+        // 1. Migrate Existing Data
+        await mainController.tokenManager.migrateBotData(oldId, newId, token);
+
+        // 2. Redeem the new license
+        const licenseResult =
+          await mainController.licenseManager.validateAndUseLicense(
+            code,
+            interaction.user.id,
+          );
+
+        // 3. Update the (now migrated) subscription with new time
+        const updatedSub =
+          await mainController.subscriptionManager.extendSubscription(
+            newId,
+            licenseResult.duration,
+          );
+
+        // 4. Update Server ID just in case it was changed in the modal
+        await mainController.tokenManager.setToken(newId, token, serverId);
+
+        await interaction.editReply(
+          `✅ **Migration & Activation Successful!**\nData moved to \`${newId}\` and subscription extended by \`${licenseResult.duration}\`!\n\nYou can now start your bot from the dashboard.`,
+        );
+      } catch (error) {
+        await interaction.editReply(`❌ Error: ${error.message}`);
+      }
+    }
+
+    if (customId === "cancel_redeem") {
+      await interaction.reply({
+        content: "Operation cancelled.",
+        flags: MessageFlags.Ephemeral,
+      });
+    }
   }
 
   // === MODALS ===
@@ -123,18 +170,29 @@ export default async function (interaction, client) {
           await mainController.tokenManager.getTokenByValue(token);
 
         if (existingBotIdForToken && existingBotIdForToken !== botId) {
-          logger.info(
-            `Token collision detected. Replacing old bot ${existingBotIdForToken} with new bot ${botId}`,
-            "RedeemHandler",
+          const existingSub =
+            await mainController.subscriptionManager.getSubscription(
+              existingBotIdForToken,
+            );
+          const isActive = existingSub && existingSub.status === "active";
+
+          const confirmRow = new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setCustomId(
+                `confirm_redeem_migrate_${existingBotIdForToken}_${botId}_${code}_${Buffer.from(token).toString("base64")}_${serverId}`,
+              )
+              .setLabel("I Know, Transfer Data & Use License")
+              .setStyle(ButtonStyle.Danger),
+            new ButtonBuilder()
+              .setCustomId("cancel_redeem")
+              .setLabel("Wait, let me check")
+              .setStyle(ButtonStyle.Secondary),
           );
-          // Remove old bot's subscription and profile data to ensure clean replacement
-          await mainController.subscriptionManager.deleteSubscription(
-            existingBotIdForToken,
-          );
-          await mainController.botProfileManager.deleteBotProfile(
-            existingBotIdForToken,
-          );
-          // Token will be updated in step 3
+
+          return interaction.editReply({
+            content: `⚠️ **Token in Use!**\nThis token is already assigned to bot ID: \`${existingBotIdForToken}\`.\n${isActive ? "That bot has an **active** subscription." : "That bot's subscription has expired."}\n\nDo you want to **Replace** that bot and **Transfer** its data to \`${botId}\`? The new license from code \`${code}\` will be applied to the transferred subscription.`,
+            components: [confirmRow],
+          });
         }
 
         // 2. Redeem Code
