@@ -1,9 +1,11 @@
 export default {
   name: "leave",
-  aliases: ["disconnect", "اطلع"],
+  aliases: ["leave", "اطلع"],
   description: "Make the bot leave and return to its permanent channel",
   scope: "global",
   execute: async (message, args, bot) => {
+    if (args.length > 0) return;
+
     const serverId = message.guild.id;
     const userVoiceChannel = message.member?.voice?.channel;
 

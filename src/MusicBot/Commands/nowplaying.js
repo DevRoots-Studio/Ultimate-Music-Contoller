@@ -10,6 +10,8 @@ export default {
   aliases: ["np", "الان", "حاليا"],
   description: "Show current song",
   execute: async (message, args, bot) => {
+    if (args.length > 0) return;
+
     const queue = bot.distube.getQueue(message);
     if (!queue) return message.reply("❌ | There is nothing playing!");
 

@@ -6,6 +6,8 @@ export default {
   description: "Make an available bot join your voice channel",
   scope: "global",
   execute: async (message, args, bot) => {
+    if (args.length > 0) return;
+
     // Check if user is in a voice channel
     const userVoiceChannel = message.member?.voice?.channel;
     if (!userVoiceChannel) {
