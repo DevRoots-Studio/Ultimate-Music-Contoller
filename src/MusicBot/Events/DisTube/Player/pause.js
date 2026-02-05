@@ -1,4 +1,4 @@
-import updatePlayingMessage from "./updatePlayingMessage.js";
+import updatePlayingMessage from "../../../Utils/PlayerUI.js";
 
 export default {
   name: "pause",
