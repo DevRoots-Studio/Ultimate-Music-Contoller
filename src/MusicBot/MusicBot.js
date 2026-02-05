@@ -219,8 +219,12 @@ export class MusicBot {
         }
       }
 
-      if (this.config.profile.permChannelId) {
-        await this._joinPersistentChannel();
+      // Sync voice channel status (Respecting Temp Channel Priority)
+      const targetChannelId =
+        this.config.profile.tempChannelId || this.config.profile.permChannelId;
+
+      if (targetChannelId) {
+        await this._rejoinTargetChannel(targetChannelId);
       }
 
       this._updatePresence();
@@ -594,7 +598,9 @@ export class MusicBot {
    */
   async _updateChannelStatus(statusText, textChannel = null) {
     try {
-      const displayStatus = `Playing: ${statusText}` || "No music playing";
+      const displayStatus = statusText
+        ? `Playing: ${statusText}`
+        : "No music playing";
 
       // 1. Update Voice Channel Status (if bot is in a voice channel)
       const voiceChannelId = this.client.guilds.cache.get(this.config.serverId)
