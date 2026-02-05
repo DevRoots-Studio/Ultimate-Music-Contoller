@@ -3,8 +3,10 @@ import updatePlayingMessage from "./updatePlayingMessage.js";
 export default {
   name: "resume",
   type: "distube",
-  execute: async (queue) => {
+  execute: async (queue, bot) => {
     try {
+      const song = queue.songs[0];
+      if (song) bot._updateChannelStatus(song.name, queue.textChannel);
       await updatePlayingMessage(queue);
     } catch (e) {
       console.error("resume handler error:", e?.message || e);

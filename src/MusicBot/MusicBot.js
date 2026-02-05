@@ -439,11 +439,69 @@ export class MusicBot {
 
   _updatePresence() {
     if (!this.client.user) return;
-    const ActivityText = this.config.profile.activity || "Music";
+
+    // Use profile.activity to set the bot's status (online, idle, dnd, etc.)
+    const statusInput = (
+      this.config.profile.activity || "online"
+    ).toLowerCase();
+    const validStatuses = ["online", "idle", "dnd", "invisible"];
+    const botStatus = validStatuses.includes(statusInput)
+      ? statusInput
+      : "online";
+
+    // Activity text ALWAYS uses the value from the bot's profile
+    const activityName = this.config.profile.activity || "Music";
+    const activityType = ActivityType.Playing;
+
     this.client.user.setPresence({
-      activities: [{ name: ActivityText, type: ActivityType.Listening }],
-      status: "online",
+      activities: [{ name: activityName, type: activityType }],
+      status: botStatus,
     });
+  }
+
+  /**
+   * Update the voice channel status or text channel topic with music info
+   * @param {string|null} statusText - The text to display, or null to clear
+   * @param {TextChannel} textChannel - Optional text channel to update topic
+   */
+  async _updateChannelStatus(statusText, textChannel = null) {
+    try {
+      const displayStatus = `Playing: ${statusText}` || "No music playing";
+
+      // 1. Update Voice Channel Status (if bot is in a voice channel)
+      const voiceChannelId = this.client.guilds.cache.get(this.config.serverId)
+        ?.members.me?.voice?.channelId;
+
+      if (voiceChannelId) {
+        try {
+          await this.client.rest.put(
+            `/channels/${voiceChannelId}/voice-status`,
+            {
+              body: {
+                status: displayStatus,
+              },
+            },
+          );
+        } catch (err) {
+          // Fallback if rest.put fails or not supported (e.g. newer djs version might have it differently)
+          const voiceChannel = await this.client.channels.fetch(voiceChannelId);
+          if (voiceChannel && typeof voiceChannel.setStatus === "function") {
+            await voiceChannel.setStatus(displayStatus).catch(() => {});
+          }
+        }
+      }
+
+      // 2. Update Text Channel Topic (if provided)
+      if (textChannel && typeof textChannel.setTopic === "function") {
+        await textChannel.setTopic(displayStatus);
+      }
+    } catch (error) {
+      // Silently fail as some channels might not support this or permissions might be missing
+      logger.debug(
+        `Failed to update channel status: ${error.message}`,
+        this.loggerPrefix,
+      );
+    }
   }
 
   async _joinPersistentChannel() {
