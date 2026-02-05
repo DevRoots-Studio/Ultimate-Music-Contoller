@@ -237,6 +237,27 @@ export class MusicBot {
   }
 
   /**
+   * Helper to get all files in a directory recursively
+   * @private
+   */
+  _getFilesRecursively(dir) {
+    let results = [];
+    const list = fs.readdirSync(dir);
+
+    for (const file of list) {
+      const filePath = path.join(dir, file);
+      const stat = fs.statSync(filePath);
+
+      if (stat && stat.isDirectory()) {
+        results = results.concat(this._getFilesRecursively(filePath));
+      } else if (file.endsWith(".js")) {
+        results.push(filePath);
+      }
+    }
+    return results;
+  }
+
+  /**
    * Load commands, buttons, and events
    * @private
    */
@@ -244,11 +265,8 @@ export class MusicBot {
     // Load Commands
     const commandsPath = path.join(__dirname, "Commands");
     if (fs.existsSync(commandsPath)) {
-      const commandFiles = fs
-        .readdirSync(commandsPath)
-        .filter((file) => file.endsWith(".js"));
-      for (const file of commandFiles) {
-        const filePath = path.join(commandsPath, file);
+      const commandFiles = this._getFilesRecursively(commandsPath);
+      for (const filePath of commandFiles) {
         try {
           const { default: command } = await import(`file://${filePath}`);
           if (command && command.name) {
@@ -262,7 +280,7 @@ export class MusicBot {
           }
         } catch (err) {
           logger.error(
-            `Failed to load command ${file}`,
+            `Failed to load command at ${filePath}`,
             this.loggerPrefix,
             err,
           );
@@ -273,11 +291,8 @@ export class MusicBot {
     // Load Events
     const eventsPath = path.join(__dirname, "Events");
     if (fs.existsSync(eventsPath)) {
-      const eventFiles = fs
-        .readdirSync(eventsPath)
-        .filter((file) => file.endsWith(".js"));
-      for (const file of eventFiles) {
-        const filePath = path.join(eventsPath, file);
+      const eventFiles = this._getFilesRecursively(eventsPath);
+      for (const filePath of eventFiles) {
         try {
           const { default: event } = await import(`file://${filePath}`);
           if (event && event.name) {
@@ -293,7 +308,11 @@ export class MusicBot {
             logger.debug(`Loaded event: ${event.name}`, this.loggerPrefix);
           }
         } catch (err) {
-          logger.error(`Failed to load event ${file}`, this.loggerPrefix, err);
+          logger.error(
+            `Failed to load event at ${filePath}`,
+            this.loggerPrefix,
+            err,
+          );
         }
       }
     }
