@@ -64,18 +64,24 @@ class Logger {
   /**
    * Log info message
    */
-  info(message, module = "") {
+  info(message, module = "", error = null) {
     if (this.level <= LOG_LEVELS.INFO) {
       console.log(`${this._formatPrefix("INFO", module)} ${message}`);
+      if (error) {
+        console.log(error);
+      }
     }
   }
 
   /**
    * Log warning message
    */
-  warn(message, module = "") {
+  warn(message, module = "", error = null) {
     if (this.level <= LOG_LEVELS.WARN) {
       console.warn(`${this._formatPrefix("WARN", module)} ${message}`);
+      if (error) {
+        console.warn(error);
+      }
     }
   }
 
@@ -98,7 +104,7 @@ class Logger {
     if (this.level <= LOG_LEVELS.INFO) {
       const prefix = this.useColors
         ? `${this._getTimestamp()} ${chalk.green.bold("[✓]")}${chalk.cyan(
-            module ? ` [${module}]` : ""
+            module ? ` [${module}]` : "",
           )}`
         : `${this._getTimestamp()} [SUCCESS]${module ? ` [${module}]` : ""}`;
       console.log(`${prefix} ${message}`);
@@ -112,7 +118,7 @@ class Logger {
     if (this.level <= LOG_LEVELS.ERROR) {
       const prefix = this.useColors
         ? `${this._getTimestamp()} ${chalk.red.bold("[✗]")}${chalk.cyan(
-            module ? ` [${module}]` : ""
+            module ? ` [${module}]` : "",
           )}`
         : `${this._getTimestamp()} [FAILURE]${module ? ` [${module}]` : ""}`;
       console.error(`${prefix} ${message}`);
@@ -129,7 +135,7 @@ class Logger {
     if (this.level <= LOG_LEVELS.INFO) {
       const prefix = this.useColors
         ? `${this._getTimestamp()} ${emoji}${chalk.cyan(
-            module ? ` [${module}]` : ""
+            module ? ` [${module}]` : "",
           )}`
         : `${this._getTimestamp()} ${emoji}${module ? ` [${module}]` : ""}`;
       console.log(`${prefix} ${message}`);
