@@ -219,10 +219,7 @@ export class MusicBot {
         }
       }
 
-      if (
-        this.config.profile.permChannelId &&
-        this.config.profile.permChannelId !== oldProfile.permChannelId
-      ) {
+      if (this.config.profile.permChannelId) {
         await this._joinPersistentChannel();
       }
 
@@ -330,8 +327,9 @@ export class MusicBot {
         `Bot is ready! Logged in as ${this.client.user.tag}`,
         this.loggerPrefix,
       );
+
+      // updateProfile will handle joining persistent channel if set
       await this.updateProfile(this.config.profile);
-      this._joinPersistentChannel();
     });
 
     this.client.on("error", (err) =>
@@ -472,6 +470,25 @@ export class MusicBot {
         }
       } catch (err) {}
     });
+
+    // Reactive Voice Channel Recovery (Strict Locking)
+    this.client.on("voiceStateUpdate", async (oldState, newState) => {
+      // Only care if it's THIS bot
+      if (newState.member?.id !== this.client.user?.id) return;
+
+      const permChannelId = this.config.profile.permChannelId;
+      if (!permChannelId) return;
+
+      // If the bot is anywhere OTHER than its permanent channel (including disconnected)
+      if (newState.channelId !== permChannelId) {
+        logger.info(
+          `Bot moved or disconnected from permanent channel. Forcing return to: ${permChannelId}`,
+          this.loggerPrefix,
+        );
+        // Wait a small bit to let Discord state settle, then force join back
+        setTimeout(() => this._joinPersistentChannel(), 1000);
+      }
+    });
   }
 
   _updatePresence() {
@@ -547,14 +564,23 @@ export class MusicBot {
     try {
       const channel = await this.client.channels.fetch(permChannelId);
       if (channel && channel.isVoiceBased()) {
+        const me = channel.guild.members.me;
+        if (me?.voice?.channelId === permChannelId) {
+          logger.debug(
+            `Already in persistent channel ${permChannelId}`,
+            this.loggerPrefix,
+          );
+          return;
+        }
+
         logger.info(
           `Joining persistent channel ${permChannelId}...`,
           this.loggerPrefix,
         );
-        this.distube.voices.join(channel);
+        await this.distube.voices.join(channel);
       }
     } catch (error) {
-      logger.warn(
+      logger.error(
         `Failed to join persistent channel`,
         this.loggerPrefix,
         error,

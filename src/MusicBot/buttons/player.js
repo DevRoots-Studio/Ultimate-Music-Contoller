@@ -46,7 +46,7 @@ export default {
           // update the player message so button style/emoji can reflect state
           try {
             const { default: updatePlayingMessage } =
-              await import("../Events/updatePlayingMessage.js");
+              await import("../Utils/PlayerUI.js");
             await updatePlayingMessage(queue);
           } catch (err) {}
           break;
@@ -98,7 +98,7 @@ export default {
               flags: MessageFlags.Ephemeral,
             });
             const { default: updatePlayingMessage } =
-              await import("../Events/updatePlayingMessage.js");
+              await import("../Utils/PlayerUI.js");
             await updatePlayingMessage(queue);
           } catch (err) {
             interaction.followUp({
@@ -124,7 +124,7 @@ export default {
               flags: MessageFlags.Ephemeral,
             });
             const { default: updatePlayingMessage } =
-              await import("../Events/updatePlayingMessage.js");
+              await import("../Utils/PlayerUI.js");
             await updatePlayingMessage(queue);
           } catch (err) {
             interaction.followUp({
@@ -143,7 +143,7 @@ export default {
               flags: MessageFlags.Ephemeral,
             });
             const { default: updatePlayingMessage } =
-              await import("../Events/updatePlayingMessage.js");
+              await import("../Utils/PlayerUI.js");
             await updatePlayingMessage(queue);
           }
           break;
@@ -157,7 +157,7 @@ export default {
               flags: MessageFlags.Ephemeral,
             });
             const { default: updatePlayingMessage } =
-              await import("../Events/updatePlayingMessage.js");
+              await import("../Utils/PlayerUI.js");
             await updatePlayingMessage(queue);
           }
           break;
