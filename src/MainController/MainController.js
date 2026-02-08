@@ -13,6 +13,8 @@ import SubControllerManager from "./managers/SubControllerManager.js";
 import LicenseManager from "./managers/LicenseManager.js";
 import BotProfileManager from "./managers/BotProfileManager.js";
 import TokenManager from "./managers/TokenManager.js";
+import SQLiteService from "../shared/database/SQLiteService.js";
+import TokenStockService from "./services/TokenStockService.js";
 import NotificationService from "./services/NotificationService.js";
 
 export class MainController {
@@ -20,6 +22,12 @@ export class MainController {
     this.client = null;
     this.isInitialized = false;
     this.isShuttingDown = false;
+    this.config = Config;
+
+    // Services
+    this.sqliteService = SQLiteService;
+    this.tokenStockService = null;
+    this.notificationService = null;
 
     // Managers
     this.subscriptionManager = null;
@@ -45,6 +53,9 @@ export class MainController {
 
       // Initialize database service
       await DatabaseService.initialize();
+
+      // Initialize SQLite service (new)
+      await this.sqliteService.initialize("main.db");
 
       // Load configuration from database
       await this._loadConfiguration();
@@ -172,6 +183,10 @@ export class MainController {
     // Notification Service
     this.notificationService = new NotificationService(this);
     await this.notificationService.initialize(this.client);
+
+    // Token Stock Service (new)
+    this.tokenStockService = new TokenStockService(this);
+    await this.tokenStockService.initialize();
 
     logger.success("All services initialized", "MainController");
   }

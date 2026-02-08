@@ -1,9 +1,11 @@
 /**
  * Bot Profile Manager
  * Handles bot customization (avatar, name, description, banner, etc.)
+ * Updated for SQLite and Multi-Bot system
  */
 
 import DatabaseService from "../../shared/database/DatabaseService.js";
+import SQLiteService from "../../shared/database/SQLiteService.js";
 import logger from "../../shared/utils/logger.js";
 
 export class BotProfileManager {
@@ -26,6 +28,32 @@ export class BotProfileManager {
    */
   async getBotProfile(botId) {
     try {
+      if (SQLiteService.initialized) {
+        const profile = SQLiteService.get(
+          "SELECT * FROM bot_profiles WHERE bot_id = ?",
+          [botId],
+        );
+        if (profile) {
+          // Map SQLite naming to JS CamelCase if needed, but the current schema
+          // uses snake_case for most things. Let's keep consistency or map it.
+          // Original used 'avatarUrl', 'permChannelId', etc.
+          return {
+            botId: profile.bot_id,
+            name: profile.name,
+            avatarUrl: profile.avatar_url,
+            bannerUrl: profile.banner_url,
+            statusText: profile.status_text,
+            activity: profile.activity,
+            permChannelId: profile.perm_channel_id,
+            tempChannelId: profile.temp_channel_id,
+            controlPanelImageUrl: profile.control_panel_image_url,
+            createdAt: profile.created_at,
+            updatedAt: profile.updated_at,
+          };
+        }
+      }
+
+      // Fallback/Legacy JSON
       const profiles =
         (await DatabaseService.get("subscriptions", "botProfiles")) || {};
       return profiles[botId] || null;
@@ -47,23 +75,55 @@ export class BotProfileManager {
    */
   async updateBotProfile(botId, profileData) {
     try {
-      const profiles =
-        (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-
-      const currentProfile = profiles[botId] || {
+      const currentProfile = (await this.getBotProfile(botId)) || {
         botId,
         createdAt: new Date().toISOString(),
       };
 
-      // Merge updates
       const updatedProfile = {
         ...currentProfile,
         ...profileData,
         updatedAt: new Date().toISOString(),
       };
 
-      profiles[botId] = updatedProfile;
-      await DatabaseService.set("subscriptions", "botProfiles", profiles);
+      if (SQLiteService.initialized) {
+        SQLiteService.run(
+          `INSERT INTO bot_profiles (
+            bot_id, name, avatar_url, banner_url, status_text, 
+            activity, perm_channel_id, temp_channel_id, 
+            control_panel_image_url, updated_at, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(bot_id) DO UPDATE SET
+            name = COALESCE(excluded.name, name),
+            avatar_url = COALESCE(excluded.avatar_url, avatar_url),
+            banner_url = COALESCE(excluded.banner_url, banner_url),
+            status_text = COALESCE(excluded.status_text, status_text),
+            activity = COALESCE(excluded.activity, activity),
+            perm_channel_id = COALESCE(excluded.perm_channel_id, perm_channel_id),
+            temp_channel_id = COALESCE(excluded.temp_channel_id, temp_channel_id),
+            control_panel_image_url = COALESCE(excluded.control_panel_image_url, control_panel_image_url),
+            updated_at = excluded.updated_at`,
+          [
+            botId,
+            updatedProfile.name || "Music Bot",
+            updatedProfile.avatarUrl || null,
+            updatedProfile.bannerUrl || null,
+            updatedProfile.statusText || null,
+            updatedProfile.activity || null,
+            updatedProfile.permChannelId || null,
+            updatedProfile.tempChannelId || null,
+            updatedProfile.controlPanelImageUrl || null,
+            updatedProfile.updatedAt,
+            updatedProfile.createdAt,
+          ],
+        );
+      }
+
+      // Parallel update to JSON for backward compatibility
+      const jsonProfiles =
+        (await DatabaseService.get("subscriptions", "botProfiles")) || {};
+      jsonProfiles[botId] = updatedProfile;
+      await DatabaseService.set("subscriptions", "botProfiles", jsonProfiles);
 
       logger.info(`Bot profile updated for ${botId}`, "BotProfileManager");
 
@@ -82,95 +142,7 @@ export class BotProfileManager {
   }
 
   /**
-   * Update bot name
-   * @param {string} botId - Bot client ID
-   * @param {string} name - New name
-   * @returns {Promise<Object>} Updated profile
-   */
-  async updateBotName(botId, name) {
-    if (!name || name.length < 2 || name.length > 32) {
-      throw new Error("Bot name must be between 2 and 32 characters");
-    }
-
-    return await this.updateBotProfile(botId, { name });
-  }
-
-  /**
-   * Update bot avatar
-   * @param {string} botId - Bot client ID
-   * @param {string} avatarUrl - Avatar URL
-   * @returns {Promise<Object>} Updated profile
-   */
-  async updateBotAvatar(botId, avatarUrl) {
-    if (!avatarUrl || !avatarUrl.startsWith("http")) {
-      throw new Error("Invalid avatar URL");
-    }
-
-    return await this.updateBotProfile(botId, { avatarUrl });
-  }
-
-  /**
-   * Update bot description (About Me)
-   * @param {string} botId - Bot client ID
-   * @param {string} description - Bot description
-   * @returns {Promise<Object>} Updated profile
-   */
-  async updateBotDescription(botId, description) {
-    if (description && description.length > 190) {
-      throw new Error("Description must be 190 characters or less");
-    }
-
-    return await this.updateBotProfile(botId, { description });
-  }
-
-  /**
-   * Update bot banner
-   * @param {string} botId - Bot client ID
-   * @param {string} bannerUrl - Banner URL
-   * @returns {Promise<Object>} Updated profile
-   */
-  async updateBotBanner(botId, bannerUrl) {
-    if (!bannerUrl || !bannerUrl.startsWith("http")) {
-      throw new Error("Invalid banner URL");
-    }
-
-    return await this.updateBotProfile(botId, { bannerUrl });
-  }
-
-  /**
-   * Update bot activity status
-   * @param {string} botId - Bot client ID
-   * @param {string} activity - Activity text
-   * @returns {Promise<Object>} Updated profile
-   */
-  async updateBotActivity(botId, activity) {
-    return await this.updateBotProfile(botId, { activity });
-  }
-
-  /**
-   * Update temporary voice channel
-   * @param {string} botId - Bot client ID
-   * @param {string} tempChannelId - Temporary voice channel ID
-   * @returns {Promise<Object>} Updated profile
-   */
-  async updateTempChannel(botId, tempChannelId) {
-    return await this.updateBotProfile(botId, { tempChannelId });
-  }
-
-  /**
-   * Update permanent voice channel
-   * @param {string} botId - Bot client ID
-   * @param {string} permChannelId - Permanent voice channel ID
-   * @returns {Promise<Object>} Updated profile
-   */
-  async updatePermChannel(botId, permChannelId) {
-    return await this.updateBotProfile(botId, { permChannelId });
-  }
-
-  /**
    * Get all bot profiles for a user
-   * @param {string} ownerId - Owner user ID
-   * @returns {Promise<Array>} Array of bot profiles
    */
   async getUserBotProfiles(ownerId) {
     try {
@@ -181,12 +153,16 @@ export class BotProfileManager {
       const profiles = [];
 
       for (const sub of subscriptions) {
-        const profile = await this.getBotProfile(sub.botId);
-        if (profile) {
-          profiles.push({
-            ...profile,
-            subscription: sub,
-          });
+        // Multi-bot support: iterate over bots in sub
+        const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
+        for (const bot of bots) {
+          const profile = await this.getBotProfile(bot.bot_id || bot.botId);
+          if (profile) {
+            profiles.push({
+              ...profile,
+              subscription: sub,
+            });
+          }
         }
       }
 
@@ -203,8 +179,6 @@ export class BotProfileManager {
 
   /**
    * Get all bot profiles in a server
-   * @param {string} serverId - Server/Guild ID
-   * @returns {Promise<Array>} Array of bot profiles
    */
   async getServerBotProfiles(serverId) {
     try {
@@ -215,12 +189,15 @@ export class BotProfileManager {
       const profiles = [];
 
       for (const sub of subscriptions) {
-        const profile = await this.getBotProfile(sub.botId);
-        if (profile) {
-          profiles.push({
-            ...profile,
-            subscription: sub,
-          });
+        const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
+        for (const bot of bots) {
+          const profile = await this.getBotProfile(bot.bot_id || bot.botId);
+          if (profile) {
+            profiles.push({
+              ...profile,
+              subscription: sub,
+            });
+          }
         }
       }
 
@@ -237,11 +214,13 @@ export class BotProfileManager {
 
   /**
    * Delete bot profile
-   * @param {string} botId - Bot client ID
-   * @returns {Promise<void>}
    */
   async deleteBotProfile(botId) {
     try {
+      if (SQLiteService.initialized) {
+        SQLiteService.run("DELETE FROM bot_profiles WHERE bot_id = ?", [botId]);
+      }
+
       const profiles =
         (await DatabaseService.get("subscriptions", "botProfiles")) || {};
       delete profiles[botId];
@@ -252,6 +231,29 @@ export class BotProfileManager {
       logger.error("Failed to delete bot profile", "BotProfileManager", error);
       throw error;
     }
+  }
+
+  /**
+   * Helper methods for specific updates
+   */
+  async updateBotName(botId, name) {
+    return await this.updateBotProfile(botId, { name });
+  }
+
+  async updateBotAvatar(botId, avatarUrl) {
+    return await this.updateBotProfile(botId, { avatarUrl });
+  }
+
+  async updateBotDescription(botId, description) {
+    return await this.updateBotProfile(botId, { description });
+  }
+
+  async updateBotActivity(botId, activity) {
+    return await this.updateBotProfile(botId, { activity });
+  }
+
+  async updatePermChannel(botId, permChannelId) {
+    return await this.updateBotProfile(botId, { permChannelId });
   }
 
   /**
@@ -266,7 +268,7 @@ export class BotProfileManager {
 
       await this.mainController.subControllerManager.sendProfileUpdate(
         botId,
-        subscription.serverId,
+        subscription.serverId || subscription.server_id,
         profile,
       );
     } catch (error) {

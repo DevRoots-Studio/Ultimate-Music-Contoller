@@ -29,6 +29,21 @@ export const data = new SlashCommandBuilder()
               .setMinValue(1),
           ),
       ),
+  )
+  .addSubcommandGroup((group) =>
+    group
+      .setName("system")
+      .setDescription("System administration and maintenance")
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("migrate")
+          .setDescription("Migrate data from legacy JSON to new SQLite system"),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("stats")
+          .setDescription("Display advanced system and process statistics"),
+      ),
   );
 
 export async function run({ interaction, client }) {
@@ -47,6 +62,67 @@ export async function run({ interaction, client }) {
 
   if (group === "bots" && subcommand === "list") {
     await handleListBots(interaction, mainController);
+  } else if (group === "system" && subcommand === "migrate") {
+    await handleMigration(interaction, mainController);
+  } else if (group === "system" && subcommand === "stats") {
+    await handleSystemStats(interaction, mainController);
+  }
+}
+
+async function handleMigration(interaction, mainController) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    const MigrationService = (
+      await import("../../services/MigrationService.js")
+    ).default;
+    const migrationService = new MigrationService(mainController);
+
+    await interaction.editReply(
+      "⏳ Starting full data migration (JSON -> SQLite)... This may take a moment.",
+    );
+
+    const result = await migrationService.runMigration();
+
+    await interaction.editReply(
+      "✅ **Data Migration Successful!**\nAll subscriptions, bots, profiles, tokens, and license codes have been imported into the SQLite database.\n\nJSON data remains intact as backup.",
+    );
+  } catch (error) {
+    logger.error("Data migration command failed", "ControllerCommand", error);
+    await interaction.editReply(`❌ **Migration Failed:** ${error.message}`);
+  }
+}
+
+async function handleSystemStats(interaction, mainController) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    const stats = await mainController.getStatistics();
+    const tokenStats = await mainController.tokenManager.getStockStatus();
+
+    const embed = new ContainerBuilder().addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `## 📊 System Statistics\n` +
+          `**Uptime:** \`${Math.floor(stats.uptime / 3600)}h ${Math.floor((stats.uptime % 3600) / 60)}m\`\n` +
+          `**Memory Usage:** \`${Math.round(stats.memoryUsage.rss / 1024 / 1024)}MB\` (RSS)\n\n` +
+          `### 🤖 Bots & Subscriptions\n` +
+          `**Total Bots:** \`${stats.subControllers.total}\`\n` +
+          `**Online / Offline:** \`🟢 ${stats.subControllers.online} / 🔴 ${stats.subControllers.offline}\`\n` +
+          `**Active Subs:** \`${stats.subscriptions.active}\`\n` +
+          `**Expiring (7d):** \`${stats.subscriptions.expiring}\`\n\n` +
+          `### 🗝️ Token Stock\n` +
+          `**Total in Pool:** \`${tokenStats.total}\`\n` +
+          `**Available:** \`🟢 ${tokenStats.available}\`\n` +
+          `**Used:** \`🔴 ${tokenStats.used}\``,
+      ),
+    );
+
+    await interaction.editReply({
+      components: [embed],
+      flags: MessageFlags.IsComponentsV2,
+    });
+  } catch (error) {
+    await interaction.editReply(`❌ Failed to get stats: ${error.message}`);
   }
 }
 
@@ -54,8 +130,6 @@ async function handleListBots(interaction, mainController) {
   await interaction.deferReply();
 
   try {
-    const subscriptions =
-      await mainController.subscriptionManager.getActiveSubscriptions();
     const allSubscriptions = (
       await mainController.subscriptionManager.getActiveSubscriptions()
     ).concat(
@@ -72,7 +146,7 @@ async function handleListBots(interaction, mainController) {
     const serverMap = new Map();
 
     for (const sub of allSubscriptions) {
-      const serverId = sub.serverId || "Global / Unknown";
+      const serverId = sub.serverId || sub.server_id || "Global / Unknown";
       if (!serverMap.has(serverId)) {
         serverMap.set(serverId, []);
       }
@@ -82,9 +156,6 @@ async function handleListBots(interaction, mainController) {
     const itemsPerPage = 5;
     const pages = [];
     const serverIds = Array.from(serverMap.keys());
-
-    let currentEmbed = null;
-    let currentBotCount = 0;
 
     for (const serverId of serverIds) {
       const subs = serverMap.get(serverId);
@@ -102,62 +173,68 @@ async function handleListBots(interaction, mainController) {
       for (let j = 0; j < subs.length; j++) {
         const sub = subs[j];
         const isLastBot = j === subs.length - 1;
-        const botId = sub.botId;
-        const profile =
-          await mainController.botProfileManager.getBotProfile(botId);
-        const botName = profile?.name || "Unnamed Bot";
 
-        // Check status
-        const isRunning =
-          mainController.subControllerManager.localSubController.botManager.isBotRunning(
-            botId,
-          );
-        const botInstance =
-          mainController.subControllerManager.localSubController.botManager.getBot(
-            botId,
-          );
-        const isOnline = botInstance?.isOnline();
+        // Multi-bot support logic
+        const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
 
-        let statusEmoji = "🔴";
-        let statusText = "Offline";
+        for (let k = 0; k < bots.length; k++) {
+          const bot = bots[k];
+          const botId = bot.bot_id || bot.botId;
+          const profile =
+            await mainController.botProfileManager.getBotProfile(botId);
+          const botName = profile?.name || "Unnamed Bot";
 
-        if (isRunning) {
-          if (isOnline) {
-            statusEmoji = "🟢";
-            statusText = "Online";
-          } else {
-            statusEmoji = "🟡";
-            statusText = "Starting/Connecting";
-          }
-        } else {
-          const error =
-            mainController.subControllerManager.localSubController.botManager.getBotError(
+          const isRunning =
+            mainController.subControllerManager.localSubController.botManager.isBotRunning(
               botId,
             );
-          if (error) {
-            statusEmoji = "⚠️";
-            statusText = `Error: ${error}`;
+          const botInstance =
+            mainController.subControllerManager.localSubController.botManager.getBot(
+              botId,
+            );
+          const isOnline = botInstance?.isOnline();
+
+          let statusEmoji = "🔴";
+          let statusText = "Offline";
+
+          if (isRunning) {
+            if (isOnline) {
+              statusEmoji = "🟢";
+              statusText = "Online";
+            } else {
+              statusEmoji = "🟡";
+              statusText = "Starting/Connecting";
+            }
+          } else {
+            const error =
+              mainController.subControllerManager.localSubController.botManager.getBotError(
+                botId,
+              );
+            if (error) {
+              statusEmoji = "⚠️";
+              statusText = `Error: ${error}`;
+            }
           }
+
+          const expiryDate = sub.end_date || sub.endDate;
+          const expiry =
+            new Date(expiryDate) < new Date()
+              ? "Expired"
+              : formatTimeRemaining(expiryDate);
+
+          const isLastOfAll = isLastBot && k === bots.length - 1;
+          const botPrefix = isLastOfAll ? "    ╰──" : "    ├──";
+          const subPrefix = isLastOfAll ? "    " : "    │";
+
+          serverContent += `${botPrefix} **${botName}** \`${botId}\`\n`;
+          serverContent += `${subPrefix}       ┃ Status: ${statusEmoji} ${statusText}\n`;
+          serverContent += `${subPrefix}       ╰ Expiry: ${expiry}\n`;
         }
-
-        const expiry =
-          new Date(sub.endDate) < new Date()
-            ? "Expired"
-            : formatTimeRemaining(sub.endDate);
-
-        const botPrefix = isLastBot ? "    ╰──" : "    ├──";
-        const subPrefix = isLastBot ? "    " : "    │";
-
-        serverContent += `${botPrefix} **${botName}** \`${botId}\`\n`;
-        serverContent += `${subPrefix}       ┃ Status: ${statusEmoji} ${statusText}\n`;
-        serverContent += `${subPrefix}       ╰ Expiry: ${expiry}\n`;
       }
 
       pages.push(serverContent);
     }
 
-    // Since pages can be large, we might need to actually paginate the list of servers.
-    // For now, let's just group them into chunks of 3 servers per page.
     const CHUNK_SIZE = 3;
     const finalPages = [];
     for (let i = 0; i < pages.length; i += CHUNK_SIZE) {
@@ -167,13 +244,16 @@ async function handleListBots(interaction, mainController) {
     let currentPage = (interaction.options.getInteger("page") || 1) - 1;
     if (currentPage < 0) currentPage = 0;
     if (currentPage >= finalPages.length) currentPage = finalPages.length - 1;
+    if (finalPages.length === 0) currentPage = 0;
 
     const generatePayload = (pageIndex) => {
+      if (finalPages.length === 0) return { content: "No servers found." };
+
       const infoContainer = new ContainerBuilder().addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
           `## 🤖 System Controller - Registered Bots\n` +
             finalPages[pageIndex] +
-            `\n\n**Page ${pageIndex + 1} of ${finalPages.length} | Total Bots: ${allSubscriptions.length}**`,
+            `\n\n**Page ${pageIndex + 1} of ${finalPages.length} | Total Servers: ${pages.length}**`,
         ),
       );
 
@@ -218,7 +298,9 @@ async function handleListBots(interaction, mainController) {
           });
         }
 
-        const [, , , action, index] = i.customId.split("_");
+        const parts = i.customId.split("_");
+        const action = parts[3];
+        const index = parts[4];
         let newIndex = parseInt(index);
 
         if (action === "prev") newIndex--;
