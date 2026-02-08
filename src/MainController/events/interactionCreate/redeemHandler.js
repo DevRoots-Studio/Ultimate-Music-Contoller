@@ -7,6 +7,9 @@ import {
   MessageFlags,
   ButtonBuilder,
   ButtonStyle,
+  ContainerBuilder,
+  Colors,
+  TextDisplayBuilder,
 } from "discord.js";
 import logger from "../../../shared/utils/logger.js";
 
@@ -26,41 +29,31 @@ export default async function (interaction, client) {
     if (customId.startsWith("redeem_create_")) {
       const code = customId.replace("redeem_create_", "");
 
-      // Show Modal for the first bot
+      // 1. Check Token Stock FIRST
+      const availableToken =
+        await mainController.tokenManager.getAvailableToken();
+      if (!availableToken) {
+        return interaction.reply({
+          content:
+            "❌ **System Out of Tokens!** Please contact an administrator to add more music bots to the stock pool.",
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      // Show Modal for Server ID
       const modal = new ModalBuilder()
-        .setCustomId(`modal_redeem_create_${code}`)
-        .setTitle("Create New Bot Subscription");
-
-      const botIdInput = new TextInputBuilder()
-        .setCustomId("botId")
-        .setLabel("Bot Application ID (Client ID)")
-        .setPlaceholder("e.g. 123456789012345678")
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-        .setMinLength(15)
-        .setMaxLength(25);
-
-      const tokenInput = new TextInputBuilder()
-        .setCustomId("token")
-        .setLabel("Bot Token")
-        .setPlaceholder("Paste token here...")
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true);
+        .setCustomId(`modal_stock_redeem_create_${code}`)
+        .setTitle("Activate New Music Bot");
 
       const serverIdInput = new TextInputBuilder()
         .setCustomId("serverId")
-        .setLabel("Server ID")
-        .setPlaceholder("The ID of the server where the bot will be")
+        .setLabel("Target Server ID")
+        .setPlaceholder("The ID of the server where the bot will be used")
         .setStyle(TextInputStyle.Short)
         .setRequired(true)
         .setValue(interaction.guildId || "");
 
-      modal.addComponents(
-        new ActionRowBuilder().addComponents(botIdInput),
-        new ActionRowBuilder().addComponents(tokenInput),
-        new ActionRowBuilder().addComponents(serverIdInput),
-      );
-
+      modal.addComponents(new ActionRowBuilder().addComponents(serverIdInput));
       await interaction.showModal(modal);
     }
 
@@ -106,40 +99,33 @@ export default async function (interaction, client) {
 
   // === MODALS ===
   if (interaction.isModalSubmit()) {
-    if (customId.startsWith("modal_redeem_create_")) {
+    if (customId.startsWith("modal_stock_redeem_create_")) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      const code = customId.replace("modal_redeem_create_", "");
-
-      const botId = interaction.fields.getTextInputValue("botId");
-      const token = interaction.fields.getTextInputValue("token");
+      const code = customId.replace("modal_stock_redeem_create_", "");
       const serverId = interaction.fields.getTextInputValue("serverId");
 
       try {
-        // 1. Check for token collision
-        const existingBotIdForToken =
-          await mainController.tokenManager.getTokenByValue(token);
-        if (existingBotIdForToken && existingBotIdForToken !== botId) {
-          throw new Error(
-            `This token is already assigned to bot ID: \`${existingBotIdForToken}\`. Please use a different token or update that bot instead.`,
-          );
-        }
+        // 1. Claim Token from Stock
+        const stockToken =
+          await mainController.tokenManager.getAvailableToken();
+        if (!stockToken) throw new Error("No tokens available in stock.");
 
-        // 2. Validate Code (to get max_bots and duration)
-        // We look it up again to be sure
+        const botId = stockToken.client_id;
+        const token = stockToken.token;
+
+        // 2. Validate & Use License
         const licenses = await mainController.licenseManager.getAllLicenses();
         const license = licenses.find((l) => l.code === code);
         if (!license) throw new Error("License code not found.");
 
         const maxBots = license.maxBotsPerUse || license.max_bots_per_use || 1;
-
-        // 3. Redeem Code (Commit to using it)
         const redeemResult =
           await mainController.licenseManager.validateAndUseLicense(
             code,
             interaction.user.id,
           );
 
-        // 4. Create Subscription Container
+        // 3. Setup Subscription
         const sub =
           await mainController.subscriptionManager.createSubscriptionContainer(
             interaction.user.id,
@@ -148,44 +134,58 @@ export default async function (interaction, client) {
             maxBots,
           );
 
-        // 5. Add Bot to Container
+        // 4. Link Bot & Mark Token as Used
         await mainController.subscriptionManager.addBotToSubscription(
           sub.id,
           botId,
         );
+        await mainController.tokenManager.assignTokenToBot(
+          stockToken.id,
+          botId,
+        );
 
-        // 6. Save Token
-        await mainController.tokenManager.setToken(botId, token, serverId);
-
-        // 7. Initialize Profile
-        const botUser = await client.users.fetch(botId).catch(() => null);
+        // 5. Initialize Profile components
         await mainController.botProfileManager.updateBotProfile(botId, {
-          name: botUser?.username || "Music Bot",
-          avatarUrl: botUser?.displayAvatarURL() || "",
+          name: `Music Bot ${botId.slice(-4)}`,
           activity: "DevRoots Studio",
-          permChannelId: "",
         });
 
-        // 8. Start Bot
+        // 6. Start Bot
         await mainController.subControllerManager.startBotInServer(
           botId,
           serverId,
           sub,
         );
 
-        // 9. Notify
+        // 7. Notification
         await mainController.notificationService.notifyBotCreated(
           botId,
           interaction.user.id,
           redeemResult.duration,
         );
 
+        const successContainer = new ContainerBuilder()
+          .setAccentColor(Colors.Green)
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent("## ✅ Activation Successful!"),
+            new TextDisplayBuilder().setContent(
+              `Your new music bot has been activated using a system token!\n\n` +
+                `**Bot ID:** \`${botId}\`\n` +
+                `**Duration:** \`${redeemResult.duration}\`\n` +
+                `**Server:** \`${serverId}\`\n\n` +
+                `You can manage it via the \`/dashboard\`.`,
+            ),
+          );
+
         await interaction.editReply({
-          content: `✅ **Success!** Subscription created with limit of **${maxBots}** bot(s)!\nFirst bot \`${botId}\` has been activated.`,
+          components: [successContainer],
+          flags: MessageFlags.IsComponentsV2,
         });
       } catch (error) {
-        logger.error("Redeem create failed", "redeemHandler", error);
-        await interaction.editReply(`❌ **Error:** ${error.message}`);
+        logger.error("Stock redeem failed", "redeemHandler", error);
+        await interaction.editReply(
+          `❌ **Redemption Failed:** ${error.message}`,
+        );
       }
     }
   }
@@ -233,9 +233,20 @@ export default async function (interaction, client) {
           );
         }
 
-        await interaction.editReply(
-          `✅ **Subscription Updated!**\nExtended by \`${redeemResult.duration}\`.\nBot Limit: \`${Math.max(newMaxBots, sub.max_bots || 1)}\`.`,
-        );
+        const extendContainer = new ContainerBuilder()
+          .setAccentColor(Colors.Green)
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent("## ✅ Subscription Updated!"),
+            new TextDisplayBuilder().setContent(
+              `**Extended by:** \`${redeemResult.duration}\`\n` +
+                `**New Bot Limit:** \`${Math.max(newMaxBots, sub.max_bots || 1)}\``,
+            ),
+          );
+
+        await interaction.editReply({
+          components: [extendContainer],
+          flags: MessageFlags.IsComponentsV2,
+        });
       } catch (error) {
         logger.error("Redeem extend failed", "redeemHandler", error);
         await interaction.editReply(`❌ **Error:** ${error.message}`);

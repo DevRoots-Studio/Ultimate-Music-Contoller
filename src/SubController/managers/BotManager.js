@@ -38,6 +38,12 @@ export class BotManager {
    */
   async startBot(botId, serverId, subscription) {
     try {
+      // Handle overloaded call from restoration logic: startBot(botId, fullBotObject)
+      if (typeof serverId === "object" && !subscription) {
+        subscription = serverId;
+        serverId = subscription.server_id || subscription.serverId;
+      }
+
       // Check if bot is already running
       if (this.bots.has(botId)) {
         logger.warn(`Bot ${botId} is already running`, "BotManager");

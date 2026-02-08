@@ -602,9 +602,15 @@ export class MusicBot {
         ? `Playing: ${statusText}`
         : "No music playing";
 
-      // 1. Update Voice Channel Status (if bot is in a voice channel)
-      const voiceChannelId = this.client.guilds.cache.get(this.config.serverId)
-        ?.members.me?.voice?.channelId;
+      // 1. Update Voice Channel Status
+      // Ensure we have a valid serverId string
+      const serverIdStr =
+        typeof this.config.serverId === "object"
+          ? this.config.serverId.server_id || this.config.serverId.serverId
+          : this.config.serverId;
+
+      const guild = this.client.guilds.cache.get(serverIdStr);
+      const voiceChannelId = guild?.members.me?.voice?.channelId;
 
       if (voiceChannelId) {
         try {
