@@ -104,6 +104,18 @@
             ],
             "lastUsedAt": "2026-02-05T02:43:30.874Z",
             "lastUsedBy": "1243122562553090071"
+        },
+        {
+            "code": "DevR-4E8D53FC4EBD",
+            "duration": "1y",
+            "maxUses": 2,
+            "usedCount": 0,
+            "note": "لحلني",
+            "createdAt": "2026-02-08T18:15:25.667Z",
+            "createdBy": "670415544222089277",
+            "status": "active",
+            "usedBy": [],
+            "maxBotsPerUse": 1
         }
     ]
 }

@@ -5,7 +5,10 @@ import {
   TextInputBuilder,
   TextInputStyle,
   ActionRowBuilder,
-  EmbedBuilder,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  SeparatorBuilder,
+  Colors,
   Client,
   GatewayIntentBits,
 } from "discord.js";
@@ -95,21 +98,21 @@ export async function run({ interaction, client }) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const stats = await mainController.tokenManager.getStockStatus();
 
-    const embed = new EmbedBuilder()
-      .setTitle("📊 Token Stock Statistics")
-      .setColor("#00ff00")
-      .addFields(
-        { name: "Total Tokens", value: `\`${stats.total}\``, inline: true },
-        {
-          name: "Available",
-          value: `\`${stats.available}\``,
-          inline: true,
-        },
-        { name: "Used", value: `\`${stats.used}\``, inline: true },
-      )
-      .setTimestamp();
+    const container = new ContainerBuilder()
+      .setAccentColor(Colors.Green)
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent("## 📊 Token Stock Statistics"),
+        new TextDisplayBuilder().setContent(
+          `**Total Tokens:** \`${stats.total}\`\n` +
+            `**Available:** \`${stats.available}\`\n` +
+            `**Used:** \`${stats.used}\``,
+        ),
+      );
 
-    return await interaction.editReply({ embeds: [embed] });
+    return await interaction.editReply({
+      components: [container],
+      flags: MessageFlags.IsComponentsV2,
+    });
   }
 
   if (subcommand === "list") {
@@ -131,26 +134,32 @@ export async function run({ interaction, client }) {
       );
     }
 
-    const embed = new EmbedBuilder()
-      .setTitle(`📋 Token List (${filter})`)
-      .setColor("#3498db")
-      .setDescription(
-        tokens
-          .slice(0, 10)
-          .map(
-            (t) =>
-              `• **${t.client_id}** - ${
-                t.is_used
-                  ? `🔴 Used by \`${t.used_by_bot_id}\``
-                  : "🟢 Available"
-              } ${t.is_valid ? "" : "⚠️ INVALID"}`,
-          )
-          .join("\n") +
-          (tokens.length > 10 ? `\n\n*...and ${tokens.length - 10} more*` : ""),
-      )
-      .setTimestamp();
+    const container = new ContainerBuilder()
+      .setAccentColor(Colors.Blurple)
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(`## 📋 Token List (${filter})`),
+        new TextDisplayBuilder().setContent(
+          tokens
+            .slice(0, 15)
+            .map(
+              (t) =>
+                `• **${t.client_id}** - ${
+                  t.is_used
+                    ? `🔴 Used by \`${t.used_by_bot_id}\``
+                    : "🟢 Available"
+                } ${t.is_valid ? "" : "⚠️ INVALID"}`,
+            )
+            .join("\n") +
+            (tokens.length > 15
+              ? `\n\n*...and ${tokens.length - 15} more*`
+              : ""),
+        ),
+      );
 
-    return await interaction.editReply({ embeds: [embed] });
+    return await interaction.editReply({
+      components: [container],
+      flags: MessageFlags.IsComponentsV2,
+    });
   }
 
   if (subcommand === "remove") {

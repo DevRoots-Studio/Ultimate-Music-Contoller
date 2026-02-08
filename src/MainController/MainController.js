@@ -150,25 +150,25 @@ export class MainController {
   async _initializeManagers() {
     logger.debug("Initializing managers...", "MainController");
 
-    // Subscription Manager
-    this.subscriptionManager = new SubscriptionManager(this);
-    await this.subscriptionManager.initialize();
+    // Token Manager (Move up - needed for bot startup)
+    this.tokenManager = new TokenManager(this);
+    await this.tokenManager.initialize();
 
-    // SubController Manager
-    this.subControllerManager = new SubControllerManager(this);
-    await this.subControllerManager.initialize();
+    // Bot Profile Manager (Move up - needed for bot startup)
+    this.botProfileManager = new BotProfileManager(this);
+    await this.botProfileManager.initialize();
 
     // License Manager
     this.licenseManager = new LicenseManager(this);
     await this.licenseManager.initialize();
 
-    // Bot Profile Manager
-    this.botProfileManager = new BotProfileManager(this);
-    await this.botProfileManager.initialize();
+    // Subscription Manager (Needed for bot startup)
+    this.subscriptionManager = new SubscriptionManager(this);
+    await this.subscriptionManager.initialize();
 
-    // Token Manager
-    this.tokenManager = new TokenManager(this);
-    await this.tokenManager.initialize();
+    // SubController Manager (Must be last - triggers bot restoration)
+    this.subControllerManager = new SubControllerManager(this);
+    await this.subControllerManager.initialize();
 
     logger.success("All managers initialized", "MainController");
   }

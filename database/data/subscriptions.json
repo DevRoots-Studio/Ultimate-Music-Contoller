@@ -66,7 +66,7 @@
             "botId": "1456372990512992256",
             "createdAt": "2026-01-06T15:18:00.551Z",
             "name": "حبيبي",
-            "updatedAt": "2026-02-08T17:51:17.084Z",
+            "updatedAt": "2026-02-08T18:34:11.542Z",
             "avatarUrl": "https://cdn.discordapp.com/avatars/670415544222089277/e88cf72398f3b1b5d8021ba2c91632ed.webp?size=1024",
             "activity": "بيبي 🫦🫦",
             "tempChannelId": null
@@ -75,7 +75,7 @@
             "botId": "1419713643687182477",
             "createdAt": "2026-01-06T18:50:31.753Z",
             "name": "Matrix Community",
-            "updatedAt": "2026-02-08T17:51:20.787Z",
+            "updatedAt": "2026-02-08T18:34:11.538Z",
             "activity": "🫦🫦🫦",
             "permChannelId": "1458172803395354779",
             "avatarUrl": "https://cdn.discordapp.com/attachments/1435568787884740628/1458171748158800148/f45e4aa16019c1a3.png?ex=695eabc4&is=695d5a44&hm=b582bbdd21338a0e17488d8ee0a9dda08324fa5c24ac0d4a728525579d1c4ac2&",
@@ -86,7 +86,7 @@
             "botId": "1414333278097506324",
             "createdAt": "2026-01-06T19:50:49.051Z",
             "name": "Working ⚒",
-            "updatedAt": "2026-02-08T17:51:17.116Z",
+            "updatedAt": "2026-02-08T18:34:11.556Z",
             "prefix": "",
             "activity": "فش احسن مني, وخاو ه كمان",
             "permChannelId": "1409138628365647912",
@@ -96,7 +96,7 @@
             "botId": "1419717065274687508",
             "createdAt": "2026-01-30T21:08:53.157Z",
             "name": "احمد محسن",
-            "updatedAt": "2026-02-08T17:51:17.054Z",
+            "updatedAt": "2026-02-08T18:34:11.546Z",
             "activity": "testing",
             "prefix": "",
             "permChannelId": "1466957867171975280",
@@ -105,13 +105,23 @@
         },
         "1467600065190428675": {
             "botId": "1467600065190428675",
-            "createdAt": "2026-02-01T19:20:41.455Z",
-            "name": "Meetings 💼",
-            "updatedAt": "2026-02-08T17:51:17.200Z",
+            "name": "Meetings",
             "avatarUrl": "https://cdn.discordapp.com/avatars/1408124960093901002/a_fbdcce56365c89872d012b75b11057e5.gif?size=1024&animated=true",
+            "bannerUrl": null,
+            "statusText": null,
             "activity": "DevRoots Studio",
             "permChannelId": "1417469246849683527",
-            "prefix": "",
+            "tempChannelId": null,
+            "controlPanelImageUrl": null,
+            "createdAt": "2026-02-08 17:45:26",
+            "updatedAt": "2026-02-08T18:34:11.550Z"
+        },
+        "1470120242452631563": {
+            "botId": "1470120242452631563",
+            "createdAt": "2026-02-08T18:28:05.516Z",
+            "name": "Music Bot 1563",
+            "activity": "DevRoots Studio",
+            "updatedAt": "2026-02-08T18:34:10.797Z",
             "tempChannelId": null
         }
     }

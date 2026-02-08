@@ -4,7 +4,10 @@ import {
   ButtonStyle,
   ActionRowBuilder,
   MessageFlags,
-  EmbedBuilder,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  SeparatorBuilder,
+  Colors,
 } from "discord.js";
 
 export const data = new SlashCommandBuilder()
@@ -56,54 +59,40 @@ export async function run({ interaction, client }) {
         interaction.user.id,
       );
 
-    // 4. Prepare Embed
+    // 4. Prepare UI Container
     const maxBots = license.maxBotsPerUse || license.max_bots_per_use || 1;
-    const embed = new EmbedBuilder()
-      .setTitle("🎫 License Code Valid!")
-      .setColor("#2ecc71")
-      .addFields(
-        { name: "Duration", value: `\`${license.duration}\``, inline: true },
-        { name: "Bot Limit", value: `\`${maxBots} Bot(s)\``, inline: true },
-        { name: "Note", value: license.note || "None" },
+    const container = new ContainerBuilder()
+      .setAccentColor(Colors.Green)
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent("## 🎫 License Code Valid!"),
+        new TextDisplayBuilder().setContent(
+          `**Duration:** \`${license.duration}\`\n` +
+            `**Bot Limit:** \`${maxBots} Bot(s)\`\n` +
+            `**Note:** ${license.note || "None"}`,
+        ),
       )
-      .setFooter({ text: "Select an option below to proceed" });
+      .addSeparatorComponents(new SeparatorBuilder());
 
-    const buttons = [];
+    const buttons = [
+      new ButtonBuilder()
+        .setCustomId(`redeem_extend_${code}`)
+        .setLabel("Extend Subscription")
+        .setStyle(ButtonStyle.Primary)
+        .setEmoji("➕"),
+      new ButtonBuilder()
+        .setCustomId(`redeem_create_${code}`)
+        .setLabel("Create New Bot")
+        .setStyle(ButtonStyle.Success)
+        .setEmoji("🆕"),
+    ];
 
-    // If no existing subs, only allow creating new
-    if (userSubs.length === 0) {
-      buttons.push(
-        new ButtonBuilder()
-          .setCustomId(`redeem_create_${code}`)
-          .setLabel("Create New Subscription")
-          .setStyle(ButtonStyle.Success)
-          .setEmoji("🆕"),
-      );
-    } else {
-      // User has existing subs
-      buttons.push(
-        new ButtonBuilder()
-          .setCustomId(`redeem_extend_${code}`)
-          .setLabel("Extend Existing Subscription")
-          .setStyle(ButtonStyle.Primary)
-          .setEmoji("➕"),
-      );
-
-      // Also allow new one if they want separate containers
-      buttons.push(
-        new ButtonBuilder()
-          .setCustomId(`redeem_create_${code}`)
-          .setLabel("Create Separate Subscription")
-          .setStyle(ButtonStyle.Secondary)
-          .setEmoji("📂"),
-      );
-    }
-
-    const row = new ActionRowBuilder().addComponents(buttons);
+    container.addActionRowComponents(
+      new ActionRowBuilder().addComponents(buttons),
+    );
 
     await interaction.editReply({
-      embeds: [embed],
-      components: [row],
+      components: [container],
+      flags: MessageFlags.IsComponentsV2,
     });
   } catch (error) {
     console.error(error);
