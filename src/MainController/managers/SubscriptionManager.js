@@ -1,9 +1,11 @@
 /**
  * Subscription Manager
  * Handles all subscription-related operations for the Main Controller
+ * Updated for Multi-Bot Subscription System and SQLite
  */
 
 import DatabaseService from "../../shared/database/DatabaseService.js";
+import SQLiteService from "../../shared/database/SQLiteService.js";
 import logger from "../../shared/utils/logger.js";
 import {
   calculateEndDate,
@@ -34,23 +36,81 @@ export class SubscriptionManager {
   }
 
   /**
-   * Create a new subscription
-   * @param {string} botId - Bot client ID
-   * @param {string} serverId - Server/Guild ID
+   * Create a new subscription container
    * @param {string} ownerId - Owner Discord ID
+   * @param {string} serverId - Server/Guild ID
    * @param {string} durationString - Duration (e.g., "1mo")
+   * @param {number} maxBots - Maximum bots allowed
    * @returns {Promise<Object>} Created subscription
    */
-  async createSubscription(botId, serverId, ownerId, durationString) {
+  async createSubscriptionContainer(
+    ownerId,
+    serverId,
+    durationString,
+    maxBots = 1,
+  ) {
+    if (!SQLiteService.initialized) {
+      throw new Error("SQLiteService not initialized.");
+    }
+
     try {
-      logger.debug(
-        `Processing subscription for bot ${botId}`,
+      const startDate = new Date();
+      const endDate = calculateEndDate(durationString, startDate);
+      const subId = `sub_${Date.now()}_${ownerId}`;
+
+      SQLiteService.run(
+        `INSERT INTO subscriptions (id, owner_id, server_id, max_bots, start_date, end_date, duration, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
+        [
+          subId,
+          ownerId,
+          serverId,
+          maxBots,
+          startDate.toISOString(),
+          endDate.toISOString(),
+          durationString,
+          SUBSCRIPTION_STATUS.ACTIVE,
+        ],
+      );
+
+      logger.success(
+        `Subscription container created: ${subId} for owner ${ownerId}`,
         "SubscriptionManager",
       );
 
+      return this.getSubscription(subId);
+    } catch (error) {
+      logger.error(
+        "Failed to create subscription container",
+        "SubscriptionManager",
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Legacy method: Create or update subscription (linked to 1:1 bot)
+   * This is kept for backward compatibility and internal use during Phase 3
+   */
+  async createSubscription(botId, serverId, ownerId, durationString) {
+    try {
+      // Use SQLite if possible
+      if (SQLiteService.initialized) {
+        // Create a new container for this bot
+        const sub = await this.createSubscriptionContainer(
+          ownerId,
+          serverId,
+          durationString,
+          1,
+        );
+        await this.addBotToSubscription(sub.id, botId);
+        return sub;
+      }
+
+      // Fallback to JSON
       const startDate = new Date();
       const endDate = calculateEndDate(durationString, startDate);
-
       const subscriptions =
         (await DatabaseService.get("subscriptions", "list")) || [];
       const existingIndex = subscriptions.findIndex((s) => s.botId === botId);
@@ -66,12 +126,7 @@ export class SubscriptionManager {
       };
 
       let finalSubscription;
-
       if (existingIndex !== -1) {
-        logger.info(
-          `Updating existing subscription for bot ${botId}`,
-          "SubscriptionManager",
-        );
         subscriptions[existingIndex] = {
           ...subscriptions[existingIndex],
           ...subscriptionData,
@@ -79,10 +134,6 @@ export class SubscriptionManager {
         finalSubscription = subscriptions[existingIndex];
         await DatabaseService.set("subscriptions", "list", subscriptions);
       } else {
-        logger.info(
-          `Creating new subscription for bot ${botId}`,
-          "SubscriptionManager",
-        );
         finalSubscription = {
           id: `sub_${Date.now()}_${botId}`,
           botId,
@@ -91,14 +142,6 @@ export class SubscriptionManager {
         };
         await DatabaseService.push("subscriptions", "list", finalSubscription);
       }
-
-      logger.success(
-        `Subscription ${
-          existingIndex !== -1 ? "updated" : "created"
-        } for bot ${botId} - Expires in ${formatDuration(durationString)}`,
-        "SubscriptionManager",
-      );
-
       return finalSubscription;
     } catch (error) {
       logger.error(
@@ -111,18 +154,50 @@ export class SubscriptionManager {
   }
 
   /**
-   * Get subscription by bot ID
-   * @param {string} botId - Bot client ID
+   * Get subscription by ID or Bot ID
+   * @param {string} idOrBotId
    * @returns {Promise<Object|null>} Subscription or null
    */
-  async getSubscription(botId) {
+  async getSubscription(idOrBotId) {
     try {
+      if (SQLiteService.initialized) {
+        // Try getting by subscription ID
+        let sub = SQLiteService.get(
+          "SELECT * FROM subscriptions WHERE id = ?",
+          [idOrBotId],
+        );
+
+        // If not found, try getting by bot association
+        if (!sub) {
+          sub = SQLiteService.get(
+            `SELECT s.* FROM subscriptions s
+             JOIN bots b ON b.subscription_id = s.id
+             WHERE b.bot_id = ?`,
+            [idOrBotId],
+          );
+        }
+
+        if (sub) {
+          // Attach bots list
+          sub.bots = SQLiteService.all(
+            "SELECT * FROM bots WHERE subscription_id = ?",
+            [sub.id],
+          );
+          return sub;
+        }
+      }
+
+      // Fallback to JSON
       const subscriptions =
         (await DatabaseService.get("subscriptions", "list")) || [];
-      return subscriptions.find((sub) => sub.botId === botId) || null;
+      return (
+        subscriptions.find(
+          (sub) => sub.id === idOrBotId || sub.botId === idOrBotId,
+        ) || null
+      );
     } catch (error) {
       logger.error(
-        `Failed to get subscription for bot ${botId}`,
+        `Failed to get subscription for ${idOrBotId}`,
         "SubscriptionManager",
         error,
       );
@@ -137,6 +212,20 @@ export class SubscriptionManager {
    */
   async getServerSubscriptions(serverId) {
     try {
+      if (SQLiteService.initialized) {
+        const subs = SQLiteService.all(
+          "SELECT * FROM subscriptions WHERE server_id = ?",
+          [serverId],
+        );
+        for (const sub of subs) {
+          sub.bots = SQLiteService.all(
+            "SELECT * FROM bots WHERE subscription_id = ?",
+            [sub.id],
+          );
+        }
+        return subs;
+      }
+
       const subscriptions =
         (await DatabaseService.get("subscriptions", "list")) || [];
       return subscriptions.filter((sub) => sub.serverId === serverId);
@@ -151,76 +240,47 @@ export class SubscriptionManager {
   }
 
   /**
-   * Get all subscriptions for a user
-   * @param {string} ownerId - Owner Discord ID
-   * @returns {Promise<Array>} Array of subscriptions
+   * Add a bot to a subscription container
+   * @param {string} subscriptionId
+   * @param {string} botId
    */
-  async getUserSubscriptions(ownerId) {
+  async addBotToSubscription(subscriptionId, botId) {
+    if (!SQLiteService.initialized) throw new Error("SQLite not initialized.");
+
     try {
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      return subscriptions.filter((sub) => sub.ownerId === ownerId);
-    } catch (error) {
-      logger.error(
-        `Failed to get subscriptions for user ${ownerId}`,
-        "SubscriptionManager",
-        error,
-      );
-      throw error;
-    }
-  }
+      // Check if sub exists
+      const sub = await this.getSubscription(subscriptionId);
+      if (!sub) throw new Error("Subscription container not found.");
 
-  /**
-   * Update/extend a subscription
-   * @param {string} botId - Bot client ID
-   * @param {string} additionalDuration - Additional duration to add
-   * @returns {Promise<Object>} Updated subscription
-   */
-  async extendSubscription(botId, additionalDuration) {
-    try {
-      logger.debug(
-        `Extending subscription for bot ${botId} by ${additionalDuration}`,
-        "SubscriptionManager",
-      );
-
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const index = subscriptions.findIndex((sub) => sub.botId === botId);
-
-      if (index === -1) {
-        throw new Error("Subscription not found");
+      // Check limits
+      if (sub.bots && sub.bots.length >= sub.max_bots) {
+        throw new Error(
+          `Maximum bot limit (${sub.max_bots}) reached for this subscription.`,
+        );
       }
 
-      const subscription = subscriptions[index];
-      const currentEndDate = new Date(subscription.endDate);
-      const newEndDate = calculateEndDate(additionalDuration, currentEndDate);
+      // Check if bot already has a sub
+      const existingSub = await this.getSubscription(botId);
+      if (existingSub && existingSub.id !== subscriptionId) {
+        throw new Error(
+          `Bot ${botId} is already associated with another subscription.`,
+        );
+      }
 
-      subscription.endDate = newEndDate.toISOString();
-      subscription.status = SUBSCRIPTION_STATUS.ACTIVE;
-      subscription.updatedAt = new Date().toISOString();
-
-      subscriptions[index] = subscription;
-      await DatabaseService.set("subscriptions", "list", subscriptions);
+      SQLiteService.run(
+        `INSERT INTO bots (bot_id, subscription_id, created_at, updated_at)
+         VALUES (?, ?, datetime('now'), datetime('now'))
+         ON CONFLICT(bot_id) DO UPDATE SET subscription_id = excluded.subscription_id, updated_at = datetime('now')`,
+        [botId, subscriptionId],
+      );
 
       logger.success(
-        `Subscription extended for bot ${botId} - New expiry: ${formatTimeRemaining(
-          newEndDate,
-        )}`,
+        `Bot ${botId} added to subscription ${subscriptionId}`,
         "SubscriptionManager",
       );
-
-      // Notify owner about extension
-      await this.mainController.notificationService.notifySubscriptionExtended(
-        botId,
-        subscription.ownerId,
-        additionalDuration,
-        subscription.endDate,
-      );
-
-      return subscription;
     } catch (error) {
       logger.error(
-        `Failed to extend subscription for bot ${botId}`,
+        `Failed to add bot to subscription`,
         "SubscriptionManager",
         error,
       );
@@ -230,12 +290,12 @@ export class SubscriptionManager {
 
   /**
    * Check if subscription is valid
-   * @param {string} botId - Bot client ID
+   * @param {string} idOrBotId - Subscription ID or Bot client ID
    * @returns {Promise<Object>} { valid: boolean, reason: string, subscription: Object }
    */
-  async checkSubscription(botId) {
+  async checkSubscription(idOrBotId) {
     try {
-      const subscription = await this.getSubscription(botId);
+      const subscription = await this.getSubscription(idOrBotId);
 
       if (!subscription) {
         return {
@@ -252,7 +312,8 @@ export class SubscriptionManager {
         };
       }
 
-      if (isExpired(subscription.endDate)) {
+      const endDate = subscription.end_date || subscription.endDate;
+      if (isExpired(endDate)) {
         return {
           valid: false,
           reason: "expired",
@@ -266,54 +327,7 @@ export class SubscriptionManager {
       };
     } catch (error) {
       logger.error(
-        `Failed to check subscription for bot ${botId}`,
-        "SubscriptionManager",
-        error,
-      );
-      throw error;
-    }
-  }
-
-  /**
-   * Expire a subscription
-   * @param {string} botId - Bot client ID
-   * @returns {Promise<void>}
-   */
-  async expireSubscription(botId) {
-    try {
-      logger.debug(
-        `Expiring subscription for bot ${botId}`,
-        "SubscriptionManager",
-      );
-
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const index = subscriptions.findIndex((sub) => sub.botId === botId);
-
-      if (index === -1) {
-        logger.warn(
-          `No subscription found for bot ${botId}`,
-          "SubscriptionManager",
-        );
-        return;
-      }
-
-      subscriptions[index].status = SUBSCRIPTION_STATUS.EXPIRED;
-      subscriptions[index].expiredAt = new Date().toISOString();
-      subscriptions[index].updatedAt = new Date().toISOString();
-
-      await DatabaseService.set("subscriptions", "list", subscriptions);
-
-      logger.info(
-        `Subscription expired for bot ${botId}`,
-        "SubscriptionManager",
-      );
-
-      // Notify sub-controller to stop the bot
-      await this.mainController.subControllerManager.stopBotInServer(botId);
-    } catch (error) {
-      logger.error(
-        `Failed to expire subscription for bot ${botId}`,
+        `Failed to check subscription for ${idOrBotId}`,
         "SubscriptionManager",
         error,
       );
@@ -323,37 +337,196 @@ export class SubscriptionManager {
 
   /**
    * Delete a subscription
-   * @param {string} botId - Bot client ID
+   * @param {string} idOrBotId - Subscription ID or Bot client ID
    * @returns {Promise<void>}
    */
-  async deleteSubscription(botId) {
+  async deleteSubscription(idOrBotId) {
     try {
+      const sub = await this.getSubscription(idOrBotId);
+      if (!sub) return;
+
+      if (SQLiteService.initialized) {
+        SQLiteService.run("DELETE FROM bots WHERE subscription_id = ?", [
+          sub.id,
+        ]);
+        SQLiteService.run("DELETE FROM subscriptions WHERE id = ?", [sub.id]);
+      }
+
+      // JSON Fallback
       const subscriptions =
         (await DatabaseService.get("subscriptions", "list")) || [];
-      const subscription = subscriptions.find((sub) => sub.botId === botId);
-      const filtered = subscriptions.filter((sub) => sub.botId !== botId);
-
+      const filtered = subscriptions.filter(
+        (s) => s.id !== sub.id && s.botId !== sub.botId,
+      );
       await DatabaseService.set("subscriptions", "list", filtered);
 
-      logger.info(
-        `Subscription deleted for bot ${botId}`,
-        "SubscriptionManager",
-      );
+      logger.info(`Subscription deleted: ${sub.id}`, "SubscriptionManager");
 
       // Notify owner about bot removal
-      if (subscription) {
+      const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
+      for (const bot of bots) {
         await this.mainController.notificationService.notifyBotRemoved(
-          botId,
-          subscription.ownerId,
+          bot.bot_id || bot.botId,
+          sub.owner_id || sub.ownerId,
         );
       }
     } catch (error) {
       logger.error(
-        `Failed to delete subscription for bot ${botId}`,
+        `Failed to delete subscription for ${idOrBotId}`,
         "SubscriptionManager",
         error,
       );
       throw error;
+    }
+  }
+
+  /**
+   * Remove a bot from a subscription
+   * @param {string} botId
+   */
+  async removeBotFromSubscription(botId) {
+    if (!SQLiteService.initialized) return;
+
+    try {
+      SQLiteService.run("DELETE FROM bots WHERE bot_id = ?", [botId]);
+      logger.info(
+        `Bot ${botId} removed from subscription association`,
+        "SubscriptionManager",
+      );
+    } catch (error) {
+      logger.error(
+        `Failed to remove bot from subscription`,
+        "SubscriptionManager",
+        error,
+      );
+    }
+  }
+
+  /**
+   * Get all subscriptions for a user
+   * @param {string} ownerId
+   */
+  async getUserSubscriptions(ownerId) {
+    try {
+      if (SQLiteService.initialized) {
+        const subs = SQLiteService.all(
+          "SELECT * FROM subscriptions WHERE owner_id = ?",
+          [ownerId],
+        );
+        for (const sub of subs) {
+          sub.bots = SQLiteService.all(
+            "SELECT * FROM bots WHERE subscription_id = ?",
+            [sub.id],
+          );
+        }
+        return subs;
+      }
+
+      const subscriptions =
+        (await DatabaseService.get("subscriptions", "list")) || [];
+      return subscriptions.filter((sub) => sub.ownerId === ownerId);
+    } catch (error) {
+      throw error;
+    }
+  }
+
+  /**
+   * Extend a subscription
+   */
+  async extendSubscription(idOrBotId, additionalDuration) {
+    try {
+      const sub = await this.getSubscription(idOrBotId);
+      if (!sub) throw new Error("Subscription not found");
+
+      const currentEndDate = new Date(sub.end_date || sub.endDate);
+      const newEndDate = calculateEndDate(additionalDuration, currentEndDate);
+
+      if (SQLiteService.initialized && sub.id.startsWith("sub_")) {
+        SQLiteService.run(
+          "UPDATE subscriptions SET end_date = ?, status = ?, updated_at = datetime('now') WHERE id = ?",
+          [newEndDate.toISOString(), SUBSCRIPTION_STATUS.ACTIVE, sub.id],
+        );
+      }
+
+      // For JSON compatibility
+      const subscriptions =
+        (await DatabaseService.get("subscriptions", "list")) || [];
+      const index = subscriptions.findIndex(
+        (s) => s.id === sub.id || s.botId === sub.botId,
+      );
+      if (index !== -1) {
+        subscriptions[index].endDate = newEndDate.toISOString();
+        subscriptions[index].status = SUBSCRIPTION_STATUS.ACTIVE;
+        await DatabaseService.set("subscriptions", "list", subscriptions);
+      }
+
+      logger.success(
+        `Subscription extended: ${sub.id} - New expiry: ${newEndDate.toISOString()}`,
+        "SubscriptionManager",
+      );
+      return this.getSubscription(sub.id);
+    } catch (error) {
+      logger.error(
+        "Failed to extend subscription",
+        "SubscriptionManager",
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Get all active bots across all subscriptions
+   * @returns {Promise<Array>} List of bot objects { botId, subscriptionId, ... }
+   */
+  async getActiveBots() {
+    try {
+      if (SQLiteService.initialized) {
+        return SQLiteService.all(
+          `SELECT b.bot_id as botId, b.subscription_id as subscriptionId, s.server_id as serverId, s.end_date as endDate
+           FROM bots b
+           JOIN subscriptions s ON b.subscription_id = s.id
+           WHERE s.status = ? AND s.end_date > datetime('now')`,
+          [SUBSCRIPTION_STATUS.ACTIVE],
+        );
+      }
+      const subscriptions =
+        (await DatabaseService.get("subscriptions", "list")) || [];
+      return subscriptions
+        .filter(
+          (s) =>
+            s.status === SUBSCRIPTION_STATUS.ACTIVE && !isExpired(s.endDate),
+        )
+        .map((s) => ({
+          botId: s.botId,
+          subscriptionId: s.id,
+          serverId: s.serverId,
+          endDate: s.endDate,
+        }));
+    } catch (error) {
+      logger.error("Failed to get active bots", "SubscriptionManager", error);
+      return [];
+    }
+  }
+
+  /**
+   * Get all active subscriptions
+   */
+  async getActiveSubscriptions() {
+    try {
+      if (SQLiteService.initialized) {
+        return SQLiteService.all(
+          "SELECT * FROM subscriptions WHERE status = ? AND end_date > datetime('now')",
+          [SUBSCRIPTION_STATUS.ACTIVE],
+        );
+      }
+      const subscriptions =
+        (await DatabaseService.get("subscriptions", "list")) || [];
+      return subscriptions.filter(
+        (s) => s.status === SUBSCRIPTION_STATUS.ACTIVE && !isExpired(s.endDate),
+      );
+    } catch (error) {
+      return [];
     }
   }
 
@@ -364,6 +537,15 @@ export class SubscriptionManager {
    */
   async getExpiringSubscriptions(days = 7) {
     try {
+      if (SQLiteService.initialized) {
+        return SQLiteService.all(
+          `SELECT * FROM subscriptions 
+           WHERE status = ? 
+           AND end_date BETWEEN datetime('now') AND datetime('now', '+' || ? || ' days')`,
+          [SUBSCRIPTION_STATUS.ACTIVE, days],
+        );
+      }
+
       const subscriptions =
         (await DatabaseService.get("subscriptions", "list")) || [];
       const now = moment();
@@ -371,7 +553,6 @@ export class SubscriptionManager {
 
       return subscriptions.filter((sub) => {
         if (sub.status !== SUBSCRIPTION_STATUS.ACTIVE) return false;
-
         const endDate = moment(sub.endDate);
         return endDate.isBetween(now, warningDate);
       });
@@ -387,46 +568,64 @@ export class SubscriptionManager {
 
   /**
    * Get all expired subscriptions
-   * @returns {Promise<Array>} Expired subscriptions
    */
   async getExpiredSubscriptions() {
     try {
+      if (SQLiteService.initialized) {
+        return SQLiteService.all(
+          "SELECT * FROM subscriptions WHERE status = ? OR end_date <= datetime('now')",
+          [SUBSCRIPTION_STATUS.EXPIRED],
+        );
+      }
       const subscriptions =
         (await DatabaseService.get("subscriptions", "list")) || [];
-
-      return subscriptions.filter((sub) => {
-        if (sub.status === SUBSCRIPTION_STATUS.EXPIRED) return true;
-        return isExpired(sub.endDate);
-      });
-    } catch (error) {
-      logger.error(
-        "Failed to get expired subscriptions",
-        "SubscriptionManager",
-        error,
+      return subscriptions.filter(
+        (s) => s.status === SUBSCRIPTION_STATUS.EXPIRED || isExpired(s.endDate),
       );
-      throw error;
+    } catch (error) {
+      return [];
     }
   }
 
   /**
-   * Get all active subscriptions
-   * @returns {Promise<Array>} Active subscriptions
+   * Expire a subscription
    */
-  async getActiveSubscriptions() {
+  async expireSubscription(idOrBotId) {
     try {
+      const sub = await this.getSubscription(idOrBotId);
+      if (!sub) return;
+
+      if (SQLiteService.initialized) {
+        SQLiteService.run(
+          "UPDATE subscriptions SET status = ?, updated_at = datetime('now') WHERE id = ?",
+          [SUBSCRIPTION_STATUS.EXPIRED, sub.id],
+        );
+      }
+
+      // JSON
       const subscriptions =
         (await DatabaseService.get("subscriptions", "list")) || [];
-      return subscriptions.filter(
-        (sub) =>
-          sub.status === SUBSCRIPTION_STATUS.ACTIVE && !isExpired(sub.endDate),
-      );
+      const index = subscriptions.findIndex((s) => s.id === sub.id);
+      if (index !== -1) {
+        subscriptions[index].status = SUBSCRIPTION_STATUS.EXPIRED;
+        await DatabaseService.set("subscriptions", "list", subscriptions);
+      }
+
+      // Stop all bots in this subscription
+      const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
+      for (const bot of bots) {
+        await this.mainController.subControllerManager.stopBotInServer(
+          bot.bot_id || bot.botId,
+        );
+      }
+
+      logger.info(`Subscription ${sub.id} expired`, "SubscriptionManager");
     } catch (error) {
       logger.error(
-        "Failed to get active subscriptions",
+        "Failed to expire subscription",
         "SubscriptionManager",
         error,
       );
-      throw error;
     }
   }
 
@@ -435,56 +634,14 @@ export class SubscriptionManager {
    */
   async startMonitoring() {
     const checkInterval = 60 * 60 * 1000; // 1 hour
-
-    logger.debug("Starting subscription monitoring", "SubscriptionManager");
-
     this.monitoringInterval = setInterval(async () => {
-      try {
-        await this._checkExpiredSubscriptions();
-        await this._sendExpirationWarnings();
-      } catch (error) {
-        logger.error(
-          "Error during subscription monitoring",
-          "SubscriptionManager",
-          error,
-        );
-      }
+      await this._checkExpiredSubscriptions();
+      await this._sendExpirationWarnings();
     }, checkInterval);
 
-    // Run initial check
+    // Initial check
     await this._checkExpiredSubscriptions();
-  }
-
-  /**
-   * Check for and handle expired subscriptions
-   * @private
-   */
-  async _checkExpiredSubscriptions() {
-    try {
-      const expired = await this.getExpiredSubscriptions();
-
-      for (const subscription of expired) {
-        if (subscription.status !== SUBSCRIPTION_STATUS.EXPIRED) {
-          logger.warn(
-            `Subscription expired: Bot ${subscription.botId}`,
-            "SubscriptionManager",
-          );
-          await this.expireSubscription(subscription.botId);
-
-          // Send notification
-          await this.mainController.notificationService.notifySubscriptionExpired(
-            subscription.botId,
-            subscription.ownerId,
-          );
-        }
-      }
-    } catch (error) {
-      logger.error(
-        "Failed to check expired subscriptions",
-        "SubscriptionManager",
-        error,
-      );
-    }
+    await this._sendExpirationWarnings();
   }
 
   /**
@@ -495,20 +652,24 @@ export class SubscriptionManager {
     try {
       const expiring = await this.getExpiringSubscriptions(7);
 
-      for (const subscription of expiring) {
-        const timeLeft = formatTimeRemaining(subscription.endDate);
+      for (const sub of expiring) {
+        const endDate = sub.end_date || sub.endDate;
+        const timeLeft = formatTimeRemaining(endDate);
 
         logger.info(
-          `Subscription expiring soon: Bot ${subscription.botId} (${timeLeft})`,
+          `Subscription expiring soon: ${sub.id} (${timeLeft})`,
           "SubscriptionManager",
         );
 
-        // Send notification
-        await this.mainController.notificationService.notifySubscriptionExpiring(
-          subscription.botId,
-          subscription.ownerId,
-          timeLeft,
-        );
+        // Notify for each bot in subscription
+        const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
+        for (const bot of bots) {
+          await this.mainController.notificationService.notifySubscriptionExpiring(
+            bot.bot_id || bot.botId,
+            sub.owner_id || sub.ownerId,
+            timeLeft,
+          );
+        }
       }
     } catch (error) {
       logger.error(
@@ -516,6 +677,19 @@ export class SubscriptionManager {
         "SubscriptionManager",
         error,
       );
+    }
+  }
+
+  async _checkExpiredSubscriptions() {
+    const expired = await this.getExpiredSubscriptions();
+    for (const sub of expired) {
+      if (sub.status !== SUBSCRIPTION_STATUS.EXPIRED) {
+        await this.expireSubscription(sub.id);
+        await this.mainController.notificationService.notifySubscriptionExpired(
+          sub.bots?.[0]?.bot_id || sub.botId || "Unknown",
+          sub.owner_id || sub.ownerId,
+        );
+      }
     }
   }
 
@@ -531,14 +705,16 @@ export class SubscriptionManager {
   }
 
   /**
-   * Shutdown the manager
+   * Shutdown
    */
   async shutdown() {
     this.stopMonitoring();
-    logger.info(
-      "Subscription Manager shutdown complete",
-      "SubscriptionManager",
-    );
+  }
+
+  // Helper methods for other managers
+  async getSubscriptionIdByBotId(botId) {
+    const sub = await this.getSubscription(botId);
+    return sub ? sub.id : null;
   }
 }
 

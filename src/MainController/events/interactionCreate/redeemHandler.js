@@ -5,8 +5,10 @@ import {
   TextInputStyle,
   StringSelectMenuBuilder,
   MessageFlags,
-  LabelBuilder,
+  ButtonBuilder,
+  ButtonStyle,
 } from "discord.js";
+import logger from "../../../shared/utils/logger.js";
 
 export default async function (interaction, client) {
   if (
@@ -24,48 +26,39 @@ export default async function (interaction, client) {
     if (customId.startsWith("redeem_create_")) {
       const code = customId.replace("redeem_create_", "");
 
-      // Show Modal
+      // Show Modal for the first bot
       const modal = new ModalBuilder()
         .setCustomId(`modal_redeem_create_${code}`)
         .setTitle("Create New Bot Subscription");
 
-      modal.addLabelComponents(
-        new LabelBuilder()
-          .setLabel("Bot Application ID (Client ID)")
-          .setDescription("The Client ID of the bot you want to add.")
-          .setTextInputComponent(
-            new TextInputBuilder()
-              .setCustomId("botId")
-              .setStyle(TextInputStyle.Short)
-              .setRequired(true)
-              .setMinLength(15)
-              .setMaxLength(25),
-          ),
-      );
+      const botIdInput = new TextInputBuilder()
+        .setCustomId("botId")
+        .setLabel("Bot Application ID (Client ID)")
+        .setPlaceholder("e.g. 123456789012345678")
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true)
+        .setMinLength(15)
+        .setMaxLength(25);
 
-      modal.addLabelComponents(
-        new LabelBuilder()
-          .setLabel("Bot Token")
-          .setDescription("The token of the bot you want to add.")
-          .setTextInputComponent(
-            new TextInputBuilder()
-              .setCustomId("token")
-              .setStyle(TextInputStyle.Short)
-              .setRequired(true),
-          ),
-      );
+      const tokenInput = new TextInputBuilder()
+        .setCustomId("token")
+        .setLabel("Bot Token")
+        .setPlaceholder("Paste token here...")
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true);
 
-      modal.addLabelComponents(
-        new LabelBuilder()
-          .setLabel("Server ID")
-          .setDescription("The Server ID where the bot will be added.")
-          .setTextInputComponent(
-            new TextInputBuilder()
-              .setCustomId("serverId")
-              .setStyle(TextInputStyle.Short)
-              .setRequired(true)
-              .setValue(interaction.guildId || ""),
-          ),
+      const serverIdInput = new TextInputBuilder()
+        .setCustomId("serverId")
+        .setLabel("Server ID")
+        .setPlaceholder("The ID of the server where the bot will be")
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true)
+        .setValue(interaction.guildId || "");
+
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(botIdInput),
+        new ActionRowBuilder().addComponents(tokenInput),
+        new ActionRowBuilder().addComponents(serverIdInput),
       );
 
       await interaction.showModal(modal);
@@ -81,74 +74,31 @@ export default async function (interaction, client) {
 
       if (userSubs.length === 0) {
         return interaction.reply({
-          content: "❌ You do not have any existing bots to extend.",
+          content: "❌ You do not have any existing subscriptions to extend.",
           flags: MessageFlags.Ephemeral,
         });
       }
 
+      // If only one sub, skip selection if it's the 1:1 old style, but for consistency let's usually show selection
       const select = new StringSelectMenuBuilder()
         .setCustomId(`select_redeem_extend_${code}`)
-        .setPlaceholder("Select a bot to extend")
+        .setPlaceholder("Select a subscription to extend")
         .addOptions(
-          userSubs.map((sub) => ({
-            label: `Bot ID: ${sub.botId}`,
-            description: `Expires: ${sub.endDate}`,
-            value: sub.botId,
-          })),
+          userSubs.map((sub) => {
+            const botCount = sub.bots ? sub.bots.length : sub.botId ? 1 : 0;
+            return {
+              label: `Sub ID: ${sub.id.substring(0, 15)}...`,
+              description: `Bots: ${botCount}/${sub.max_bots || 1} | Expires: ${new Date(sub.end_date || sub.endDate).toLocaleDateString()}`,
+              value: sub.id,
+            };
+          }),
         );
 
       const row = new ActionRowBuilder().addComponents(select);
 
       await interaction.reply({
-        content: "Select the bot you want to extend:",
+        content: "Select the subscription you want to extend/upgrade:",
         components: [row],
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-
-    if (customId.startsWith("confirm_redeem_migrate_")) {
-      const parts = customId.split("_");
-      // Format: confirm_redeem_migrate_oldId_newId_code_base64Token_serverId
-      const oldId = parts[3];
-      const newId = parts[4];
-      const code = parts[5];
-      const token = Buffer.from(parts[6], "base64").toString();
-      const serverId = parts[7];
-
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-      try {
-        // 1. Migrate Existing Data
-        await mainController.tokenManager.migrateBotData(oldId, newId, token);
-
-        // 2. Redeem the new license
-        const licenseResult =
-          await mainController.licenseManager.validateAndUseLicense(
-            code,
-            interaction.user.id,
-          );
-
-        // 3. Update the (now migrated) subscription with new time
-        const updatedSub =
-          await mainController.subscriptionManager.extendSubscription(
-            newId,
-            licenseResult.duration,
-          );
-
-        // 4. Update Server ID just in case it was changed in the modal
-        await mainController.tokenManager.setToken(newId, token, serverId);
-
-        await interaction.editReply(
-          `✅ **Migration & Activation Successful!**\nData moved to \`${newId}\` and subscription extended by \`${licenseResult.duration}\`!\n\nYou can now start your bot from the dashboard.`,
-        );
-      } catch (error) {
-        await interaction.editReply(`❌ Error: ${error.message}`);
-      }
-    }
-
-    if (customId === "cancel_redeem") {
-      await interaction.reply({
-        content: "Operation cancelled.",
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -165,86 +115,77 @@ export default async function (interaction, client) {
       const serverId = interaction.fields.getTextInputValue("serverId");
 
       try {
-        // 1. Check for token collision BEFORE using the license
+        // 1. Check for token collision
         const existingBotIdForToken =
           await mainController.tokenManager.getTokenByValue(token);
-
         if (existingBotIdForToken && existingBotIdForToken !== botId) {
-          const existingSub =
-            await mainController.subscriptionManager.getSubscription(
-              existingBotIdForToken,
-            );
-          const isActive = existingSub && existingSub.status === "active";
-
-          const confirmRow = new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-              .setCustomId(
-                `confirm_redeem_migrate_${existingBotIdForToken}_${botId}_${code}_${Buffer.from(token).toString("base64")}_${serverId}`,
-              )
-              .setLabel("I Know, Transfer Data & Use License")
-              .setStyle(ButtonStyle.Danger),
-            new ButtonBuilder()
-              .setCustomId("cancel_redeem")
-              .setLabel("Wait, let me check")
-              .setStyle(ButtonStyle.Secondary),
+          throw new Error(
+            `This token is already assigned to bot ID: \`${existingBotIdForToken}\`. Please use a different token or update that bot instead.`,
           );
-
-          return interaction.editReply({
-            content: `⚠️ **Token in Use!**\nThis token is already assigned to bot ID: \`${existingBotIdForToken}\`.\n${isActive ? "That bot has an **active** subscription." : "That bot's subscription has expired."}\n\nDo you want to **Replace** that bot and **Transfer** its data to \`${botId}\`? The new license from code \`${code}\` will be applied to the transferred subscription.`,
-            components: [confirmRow],
-          });
         }
 
-        // 2. Redeem Code
-        const licenseResult =
+        // 2. Validate Code (to get max_bots and duration)
+        // We look it up again to be sure
+        const licenses = await mainController.licenseManager.getAllLicenses();
+        const license = licenses.find((l) => l.code === code);
+        if (!license) throw new Error("License code not found.");
+
+        const maxBots = license.maxBotsPerUse || license.max_bots_per_use || 1;
+
+        // 3. Redeem Code (Commit to using it)
+        const redeemResult =
           await mainController.licenseManager.validateAndUseLicense(
             code,
             interaction.user.id,
           );
 
-        // 3. Create/Update Subscription
-        const newSubscription =
-          await mainController.subscriptionManager.createSubscription(
-            botId,
-            serverId,
+        // 4. Create Subscription Container
+        const sub =
+          await mainController.subscriptionManager.createSubscriptionContainer(
             interaction.user.id,
-            licenseResult.duration,
+            serverId,
+            redeemResult.duration,
+            maxBots,
           );
 
-        // 4. Save Token (Handles collision internally now too)
+        // 5. Add Bot to Container
+        await mainController.subscriptionManager.addBotToSubscription(
+          sub.id,
+          botId,
+        );
+
+        // 6. Save Token
         await mainController.tokenManager.setToken(botId, token, serverId);
 
-        // 5. Create Default Profile
+        // 7. Initialize Profile
         const botUser = await client.users.fetch(botId).catch(() => null);
-
         await mainController.botProfileManager.updateBotProfile(botId, {
-          name: "DevRoots Music Bot",
+          name: botUser?.username || "Music Bot",
           avatarUrl: botUser?.displayAvatarURL() || "",
           activity: "DevRoots Studio",
           permChannelId: "",
         });
 
-        // 5. Start the bot locally
-
+        // 8. Start Bot
         await mainController.subControllerManager.startBotInServer(
           botId,
           serverId,
-          newSubscription,
+          sub,
         );
 
-        // 6. Send notification to user
+        // 9. Notify
         await mainController.notificationService.notifyBotCreated(
           botId,
           interaction.user.id,
-          licenseResult.duration,
+          redeemResult.duration,
         );
 
-        await interaction.editReply(
-          `✅ **Success!**\nBot Created & Subscription Activated!\nID: \`${botId}\`\nDuration: \`${licenseResult.duration}\`\n\nCommand sent to server. Bot should start shortly.`,
-        );
+        await interaction.editReply({
+          content: `✅ **Success!** Subscription created with limit of **${maxBots}** bot(s)!\nFirst bot \`${botId}\` has been activated.`,
+        });
       } catch (error) {
-        console.error(error);
-        await interaction.editReply(`❌ Error: ${error.message}`);
+        logger.error("Redeem create failed", "redeemHandler", error);
+        await interaction.editReply(`❌ **Error:** ${error.message}`);
       }
     }
   }
@@ -254,37 +195,50 @@ export default async function (interaction, client) {
     if (customId.startsWith("select_redeem_extend_")) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const code = customId.replace("select_redeem_extend_", "");
-      const botId = interaction.values[0];
+      const subId = interaction.values[0];
 
       try {
-        // 1. Redeem Code
-        const licenseResult =
+        // 1. Get license info
+        const licenses = await mainController.licenseManager.getAllLicenses();
+        const license = licenses.find((l) => l.code === code);
+        if (!license) throw new Error("License not found.");
+
+        const newMaxBots =
+          license.maxBotsPerUse || license.max_bots_per_use || 1;
+
+        // 2. Lookup sub
+        const sub =
+          await mainController.subscriptionManager.getSubscription(subId);
+        if (!sub) throw new Error("Subscription not found.");
+
+        // 3. Redeem
+        const redeemResult =
           await mainController.licenseManager.validateAndUseLicense(
             code,
             interaction.user.id,
+            sub.id,
           );
 
-        // 2. Extend Subscription
-        const updatedSubscription =
-          await mainController.subscriptionManager.extendSubscription(
-            botId,
-            licenseResult.duration,
-          );
-
-        // 3. Send notification to user
-        await mainController.notificationService.notifySubscriptionExtended(
-          botId,
-          interaction.user.id,
-          licenseResult.duration,
-          updatedSubscription.endDate,
+        // 4. Extend & Upgrade
+        await mainController.subscriptionManager.extendSubscription(
+          sub.id,
+          redeemResult.duration,
         );
+
+        // Upgrade bot limit if the new license has a higher limit
+        if (newMaxBots > (sub.max_bots || 1)) {
+          mainController.sqliteService.run(
+            "UPDATE subscriptions SET max_bots = ? WHERE id = ?",
+            [newMaxBots, sub.id],
+          );
+        }
 
         await interaction.editReply(
-          `✅ **Success!**\nSubscription extended by \`${licenseResult.duration}\`!`,
+          `✅ **Subscription Updated!**\nExtended by \`${redeemResult.duration}\`.\nBot Limit: \`${Math.max(newMaxBots, sub.max_bots || 1)}\`.`,
         );
       } catch (error) {
-        console.error(error);
-        await interaction.editReply(`❌ Error: ${error.message}`);
+        logger.error("Redeem extend failed", "redeemHandler", error);
+        await interaction.editReply(`❌ **Error:** ${error.message}`);
       }
     }
   }

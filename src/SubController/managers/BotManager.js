@@ -1,6 +1,7 @@
 /**
  * Bot Manager
  * Manages lifecycle of all music bot instances in the server
+ * Updated to use centralized managers for token and profile data
  */
 
 import logger from "../../shared/utils/logger.js";
@@ -32,9 +33,10 @@ export class BotManager {
   /**
    * Start a music bot
    * @param {string} botId - Bot ID
+   * @param {string} serverId - Server ID
    * @param {object} subscription - Subscription data
    */
-  async startBot(botId, subscription) {
+  async startBot(botId, serverId, subscription) {
     try {
       // Check if bot is already running
       if (this.bots.has(botId)) {
@@ -44,26 +46,25 @@ export class BotManager {
 
       logger.info(`Starting bot ${botId}...`, "BotManager");
 
-      // Get bot token from database
+      // Get bot token and profile from managers if available
       const token = await this._getBotToken(botId);
       if (!token) {
-        throw new Error(`No token found for bot ${botId}`);
+        throw new Error(
+          `Token not found for bot ${botId}. Ensure it's in the stock pool or JSON list.`,
+        );
       }
 
-      // Get bot profile
       const profile = await this._getBotProfile(botId);
 
       // Create new music bot instance
       const musicBot = new MusicBot({
         botId,
         token,
-        serverId:
-          subscription.serverId ||
-          this.subController.mainController?.config?.serverId,
-        ownerId: subscription.ownerId,
+        serverId: serverId || subscription?.serverId || subscription?.server_id,
+        ownerId: subscription?.ownerId || subscription?.owner_id,
         profile,
         subscription,
-        manager: this, // Pass reference to self for coordination
+        manager: this,
       });
 
       // Initialize and start the bot
@@ -78,7 +79,10 @@ export class BotManager {
       return musicBot;
     } catch (error) {
       this.botErrors.set(botId, error.message || "Unknown error");
-      // logger.error(`Failed to start bot ${botId}`, "BotManager", error);
+      logger.error(
+        `Failed to start bot ${botId}: ${error.message}`,
+        "BotManager",
+      );
       throw error;
     }
   }
@@ -109,22 +113,18 @@ export class BotManager {
 
   /**
    * Restart a music bot
-   * @param {string} botId - Bot ID
    */
   async restartBot(botId) {
     try {
-      logger.info(`Restarting bot ${botId}...`, "BotManager");
-
       const bot = this.bots.get(botId);
       if (bot) {
         const subscription = bot.config.subscription;
+        const serverId = bot.config.serverId;
         await this.stopBot(botId);
-        await this.startBot(botId, subscription);
+        await this.startBot(botId, serverId, subscription);
       } else {
         throw new Error(`Bot ${botId} is not running`);
       }
-
-      logger.success(`Bot ${botId} restarted successfully`, "BotManager");
     } catch (error) {
       logger.error(`Failed to restart bot ${botId}`, "BotManager", error);
       throw error;
@@ -133,36 +133,25 @@ export class BotManager {
 
   /**
    * Update bot profile (name, avatar, etc.)
-   * @param {string} botId - Bot ID
-   * @param {object} profileUpdate - Profile updates
    */
   async updateBotProfile(botId, profileUpdate) {
     try {
       const bot = this.bots.get(botId);
-      if (!bot) {
-        logger.warn(
-          `Bot ${botId} is not running, cannot update profile`,
-          "BotManager",
-        );
-        return;
-      }
+      if (!bot) return;
 
       logger.info(`Updating profile for bot ${botId}...`, "BotManager");
       await bot.updateProfile(profileUpdate);
-      logger.success(`Profile updated for bot ${botId}`, "BotManager");
     } catch (error) {
       logger.error(
         `Failed to update profile for bot ${botId}`,
         "BotManager",
         error,
       );
-      throw error;
     }
   }
 
   /**
    * Get a bot instance
-   * @param {string} botId - Bot ID
    */
   getBot(botId) {
     return this.bots.get(botId);
@@ -198,7 +187,6 @@ export class BotManager {
 
   /**
    * Check if a bot is running
-   * @param {string} botId - Bot ID
    */
   isBotRunning(botId) {
     return this.bots.has(botId);
@@ -206,40 +194,50 @@ export class BotManager {
 
   /**
    * Get bot error message if it failed to start
-   * @param {string} botId - Bot ID
    */
   getBotError(botId) {
     return this.botErrors.get(botId);
   }
 
   /**
-   * Get bot token from database
+   * Get bot token
    * @private
-   * @param {string} botId - Bot ID
    */
   async _getBotToken(botId) {
     try {
+      // Use TokenManager from MainController if available
+      if (this.subController.mainController?.tokenManager) {
+        return await this.subController.mainController.tokenManager.getToken(
+          botId,
+        );
+      }
+
+      // Fallback manual checks
       const tokens = (await DatabaseService.get("tokens", "list")) || [];
       const tokenData = tokens.find((t) => t.botId === botId);
       return tokenData ? tokenData.token : null;
     } catch (error) {
-      logger.error("Failed to get bot token", "BotManager", error);
       return null;
     }
   }
 
   /**
-   * Get bot profile from database
+   * Get bot profile
    * @private
-   * @param {string} botId - Bot ID
    */
   async _getBotProfile(botId) {
     try {
+      // Use BotProfileManager from MainController if available
+      if (this.subController.mainController?.botProfileManager) {
+        return await this.subController.mainController.botProfileManager.getBotProfile(
+          botId,
+        );
+      }
+
       const profiles =
         (await DatabaseService.get("subscriptions", "botProfiles")) || {};
       return profiles[botId] || {};
     } catch (error) {
-      logger.error("Failed to get bot profile", "BotManager", error);
       return {};
     }
   }
@@ -261,20 +259,14 @@ export class BotManager {
    */
   async shutdown() {
     try {
-      logger.info("Shutting down all bots...", "BotManager");
-
       const shutdownPromises = [];
       for (const [botId] of this.bots) {
         shutdownPromises.push(this.stopBot(botId));
       }
-
       await Promise.all(shutdownPromises);
       this.bots.clear();
-
-      logger.success("All bots shut down", "BotManager");
     } catch (error) {
       logger.error("Error during bot shutdown", "BotManager", error);
-      throw error;
     }
   }
 }
