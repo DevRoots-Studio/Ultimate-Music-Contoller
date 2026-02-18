@@ -34,9 +34,6 @@ export class BotProfileManager {
           [botId],
         );
         if (profile) {
-          // Map SQLite naming to JS CamelCase if needed, but the current schema
-          // uses snake_case for most things. Let's keep consistency or map it.
-          // Original used 'avatarUrl', 'permChannelId', etc.
           return {
             botId: profile.bot_id,
             name: profile.name,
@@ -191,6 +188,11 @@ export class BotProfileManager {
       for (const sub of subscriptions) {
         const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
         for (const bot of bots) {
+          // Filter bots by server ID
+          const botServerId =
+            bot.server_id || bot.serverId || sub.server_id || sub.serverId;
+          if (botServerId !== serverId) continue;
+
           const profile = await this.getBotProfile(bot.bot_id || bot.botId);
           if (profile) {
             profiles.push({

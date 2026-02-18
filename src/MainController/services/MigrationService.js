@@ -90,20 +90,29 @@ class MigrationService {
 
       // Create Bot Record
       SQLiteService.run(
-        "INSERT OR IGNORE INTO bots (bot_id, subscription_id, created_at, updated_at) VALUES (?, ?, datetime('now'), datetime('now'))",
-        [sub.botId, subId],
+        "INSERT OR IGNORE INTO bots (bot_id, subscription_id, server_id, created_at, updated_at) VALUES (?, ?, ?, datetime('now'), datetime('now'))",
+        [sub.botId, subId, sub.serverId],
       );
 
-      // Create Profile Record (Removed 'prefix' as it doesn't exist in bot_profiles table)
+      // Create Profile Record (Include all columns now supported by the schema)
       SQLiteService.run(
-        `INSERT OR IGNORE INTO bot_profiles (bot_id, name, avatar_url, activity, perm_channel_id, updated_at, created_at)
-         VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
+        `INSERT OR IGNORE INTO bot_profiles (
+          bot_id, name, avatar_url, banner_url, status_text, 
+          activity, perm_channel_id, temp_channel_id, 
+          control_panel_image_url, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           sub.botId,
           profile.name || "Music Bot",
-          profile.avatarUrl || "",
-          profile.activity || "",
-          profile.permChannelId || "",
+          profile.avatarUrl || null,
+          profile.bannerUrl || null,
+          profile.statusText || null,
+          profile.activity || null,
+          profile.permChannelId || null,
+          profile.tempChannelId || null,
+          profile.controlPanelImageUrl || null,
+          profile.createdAt || new Date().toISOString(),
+          profile.updatedAt || new Date().toISOString(),
         ],
       );
 
@@ -117,7 +126,12 @@ class MigrationService {
           if (parts.length === 3) {
             clientId = Buffer.from(parts[0], "base64").toString();
           }
-        } catch (e) {}
+        } catch (e) {
+          logger.debug(
+            `Failed to decode clientId from token for ${sub.botId}: ${e.message}`,
+            "MigrationService",
+          );
+        }
 
         SQLiteService.run(
           `INSERT OR IGNORE INTO tokens (client_id, token, is_used, used_by_bot_id, added_at, added_by)

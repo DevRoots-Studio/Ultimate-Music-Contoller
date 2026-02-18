@@ -235,6 +235,13 @@ async function handleBotAction(interaction, mainController, botId, action) {
         sub.serverId,
         sub,
       );
+      await mainController.auditManager.log({
+        category: "start_working",
+        action: "Bot Started",
+        userId: interaction.user.id,
+        botId: botId,
+        serverId: sub.serverId,
+      });
       await sendActionDone(
         interaction,
         "Bot Start Sent",
@@ -242,20 +249,37 @@ async function handleBotAction(interaction, mainController, botId, action) {
       );
     } else if (action === "STOP") {
       await mainController.subControllerManager.stopBotInServer(botId);
+      await mainController.auditManager.log({
+        category: "start_working",
+        action: "Bot Stopped",
+        userId: interaction.user.id,
+        botId: botId,
+      });
       await sendActionDone(
         interaction,
         "Bot Stop Sent",
         "The stop command has been successfully dispatched.",
       );
     } else if (action === "RESTART") {
-      await mainController.subControllerManager.restartBotInServer(
+      await mainController.subControllerManager.stopBotInServer(botId);
+      // Short delay for stop
+      await new Promise((r) => setTimeout(r, 1000));
+      await mainController.subControllerManager.startBotInServer(
         botId,
         sub.serverId,
+        sub,
       );
+      await mainController.auditManager.log({
+        category: "start_working",
+        action: "Bot Restarted",
+        userId: interaction.user.id,
+        botId: botId,
+        serverId: sub.serverId,
+      });
       await sendActionDone(
         interaction,
         "Bot Restart Sent",
-        "The restart command has been successfully dispatched.",
+        "The restart command (Stop -> Start) has been dispatched.",
       );
     }
   } catch (error) {
@@ -373,6 +397,9 @@ async function showSettingsModal(interaction, mainController, botId) {
           .setEmoji("⚠️"),
       );
     }
+    const sub = await mainController.subscriptionManager.getSubscription(botId);
+    if (!sub) throw new Error("Subscription not found");
+
     // ----------------------------------------
 
     const modal = new ModalBuilder()
@@ -399,7 +426,7 @@ async function showSettingsModal(interaction, mainController, botId) {
           new TextInputBuilder()
             .setCustomId("prefix")
             .setStyle(TextInputStyle.Short)
-            .setValue(profile.prefix || "")
+            .setValue(sub.prefix || "")
             .setRequired(false),
         ),
     );
@@ -439,6 +466,18 @@ async function handleEditSubmit(interaction, mainController, botId) {
     if (activity && activity !== profile.activity)
       await mainController.botProfileManager.updateBotActivity(botId, activity);
 
+    await mainController.auditManager.log({
+      category: "profiles",
+      action: "Profile Updated",
+      userId: interaction.user.id,
+      botId: botId,
+      details: {
+        name,
+        activity,
+        hasAvatarChange: avatarUrl !== profile.avatarUrl,
+      },
+    });
+
     await sendActionDone(
       interaction,
       "Profile Updated",
@@ -455,6 +494,9 @@ async function handleEditSettingsSubmit(interaction, mainController, botId) {
   const prefix = interaction.fields.getTextInputValue("prefix");
 
   try {
+    const sub = await mainController.subscriptionManager.getSubscription(botId);
+    if (!sub) throw new Error("Subscription not found");
+
     let permChannelId = null;
     try {
       const field = interaction.fields.fields.get("permChannelId");
@@ -475,10 +517,21 @@ async function handleEditSettingsSubmit(interaction, mainController, botId) {
       );
     console.log("prefix", prefix);
 
-    if ((prefix && prefix !== profile.prefix) || prefix === "")
-      await mainController.botProfileManager.updateBotProfile(botId, {
+    // Prefix is at Subscription Level
+    if ((prefix && prefix !== sub.prefix) || prefix === "") {
+      await mainController.subscriptionManager.updateSubscriptionPrefix(
+        sub.id,
         prefix,
-      });
+      );
+    }
+
+    await mainController.auditManager.log({
+      category: "low",
+      action: "Settings Updated",
+      userId: interaction.user.id,
+      botId: botId,
+      details: { prefix, permChannelId },
+    });
 
     await sendActionDone(
       interaction,
@@ -595,9 +648,22 @@ This will move all remaining time and settings to the new profile.`,
     if (botId !== newBotId) {
       // Identity changed, migrate data internally
       await mainController.tokenManager.migrateBotData(botId, newBotId, token);
+      await mainController.auditManager.log({
+        category: "tokens",
+        action: "Bot Identity Migrated (Manual Edit)",
+        userId: interaction.user.id,
+        botId: newBotId,
+        details: { oldId: botId, newId: newBotId },
+      });
     } else {
       // Just token changed
       await mainController.tokenManager.setToken(botId, token);
+      await mainController.auditManager.log({
+        category: "tokens",
+        action: "Bot Token Updated (Manual Edit)",
+        userId: interaction.user.id,
+        botId: botId,
+      });
     }
 
     await sendActionDone(

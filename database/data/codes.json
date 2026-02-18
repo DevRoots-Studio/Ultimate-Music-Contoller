@@ -116,6 +116,18 @@
             "status": "active",
             "usedBy": [],
             "maxBotsPerUse": 1
+        },
+        {
+            "code": "DevR-549F8F1801C2",
+            "duration": "1y",
+            "maxUses": 10,
+            "usedCount": 0,
+            "note": "دورينا يدونيا",
+            "createdAt": "2026-02-11T12:46:51.716Z",
+            "createdBy": "1243122562553090071",
+            "status": "active",
+            "usedBy": [],
+            "maxBotsPerUse": 1
         }
     ]
 }

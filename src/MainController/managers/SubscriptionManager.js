@@ -48,6 +48,7 @@ export class SubscriptionManager {
     serverId,
     durationString,
     maxBots = 1,
+    prefix = "",
   ) {
     if (!SQLiteService.initialized) {
       throw new Error("SQLiteService not initialized.");
@@ -59,8 +60,8 @@ export class SubscriptionManager {
       const subId = `sub_${Date.now()}_${ownerId}`;
 
       SQLiteService.run(
-        `INSERT INTO subscriptions (id, owner_id, server_id, max_bots, start_date, end_date, duration, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
+        `INSERT INTO subscriptions (id, owner_id, server_id, max_bots, start_date, end_date, duration, status, prefix, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
         [
           subId,
           ownerId,
@@ -70,6 +71,7 @@ export class SubscriptionManager {
           endDate.toISOString(),
           durationString,
           SUBSCRIPTION_STATUS.ACTIVE,
+          prefix,
         ],
       );
 
@@ -77,6 +79,22 @@ export class SubscriptionManager {
         `Subscription container created: ${subId} for owner ${ownerId}`,
         "SubscriptionManager",
       );
+
+      // Audit Log
+      await this.mainController.auditManager.log({
+        category: "high",
+        action: "Subscription Container Created",
+        userId: ownerId,
+        serverId: serverId,
+        details: { subId, maxBots, duration: durationString },
+      });
+
+      await this.mainController.auditManager.log({
+        category: "uses",
+        action: "New Subscription Use",
+        userId: ownerId,
+        details: { subId, duration: durationString },
+      });
 
       return this.getSubscription(subId);
     } catch (error) {
@@ -86,6 +104,37 @@ export class SubscriptionManager {
         error,
       );
       throw error;
+    }
+  }
+
+  /**
+   * Delete a subscription container
+   * @param {string} subId
+   */
+  async deleteSubscriptionContainer(subId) {
+    try {
+      if (SQLiteService.initialized) {
+        SQLiteService.run("DELETE FROM subscriptions WHERE id = ?", [subId]);
+        SQLiteService.run("DELETE FROM bots WHERE subscription_id = ?", [
+          subId,
+        ]);
+      }
+
+      const subscriptions =
+        (await DatabaseService.get("subscriptions", "list")) || [];
+      const filtered = subscriptions.filter((s) => s.id !== subId);
+      await DatabaseService.set("subscriptions", "list", filtered);
+
+      logger.success(
+        `Subscription container deleted: ${subId}`,
+        "SubscriptionManager",
+      );
+    } catch (error) {
+      logger.error(
+        `Failed to delete subscription ${subId}`,
+        "SubscriptionManager",
+        error,
+      );
     }
   }
 
@@ -214,8 +263,10 @@ export class SubscriptionManager {
     try {
       if (SQLiteService.initialized) {
         const subs = SQLiteService.all(
-          "SELECT * FROM subscriptions WHERE server_id = ?",
-          [serverId],
+          `SELECT DISTINCT s.* FROM subscriptions s
+           LEFT JOIN bots b ON b.subscription_id = s.id
+           WHERE s.server_id = ? OR b.server_id = ?`,
+          [serverId, serverId],
         );
         for (const sub of subs) {
           sub.bots = SQLiteService.all(
@@ -243,8 +294,9 @@ export class SubscriptionManager {
    * Add a bot to a subscription container
    * @param {string} subscriptionId
    * @param {string} botId
+   * @param {string} [serverId]
    */
-  async addBotToSubscription(subscriptionId, botId) {
+  async addBotToSubscription(subscriptionId, botId, serverId = null) {
     if (!SQLiteService.initialized) throw new Error("SQLite not initialized.");
 
     try {
@@ -268,10 +320,13 @@ export class SubscriptionManager {
       }
 
       SQLiteService.run(
-        `INSERT INTO bots (bot_id, subscription_id, created_at, updated_at)
-         VALUES (?, ?, datetime('now'), datetime('now'))
-         ON CONFLICT(bot_id) DO UPDATE SET subscription_id = excluded.subscription_id, updated_at = datetime('now')`,
-        [botId, subscriptionId],
+        `INSERT INTO bots (bot_id, subscription_id, server_id, created_at, updated_at)
+         VALUES (?, ?, ?, datetime('now'), datetime('now'))
+         ON CONFLICT(bot_id) DO UPDATE SET 
+           subscription_id = excluded.subscription_id, 
+           server_id = COALESCE(excluded.server_id, bots.server_id),
+           updated_at = datetime('now')`,
+        [botId, subscriptionId, serverId],
       );
 
       logger.success(
@@ -476,36 +531,128 @@ export class SubscriptionManager {
   }
 
   /**
+   * Update subscription prefix
+   * @param {string} subscriptionId
+   * @param {string} prefix
+   */
+  async updateSubscriptionPrefix(subscriptionId, prefix) {
+    if (!SQLiteService.initialized) return;
+
+    try {
+      SQLiteService.run(
+        "UPDATE subscriptions SET prefix = ?, updated_at = datetime('now') WHERE id = ?",
+        [prefix, subscriptionId],
+      );
+
+      // JSON Compatibility
+      const subscriptions =
+        (await DatabaseService.get("subscriptions", "list")) || [];
+      const index = subscriptions.findIndex((s) => s.id === subscriptionId);
+      if (index !== -1) {
+        subscriptions[index].prefix = prefix;
+        await DatabaseService.set("subscriptions", "list", subscriptions);
+      }
+
+      logger.success(
+        `Prefix updated for subscription ${subscriptionId}: ${prefix}`,
+        "SubscriptionManager",
+      );
+
+      // Notify all active bots in this subscription to refresh their config
+      const bots = SQLiteService.all(
+        "SELECT bot_id FROM bots WHERE subscription_id = ?",
+        [subscriptionId],
+      );
+      for (const bot of bots) {
+        const musicBot =
+          this.mainController.subControllerManager.localSubController?.botManager.getBot(
+            bot.bot_id,
+          );
+        if (musicBot) {
+          musicBot.config.subscription.prefix = prefix;
+          logger.debug(
+            `Live-updated prefix for bot ${bot.bot_id}`,
+            "SubscriptionManager",
+          );
+        }
+      }
+    } catch (error) {
+      logger.error(
+        "Failed to update subscription prefix",
+        "SubscriptionManager",
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
    * Get all active bots across all subscriptions
    * @returns {Promise<Array>} List of bot objects { botId, subscriptionId, ... }
    */
   async getActiveBots() {
     try {
+      let list;
       if (SQLiteService.initialized) {
-        return SQLiteService.all(
-          `SELECT b.bot_id as botId, b.subscription_id as subscriptionId, s.server_id as serverId, s.end_date as endDate
+        list = SQLiteService.all(
+          `SELECT b.bot_id as botId, b.subscription_id as subscriptionId, COALESCE(b.server_id, s.server_id) as serverId, s.end_date as endDate, s.prefix as prefix, s.owner_id as ownerId
            FROM bots b
            JOIN subscriptions s ON b.subscription_id = s.id
            WHERE s.status = ? AND s.end_date > datetime('now')`,
           [SUBSCRIPTION_STATUS.ACTIVE],
         );
+      } else {
+        const subscriptions =
+          (await DatabaseService.get("subscriptions", "list")) || [];
+        list = subscriptions
+          .filter(
+            (s) =>
+              s.status === SUBSCRIPTION_STATUS.ACTIVE &&
+              !isExpired(s.endDate),
+          )
+          .map((s) => ({
+            botId: s.botId,
+            subscriptionId: s.id,
+            serverId: s.serverId,
+            endDate: s.endDate,
+            prefix: s.prefix,
+            ownerId: s.ownerId,
+          }));
       }
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      return subscriptions
-        .filter(
-          (s) =>
-            s.status === SUBSCRIPTION_STATUS.ACTIVE && !isExpired(s.endDate),
-        )
-        .map((s) => ({
-          botId: s.botId,
-          subscriptionId: s.id,
-          serverId: s.serverId,
-          endDate: s.endDate,
-        }));
+
+      const ramadanEnabled = await this._getRamadanModeEnabled();
+      return list.map((bot) => ({
+        ...bot,
+        ramadanModeEnabled: ramadanEnabled,
+      }));
     } catch (error) {
       logger.error("Failed to get active bots", "SubscriptionManager", error);
       return [];
+    }
+  }
+
+  /**
+   * Get global Ramadan mode flag (affects all music bots when enabled).
+   * Public so BotManager can inject it when starting bots from any code path.
+   * @returns {Promise<boolean>}
+   */
+  async getRamadanModeEnabled() {
+    return this._getRamadanModeEnabled();
+  }
+
+  /**
+   * @private
+   */
+  async _getRamadanModeEnabled() {
+    if (SQLiteService.initialized) {
+      const val = SQLiteService.getConfig("ramadan_mode_enabled");
+      return val === "true";
+    }
+    try {
+      const Config = (await import("../../config/config.js")).default;
+      return Config.FEATURES?.RAMADAN_MODE_ENABLED === true;
+    } catch {
+      return false;
     }
   }
 

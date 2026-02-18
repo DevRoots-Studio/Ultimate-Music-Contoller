@@ -69,6 +69,14 @@ export class LicenseManager {
             createdBy,
           ],
         );
+
+        // Audit Log
+        await this.mainController.auditManager.log({
+          category: "code_generates",
+          action: "License Code Generated",
+          userId: createdBy,
+          details: { code, duration, maxUses, maxBotsPerUse },
+        });
       }
 
       // Backward compatibility (JSON)
@@ -93,6 +101,56 @@ export class LicenseManager {
       return license;
     } catch (error) {
       logger.error("Failed to create license", "LicenseManager", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Validate a license code without using it
+   */
+  async validateLicense(code, userId) {
+    try {
+      if (SQLiteService.initialized) {
+        const license = SQLiteService.get(
+          "SELECT * FROM license_codes WHERE code = ?",
+          [code],
+        );
+        if (!license) throw new Error("Invalid license code.");
+
+        if (license.status === CODE_STATUS.DISABLED)
+          throw new Error("This license code has been disabled.");
+        if (license.status === CODE_STATUS.EXPIRED)
+          throw new Error("This license code has expired.");
+        if (license.used_count >= license.max_uses)
+          throw new Error("This license code has reached its usage limit.");
+
+        // Check if user already used this code
+        const alreadyUsed = SQLiteService.get(
+          "SELECT * FROM license_usage WHERE code = ? AND user_id = ?",
+          [code, userId],
+        );
+        if (alreadyUsed)
+          throw new Error("You have already used this license code.");
+
+        return {
+          valid: true,
+          duration: license.duration,
+          maxBots: license.max_bots_per_use,
+          code: license.code,
+        };
+      }
+
+      const licenses = (await DatabaseService.get("codes", "list")) || [];
+      const license = licenses.find((l) => l.code === code);
+      if (!license) throw new Error("Invalid license code.");
+
+      return {
+        valid: true,
+        duration: license.duration,
+        maxBots: license.maxBotsPerUse || 1,
+        code: license.code,
+      };
+    } catch (error) {
       throw error;
     }
   }
@@ -171,6 +229,37 @@ export class LicenseManager {
     } catch (error) {
       logger.error(`Validation failed: ${error.message}`, "LicenseManager");
       throw error;
+    }
+  }
+
+  /**
+   * Revert license usage (rollback)
+   */
+  async revertLicenseUsage(code, userId) {
+    try {
+      if (SQLiteService.initialized) {
+        SQLiteService.run(
+          "UPDATE license_codes SET used_count = MAX(0, used_count - 1), status = 'active' WHERE code = ?",
+          [code],
+        );
+        SQLiteService.run(
+          "DELETE FROM license_usage WHERE code = ? AND user_id = ?",
+          [code, userId],
+        );
+      } else {
+        const licenses = (await DatabaseService.get("codes", "list")) || [];
+        const license = licenses.find((l) => l.code === code);
+        if (license) {
+          license.usedCount = Math.max(0, license.usedCount - 1);
+          if (license.usedBy) {
+            license.usedBy = license.usedBy.filter((id) => id !== userId);
+          }
+          await DatabaseService.set("codes", "list", licenses);
+        }
+      }
+      logger.info(`License usage reverted for ${code}`, "LicenseManager");
+    } catch (error) {
+      logger.error(`Failed to revert license ${code}`, "LicenseManager", error);
     }
   }
 

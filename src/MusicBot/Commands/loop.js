@@ -1,12 +1,12 @@
 export default {
   name: "loop",
-  aliases: ["repeat", "lp", "تكرار"],
+  aliases: ["repeat", "lp", "تكرار", "عيد", "كرر"],
   description: "Toggle loop mode",
   execute: async (message, args, bot) => {
     if (args.length > 0) return;
 
     const queue = bot.distube.getQueue(message);
-    if (!queue) return message.reply("❌ | There is nothing playing!");
+    if (!queue) return await message.reply("❌ | There is nothing playing!");
 
     // 0: Disabled, 1: Song, 2: Queue
     let mode = null;
@@ -30,6 +30,6 @@ export default {
 
     mode = queue.setRepeatMode(mode);
     mode = mode ? (mode === 2 ? "Repeat Queue" : "Repeat Song") : "Off";
-    message.reply(`🔁 | Set repeat mode to \`${mode}\``);
+    await message.reply(`🔁 | Set repeat mode to \`${mode}\``);
   },
 };

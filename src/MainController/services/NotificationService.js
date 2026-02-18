@@ -211,6 +211,68 @@ export class NotificationService {
     }
   }
 
+  /**
+   * Send a log message to a specific Discord channel based on category
+   */
+  async logToDiscord(category, logData) {
+    try {
+      if (!this.client || !this.mainController.sqliteService.initialized)
+        return;
+
+      // 1. Get channel settings
+      const setting = this.mainController.sqliteService.get(
+        "SELECT * FROM log_channel_settings WHERE category = ?",
+        [category],
+      );
+
+      if (!setting || !setting.is_enabled || setting.channel_id === "none") {
+        return;
+      }
+
+      const channel = await this.client.channels
+        .fetch(setting.channel_id)
+        .catch(() => null);
+      if (!channel) return;
+
+      // 2. Format Embed based on category and status
+      const color = logData.status === "success" ? Colors.Blue : Colors.Red;
+      const emoji = logData.status === "success" ? "✅" : "❌";
+
+      const container = new ContainerBuilder()
+        .setAccentColor(color)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `### ${emoji} System Audit: ${category.toUpperCase()}`,
+          ),
+          new TextDisplayBuilder().setContent(
+            `**Action:** ${logData.action}\n` +
+              `**User:** ${logData.userId ? `<@${logData.userId}>` : "`System`"}\n` +
+              `**Target:** ${logData.botId ? `Bot <@${logData.botId}>` : logData.serverId ? `Server \`${logData.serverId}\`` : "`N/A`"}\n` +
+              `**Time:** <t:${Math.floor(new Date(logData.timestamp).getTime() / 1000)}:F>`,
+          ),
+        );
+
+      if (logData.details && Object.keys(logData.details).length > 0) {
+        container.addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            "```json\n" + JSON.stringify(logData.details, null, 2) + "\n```",
+          ),
+        );
+      }
+
+      await channel.send({
+        components: [container],
+        flags: MessageFlags.IsComponentsV2,
+      });
+    } catch (error) {
+      logger.error(
+        `Failed to log to Discord [${category}]`,
+        "NotificationService",
+        error,
+      );
+    }
+  }
+
   async shutdown() {
     logger.info(
       "Notification Service shutdown complete",

@@ -6,15 +6,16 @@ export default {
     if (args.length > 1) return;
 
     const queue = bot.distube.getQueue(message);
-    if (!queue) return message.reply("❌ | There is nothing in the queue!");
+    if (!queue)
+      return await message.reply("❌ | There is nothing in the queue!");
 
     const volume = parseInt(args[0]);
     if (isNaN(volume))
-      return message.reply(`🔊 | Current volume: \`${queue.volume}%\``);
+      return await message.reply(`🔊 | Current volume: \`${queue.volume}%\``);
     if (volume < 0 || volume > 100)
-      return message.reply("❌ | Please enter a valid number (0 - 100)!");
+      return await message.reply("❌ | Please enter a valid number (0 - 100)!");
 
     queue.setVolume(volume);
-    message.reply(`🔊 | Volume set to \`${volume}%\``);
+    await message.reply(`🔊 | Volume set to \`${volume}%\``);
   },
 };

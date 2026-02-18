@@ -1,6 +1,6 @@
 export default {
   name: "stop",
-  aliases: ["leave", "dc", "disconnect", "توقف", "انهي"],
+  aliases: ["leave", "dc", "disconnect", "توقف", "انهي", "مسح"],
   description: "Stop the music and clear the queue",
   scope: "voice",
   execute: async (message, args, bot) => {
@@ -11,16 +11,16 @@ export default {
     if (!queue) {
       // Even if no queue, force leave if connected
       const voiceConnection = bot.distube.voices.get(message);
-      if (voiceConnection) {
-        voiceConnection.leave();
-        return message.reply("👋 | Disconnected!");
-      }
-      return message.reply("❌ | There is nothing playing!");
+      // if (voiceConnection) {
+      //   voiceConnection.leave();
+      //   return message.reply("👋 | Disconnected!");
+      // }
+      return await message.reply("❌ | There is nothing playing!");
     }
 
     queue.stop();
     // optionally leave:
     // bot.distube.voices.leave(message);
-    message.reply("🛑 | Stopped the music and cleared the queue!");
+    await message.reply("🛑 | Stopped the music and cleared the queue!");
   },
 };
