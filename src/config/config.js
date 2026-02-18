@@ -86,6 +86,8 @@ export class Config {
     AUTO_RESTART_FAILED_BOTS: true,
     SEND_EXPIRY_WARNINGS: true,
     WARNING_DAYS_BEFORE_EXPIRY: 7,
+    /** When true, all music bots only allow Islamic content (Quran, nasheeds, lectures). Requires DEEPSEEK_API_KEY. Fallback when DB config not used. */
+    RAMADAN_MODE_ENABLED: true,
   };
 
   static STARTUP = {

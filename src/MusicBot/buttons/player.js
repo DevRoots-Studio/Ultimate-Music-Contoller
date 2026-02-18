@@ -92,7 +92,13 @@ export default {
 
         case "player_stop":
           queue.stop();
-          interaction.message.delete().catch(() => {});
+          interaction.message
+            .delete()
+            .catch((err) =>
+              console.warn(
+                `[player_stop] Failed to delete message: ${err.message}`,
+              ),
+            );
           interaction.followUp({
             content: "🛑 | Stopped!",
             flags: MessageFlags.Ephemeral,
@@ -101,7 +107,13 @@ export default {
 
         case "player_disconnect":
           queue.voice.leave();
-          interaction.message.delete().catch(() => {});
+          interaction.message
+            .delete()
+            .catch((err) =>
+              console.warn(
+                `[player_disconnect] Failed to delete message: ${err.message}`,
+              ),
+            );
           interaction.followUp({
             content: "❌ | Disconnected!",
             flags: MessageFlags.Ephemeral,

@@ -1,12 +1,12 @@
 export default {
   name: "queue",
-  aliases: ["q", "list", "القائمة"],
+  aliases: ["q", "list", "القائمة", "معلومات"],
   description: "Show the music queue",
   execute: async (message, args, bot) => {
     if (args.length > 0) return;
 
     const queue = bot.distube.getQueue(message);
-    if (!queue) return message.reply("❌ | There is nothing playing!");
+    if (!queue) return await message.reply("❌ | There is nothing playing!");
 
     const q = queue.songs
       .map(
@@ -20,7 +20,7 @@ export default {
     // Basic handling for long queues (first 15 songs)
     const qSplitted = q.split("\n").slice(0, 15).join("\n");
 
-    message.reply(
+    await message.reply(
       `**Server Queue**\n${qSplitted}\n${
         queue.songs.length > 15 ? `...and ${queue.songs.length - 15} more` : ""
       }`,

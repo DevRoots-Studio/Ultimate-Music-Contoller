@@ -12,13 +12,13 @@ import {
 
 export default {
   name: "nowplaying",
-  aliases: ["np", "الان", "حاليا"],
+  aliases: ["np", "الان", "حاليا", "هسا"],
   description: "Show current song",
   execute: async (message, args, bot) => {
     if (args.length > 0) return;
 
     const queue = bot.distube.getQueue(message);
-    if (!queue) return message.reply("❌ | There is nothing playing!");
+    if (!queue) return await message.reply("❌ | There is nothing playing!");
 
     const song = queue.songs[0];
 
@@ -46,7 +46,7 @@ export default {
             }\` | Autoplay: \`${queue.autoplay ? "On" : "Off"}\``,
         ),
       );
-    message.reply({
+    await message.reply({
       components: [container],
       flags: MessageFlags.IsComponentsV2,
     });

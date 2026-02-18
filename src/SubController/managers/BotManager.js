@@ -7,6 +7,7 @@
 import logger from "../../shared/utils/logger.js";
 import MusicBot from "../../MusicBot/MusicBot.js";
 import DatabaseService from "../../shared/database/DatabaseService.js";
+import SQLiteService from "../../shared/database/SQLiteService.js";
 
 export class BotManager {
   constructor(subController) {
@@ -43,6 +44,11 @@ export class BotManager {
         subscription = serverId;
         serverId = subscription.server_id || subscription.serverId;
       }
+
+      // Always inject Ramadan mode flag so MusicBot play command has it (dashboard/redeem pass subscription without it).
+      // Read from DB/Config here so we don't depend on MainController (works if SubController is separate).
+      const ramadanModeEnabled = await this._getRamadanModeEnabled();
+      subscription = { ...subscription, ramadanModeEnabled };
 
       // Check if bot is already running
       if (this.bots.has(botId)) {
@@ -245,6 +251,31 @@ export class BotManager {
       return profiles[botId] || {};
     } catch (error) {
       return {};
+    }
+  }
+
+  /**
+   * Get global Ramadan mode flag (same source as SubscriptionManager: DB or Config).
+   * Public so MusicBot play command can read current value at run time (not just startup snapshot).
+   * @returns {Promise<boolean>}
+   */
+  async getRamadanModeEnabled() {
+    return this._getRamadanModeEnabled();
+  }
+
+  /**
+   * @private
+   */
+  async _getRamadanModeEnabled() {
+    if (SQLiteService.initialized) {
+      const val = SQLiteService.getConfig("ramadan_mode_enabled");
+      return val === "true";
+    }
+    try {
+      const Config = (await import("../../config/config.js")).default;
+      return Config.FEATURES?.RAMADAN_MODE_ENABLED === true;
+    } catch {
+      return false;
     }
   }
 

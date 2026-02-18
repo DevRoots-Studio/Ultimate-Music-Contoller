@@ -1,6 +1,6 @@
 export default {
   name: "resume",
-  aliases: ["unpause", "استئناف", "استمر"],
+  aliases: ["unpause", "استئناف", "استمر", "كمل"],
   description: "Resume the paused song",
   execute: async (message, args, bot) => {
     if (args.length > 0) return;
@@ -10,6 +10,6 @@ export default {
     if (!queue.paused) return message.reply("❌ | The music is not paused!");
 
     queue.resume();
-    message.reply("▶️ | Resumed the music.");
+    await message.reply("▶️ | Resumed the music.");
   },
 };

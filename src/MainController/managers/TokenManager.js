@@ -289,13 +289,13 @@ export class TokenManager {
     if (!SQLiteService.initialized) return { total: 0, available: 0, used: 0 };
 
     const stats = SQLiteService.all(
-      "SELECT is_used, COUNT(*) as count FROM tokens GROUP BY is_used",
+      "SELECT is_used, is_valid, COUNT(*) as count FROM tokens GROUP BY is_used, is_valid",
     );
 
     const result = { total: 0, available: 0, used: 0 };
     stats.forEach((s) => {
-      if (s.is_used === 0) result.available = s.count;
-      else result.used = s.count;
+      if (s.is_used === 0 && s.is_valid === 1) result.available += s.count;
+      if (s.is_used === 1) result.used += s.count;
       result.total += s.count;
     });
 

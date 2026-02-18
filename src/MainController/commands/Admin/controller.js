@@ -43,6 +43,20 @@ export const data = new SlashCommandBuilder()
         subcommand
           .setName("stats")
           .setDescription("Display advanced system and process statistics"),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("ramadan")
+          .setDescription(
+            "Enable or disable Ramadan mode (only Islamic content on all music bots)",
+          )
+          .addBooleanOption((option) =>
+            option
+              .setName("enable")
+              .setDescription(
+                "True to enable, false to disable. Omit to show current status.",
+              ),
+          ),
       ),
   );
 
@@ -66,6 +80,8 @@ export async function run({ interaction, client }) {
     await handleMigration(interaction, mainController);
   } else if (group === "system" && subcommand === "stats") {
     await handleSystemStats(interaction, mainController);
+  } else if (group === "system" && subcommand === "ramadan") {
+    await handleRamadan(interaction, mainController);
   }
 }
 
@@ -126,6 +142,53 @@ async function handleSystemStats(interaction, mainController) {
   }
 }
 
+async function handleRamadan(interaction, mainController) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    const SQLiteService = (
+      await import("../../../shared/database/SQLiteService.js")
+    ).default;
+    const enableOpt = interaction.options.getBoolean("enable");
+
+    if (enableOpt !== null) {
+      if (!SQLiteService.initialized) {
+        return interaction.editReply(
+          "❌ SQLite is not initialized. Ramadan mode is stored in the database.",
+        );
+      }
+      SQLiteService.setConfig(
+        "ramadan_mode_enabled",
+        enableOpt ? "true" : "false",
+      );
+      const botManager =
+        mainController.subControllerManager?.localSubController?.botManager;
+      if (botManager) {
+        for (const musicBot of botManager.getAllBots()) {
+          if (musicBot.config.subscription) {
+            musicBot.config.subscription.ramadanModeEnabled = enableOpt;
+          }
+        }
+      }
+      await interaction.editReply(
+        `🕋 **Ramadan mode** is now **${enableOpt ? "enabled" : "disabled"}** for all music bots.${enableOpt ? " Only Islamic content (Quran, nasheeds, lectures) will be allowed." : ""}`,
+      );
+      return;
+    }
+
+    let current = false;
+    if (SQLiteService.initialized) {
+      current = SQLiteService.getConfig("ramadan_mode_enabled") === "true";
+    }
+    await interaction.editReply(
+      `🕋 **Ramadan mode** is currently **${current ? "enabled" : "disabled"}**. Use \`/controller system ramadan enable: true/false\` to change.${!SQLiteService.initialized ? " (Database not in use; enable SQLite to toggle.)" : ""}`,
+    );
+  } catch (error) {
+    logger.error("Ramadan command failed", "ControllerCommand", error);
+    await interaction.editReply(`❌ Failed: ${error.message}`);
+  }
+}
+
 async function handleListBots(interaction, mainController) {
   await interaction.deferReply();
 
@@ -165,7 +228,12 @@ async function handleListBots(interaction, mainController) {
           .fetch(serverId)
           .catch(() => null);
         if (guild) serverName = guild.name;
-      } catch (e) {}
+      } catch (e) {
+        logger.debug(
+          `Failed to fetch guild ${serverId}: ${e.message}`,
+          "ControllerCommand",
+        );
+      }
 
       let serverContent = `### 🏰 Server: ${serverName}\n`;
       serverContent += `╰── **🤖 SubController: Local**\n`;
@@ -316,3 +384,8 @@ async function handleListBots(interaction, mainController) {
     });
   }
 }
+
+export const options = {
+  // CommandKit options
+  deleted: false,
+};

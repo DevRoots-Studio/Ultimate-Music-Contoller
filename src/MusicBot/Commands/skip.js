@@ -7,18 +7,19 @@ export default {
     if (args.length > 0) return;
 
     const queue = bot.distube.getQueue(message);
-    if (!queue) return message.reply("❌ | There is nothing in the queue!");
+    if (!queue)
+      return await message.reply("❌ | There is nothing in the queue!");
 
     try {
       if (queue.songs.length === 1 && !queue.autoplay) {
         queue.stop();
-        return message.reply("🛑 | No more songs in queue, stopping.");
+        return await message.reply("🛑 | No more songs in queue, stopping.");
       }
 
       const song = await queue.skip();
-      message.reply(`⏭️ | Skipped! Now playing:\n${song.name}`);
+      await message.reply(`⏭️ | Skipped! Now playing:\n${song.name}`);
     } catch (e) {
-      message.reply(`❌ | ${e.message}`);
+      await message.reply(`❌ | ${e.message}`);
     }
   },
 };

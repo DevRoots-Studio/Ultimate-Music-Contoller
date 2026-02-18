@@ -145,13 +145,25 @@ class TokenStockService {
         message = `⚠️ **Token Health Alert**\nFound \`${data.invalidCount}\` invalid tokens in stock. They have been disabled.`;
       }
 
-      for (const ownerId of owners) {
+      // for (const ownerId of owners) {
+      //   try {
+      //     const user = await this.mainController.client.users.fetch(ownerId);
+      //     if (user) await user.send(message);
+      //   } catch (err) {
+      //     logger.error(
+      //       `Failed to notify owner ${ownerId}`,
+      //       "TokenStockService",
+      //       err,
+      //     );
+      //   }
+      // }
+      if (owners[0]) {
         try {
-          const user = await this.mainController.client.users.fetch(ownerId);
+          const user = await this.mainController.client.users.fetch(owners[0]);
           if (user) await user.send(message);
         } catch (err) {
           logger.error(
-            `Failed to notify owner ${ownerId}`,
+            `Failed to notify owner ${owners[0]}`,
             "TokenStockService",
             err,
           );

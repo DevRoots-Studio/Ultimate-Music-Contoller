@@ -13,6 +13,7 @@ import SubControllerManager from "./managers/SubControllerManager.js";
 import LicenseManager from "./managers/LicenseManager.js";
 import BotProfileManager from "./managers/BotProfileManager.js";
 import TokenManager from "./managers/TokenManager.js";
+import AuditManager from "./managers/AuditManager.js";
 import SQLiteService from "../shared/database/SQLiteService.js";
 import TokenStockService from "./services/TokenStockService.js";
 import NotificationService from "./services/NotificationService.js";
@@ -35,6 +36,7 @@ export class MainController {
     this.licenseManager = null;
     this.botProfileManager = null;
     this.tokenManager = null;
+    this.auditManager = null;
     this.presenceInterval = null;
 
     // Services
@@ -149,6 +151,10 @@ export class MainController {
    */
   async _initializeManagers() {
     logger.debug("Initializing managers...", "MainController");
+
+    // Audit Manager (Initialize first)
+    this.auditManager = new AuditManager(this);
+    await this.auditManager.initialize();
 
     // Token Manager (Move up - needed for bot startup)
     this.tokenManager = new TokenManager(this);

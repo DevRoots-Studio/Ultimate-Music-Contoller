@@ -67,7 +67,8 @@ export async function run({ interaction, client }) {
         new TextDisplayBuilder().setContent("## 🎫 License Code Valid!"),
         new TextDisplayBuilder().setContent(
           `**Duration:** \`${license.duration}\`\n` +
-            `**Bot Limit:** \`${maxBots} Bot(s)\`\n` +
+            `**Bot Capacity:** \`${maxBots} Bot(s)\`\n` +
+            `**Uses Remaining:** \`${license.maxUses - license.usedCount}\` / \`${license.maxUses}\` \n` +
             `**Note:** ${license.note || "None"}`,
         ),
       )
