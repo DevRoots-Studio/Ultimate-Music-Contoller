@@ -36,6 +36,26 @@ export class SubscriptionManager {
   }
 
   /**
+   * Normalize subscription row from SQL (snake_case) to canonical shape with camelCase aliases.
+   * Mutates the object so the rest of the app can rely on serverId, ownerId, endDate, etc.
+   * @private
+   * @param {Object} sub - Subscription row (may have sub.bots array)
+   */
+  _normalizeSubscription(sub) {
+    if (!sub) return;
+    if (sub.server_id !== undefined) sub.serverId = sub.server_id;
+    if (sub.owner_id !== undefined) sub.ownerId = sub.owner_id;
+    if (sub.end_date !== undefined) sub.endDate = sub.end_date;
+    if (sub.start_date !== undefined) sub.startDate = sub.start_date;
+    if (sub.max_bots !== undefined) sub.maxBots = sub.max_bots;
+    if (Array.isArray(sub.bots)) {
+      for (const bot of sub.bots) {
+        if (bot.bot_id !== undefined) bot.botId = bot.bot_id;
+      }
+    }
+  }
+
+  /**
    * Create a new subscription container
    * @param {string} ownerId - Owner Discord ID
    * @param {string} serverId - Server/Guild ID
@@ -232,6 +252,7 @@ export class SubscriptionManager {
             "SELECT * FROM bots WHERE subscription_id = ?",
             [sub.id],
           );
+          this._normalizeSubscription(sub);
           return sub;
         }
       }
@@ -273,6 +294,7 @@ export class SubscriptionManager {
             "SELECT * FROM bots WHERE subscription_id = ?",
             [sub.id],
           );
+          this._normalizeSubscription(sub);
         }
         return subs;
       }
@@ -473,6 +495,7 @@ export class SubscriptionManager {
             "SELECT * FROM bots WHERE subscription_id = ?",
             [sub.id],
           );
+          this._normalizeSubscription(sub);
         }
         return subs;
       }

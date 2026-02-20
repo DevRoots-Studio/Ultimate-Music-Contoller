@@ -337,15 +337,22 @@ export class MusicBot {
       // Reset tempChannelId on startup (in memory and database)
       this.config.profile.tempChannelId = null;
 
-      // Persist reset to database
+      // Persist reset to database (SQL + JSON via BotProfileManager when available)
       try {
-        const profiles =
-          (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-        if (profiles[this.config.botId]) {
-          profiles[this.config.botId].tempChannelId = null;
-          profiles[this.config.botId].updatedAt = new Date().toISOString();
-          await DatabaseService.set("subscriptions", "botProfiles", profiles);
+        if (typeof this.config.manager?.persistBotProfile === "function") {
+          await this.config.manager.persistBotProfile(this.config.botId, {
+            tempChannelId: null,
+          });
           logger.debug("Reset tempChannelId on startup", this.loggerPrefix);
+        } else {
+          const profiles =
+            (await DatabaseService.get("subscriptions", "botProfiles")) || {};
+          if (profiles[this.config.botId]) {
+            profiles[this.config.botId].tempChannelId = null;
+            profiles[this.config.botId].updatedAt = new Date().toISOString();
+            await DatabaseService.set("subscriptions", "botProfiles", profiles);
+            logger.debug("Reset tempChannelId on startup", this.loggerPrefix);
+          }
         }
       } catch (err) {
         logger.warn(

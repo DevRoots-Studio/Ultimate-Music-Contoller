@@ -29,6 +29,11 @@ export class SubController {
       this.botManager = new BotManager(this);
       await this.botManager.initialize();
 
+      // Clear all temporary channel assignments so every bot starts in "permanent only" state
+      if (this.mainController?.botProfileManager?.clearAllTempChannels) {
+        await this.mainController.botProfileManager.clearAllTempChannels();
+      }
+
       // Auto-start active subscriptions
       // We can now access MainController's SubscriptionManager directly!
       await this.restoreActiveBots();
