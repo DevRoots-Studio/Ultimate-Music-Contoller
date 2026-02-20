@@ -64,23 +64,29 @@
     "botProfiles": {
         "1456372990512992256": {
             "botId": "1456372990512992256",
-            "createdAt": "2026-01-06T15:18:00.551Z",
             "name": "حبيبي",
-            "updatedAt": "2026-02-18T12:13:52.504Z",
             "avatarUrl": "https://cdn.discordapp.com/avatars/670415544222089277/e88cf72398f3b1b5d8021ba2c91632ed.webp?size=1024",
+            "bannerUrl": null,
+            "statusText": null,
             "activity": "بيبي 🫦🫦",
-            "tempChannelId": null
+            "permChannelId": "",
+            "tempChannelId": null,
+            "controlPanelImageUrl": null,
+            "createdAt": "2026-02-08 17:45:26",
+            "updatedAt": "2026-02-20T19:13:19.504Z"
         },
         "1419713643687182477": {
             "botId": "1419713643687182477",
-            "createdAt": "2026-01-06T18:50:31.753Z",
             "name": "Matrix Community",
-            "updatedAt": "2026-02-18T12:13:52.503Z",
+            "avatarUrl": "https://cdn.discordapp.com/attachments/1435568787884740628/1458171748158800148/f45e4aa16019c1a3.png?ex=695eabc4&is=695d5a44&hm=b582bbdd21338a0e17488d8ee0a9dda08324fa5c24ac0d4a728525579d1c4ac2&",
+            "bannerUrl": null,
+            "statusText": null,
             "activity": "🫦🫦🫦",
             "permChannelId": "1458172803395354779",
-            "avatarUrl": "https://cdn.discordapp.com/attachments/1435568787884740628/1458171748158800148/f45e4aa16019c1a3.png?ex=695eabc4&is=695d5a44&hm=b582bbdd21338a0e17488d8ee0a9dda08324fa5c24ac0d4a728525579d1c4ac2&",
-            "prefix": "",
-            "tempChannelId": null
+            "tempChannelId": null,
+            "controlPanelImageUrl": null,
+            "createdAt": "2026-02-08 17:45:26",
+            "updatedAt": "2026-02-20T19:13:18.431Z"
         },
         "1414333278097506324": {
             "botId": "1414333278097506324",
@@ -93,18 +99,20 @@
             "tempChannelId": null,
             "controlPanelImageUrl": null,
             "createdAt": "2026-02-08 17:45:26",
-            "updatedAt": "2026-02-18T12:13:51.982Z"
+            "updatedAt": "2026-02-20T19:13:18.475Z"
         },
         "1419717065274687508": {
             "botId": "1419717065274687508",
-            "createdAt": "2026-01-30T21:08:53.157Z",
             "name": "احمد محسن",
-            "updatedAt": "2026-02-18T12:13:51.917Z",
-            "activity": "testing",
-            "prefix": "",
-            "permChannelId": "1466957867171975280",
             "avatarUrl": "https://cdn.discordapp.com/avatars/1243122562553090071/02d799da871202208611d3ca3807d6c5.webp?size=1024",
-            "tempChannelId": null
+            "bannerUrl": null,
+            "statusText": null,
+            "activity": "testing",
+            "permChannelId": "1466957867171975280",
+            "tempChannelId": null,
+            "controlPanelImageUrl": null,
+            "createdAt": "2026-02-08 17:45:26",
+            "updatedAt": "2026-02-20T19:13:18.462Z"
         },
         "1467600065190428675": {
             "botId": "1467600065190428675",
@@ -117,23 +125,33 @@
             "tempChannelId": null,
             "controlPanelImageUrl": null,
             "createdAt": "2026-02-08 17:45:26",
-            "updatedAt": "2026-02-18T12:13:51.977Z"
+            "updatedAt": "2026-02-20T19:13:18.449Z"
         },
         "1470120242452631563": {
             "botId": "1470120242452631563",
-            "createdAt": "2026-02-08T18:28:05.516Z",
             "name": "Music Bot 1563",
+            "avatarUrl": null,
+            "bannerUrl": null,
+            "statusText": null,
             "activity": "DevRoots Studio",
-            "updatedAt": "2026-02-18T12:13:51.994Z",
-            "tempChannelId": null
+            "permChannelId": null,
+            "tempChannelId": null,
+            "controlPanelImageUrl": null,
+            "createdAt": "2026-02-08T18:28:05.516Z",
+            "updatedAt": "2026-02-20T19:13:18.457Z"
         },
         "1470120673199390750": {
             "botId": "1470120673199390750",
-            "createdAt": "2026-02-11T12:48:15.362Z",
             "name": "Music Bot 0750",
+            "avatarUrl": null,
+            "bannerUrl": null,
+            "statusText": null,
             "activity": "DevRoots Studio",
-            "updatedAt": "2026-02-18T12:13:51.881Z",
-            "tempChannelId": null
+            "permChannelId": null,
+            "tempChannelId": null,
+            "controlPanelImageUrl": null,
+            "createdAt": "2026-02-11T12:48:15.362Z",
+            "updatedAt": "2026-02-20T19:13:18.480Z"
         }
     }
 }

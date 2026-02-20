@@ -141,8 +141,8 @@ async function showBotControls(interaction, mainController, botId) {
             `
 **ID:** \`${botId}\`
 **Status:** ${sub.status.toUpperCase()}
-**Expires:** <t:${Math.floor(new Date(sub.endDate).getTime() / 1000)}:R>
-**Server:** \`${sub.serverId}\`
+**Expires:** <t:${Math.floor(new Date(sub.end_date || sub.endDate).getTime() / 1000)}:R>
+**Server:** \`${sub.server_id || sub.serverId}\`
 
 Use the buttons below to control this bot.
         `,
@@ -157,8 +157,8 @@ Use the buttons below to control this bot.
       new TextDisplayBuilder().setContent(`
 **ID:** \`${botId}\`
 **Status:** ${sub.status.toUpperCase()}
-**Expires:** <t:${Math.floor(new Date(sub.endDate).getTime() / 1000)}:R>
-**Server:** \`${sub.serverId}\`
+**Expires:** <t:${Math.floor(new Date(sub.end_date || sub.endDate).getTime() / 1000)}:R>
+**Server:** \`${sub.server_id || sub.serverId}\`
 
 Use the buttons below to control this bot.
         `),
@@ -227,12 +227,14 @@ async function handleBotAction(interaction, mainController, botId, action) {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (!sub) throw new Error("Subscription not found");
 
-    if (sub.ownerId !== interaction.user.id) throw new Error("Not your bot");
+    const ownerId = sub.owner_id || sub.ownerId;
+    if (ownerId !== interaction.user.id) throw new Error("Not your bot");
 
+    const serverId = sub.server_id || sub.serverId;
     if (action === "START") {
       await mainController.subControllerManager.startBotInServer(
         botId,
-        sub.serverId,
+        serverId,
         sub,
       );
       await mainController.auditManager.log({
@@ -240,7 +242,7 @@ async function handleBotAction(interaction, mainController, botId, action) {
         action: "Bot Started",
         userId: interaction.user.id,
         botId: botId,
-        serverId: sub.serverId,
+        serverId,
       });
       await sendActionDone(
         interaction,
@@ -266,7 +268,7 @@ async function handleBotAction(interaction, mainController, botId, action) {
       await new Promise((r) => setTimeout(r, 1000));
       await mainController.subControllerManager.startBotInServer(
         botId,
-        sub.serverId,
+        serverId,
         sub,
       );
       await mainController.auditManager.log({
@@ -274,7 +276,7 @@ async function handleBotAction(interaction, mainController, botId, action) {
         action: "Bot Restarted",
         userId: interaction.user.id,
         botId: botId,
-        serverId: sub.serverId,
+        serverId,
       });
       await sendActionDone(
         interaction,

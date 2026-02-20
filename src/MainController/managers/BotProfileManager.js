@@ -236,6 +236,51 @@ export class BotProfileManager {
   }
 
   /**
+   * Clear all temporary channel assignments (startup reset).
+   * Ensures all bots are considered in their permanent channel only after a fresh start.
+   */
+  async clearAllTempChannels() {
+    try {
+      if (SQLiteService.initialized) {
+        const result = SQLiteService.run(
+          "UPDATE bot_profiles SET temp_channel_id = NULL WHERE temp_channel_id IS NOT NULL",
+        );
+        if (result?.changes > 0) {
+          logger.info(
+            `Cleared temp_channel_id for ${result.changes} bot profile(s)`,
+            "BotProfileManager",
+          );
+        }
+      }
+
+      const jsonProfiles =
+        (await DatabaseService.get("subscriptions", "botProfiles")) || {};
+      let cleared = 0;
+      for (const botId of Object.keys(jsonProfiles)) {
+        if (jsonProfiles[botId].tempChannelId != null) {
+          jsonProfiles[botId].tempChannelId = null;
+          jsonProfiles[botId].updatedAt = new Date().toISOString();
+          cleared++;
+        }
+      }
+      if (cleared > 0) {
+        await DatabaseService.set("subscriptions", "botProfiles", jsonProfiles);
+        logger.info(
+          `Cleared tempChannelId in JSON for ${cleared} bot profile(s)`,
+          "BotProfileManager",
+        );
+      }
+    } catch (error) {
+      logger.error(
+        "Failed to clear all temp channels",
+        "BotProfileManager",
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
    * Helper methods for specific updates
    */
   async updateBotName(botId, name) {

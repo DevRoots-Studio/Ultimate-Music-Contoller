@@ -39,17 +39,24 @@ export default {
     try {
       targetBot.config.profile.tempChannelId = null;
 
-      // Save to database
+      // Save to database (SQL + JSON via BotProfileManager when available)
       try {
-        const DatabaseService = (
-          await import("../../shared/database/DatabaseService.js")
-        ).default;
-        const profiles =
-          (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-        if (profiles[targetBot.config.botId]) {
-          profiles[targetBot.config.botId].tempChannelId = null;
-          profiles[targetBot.config.botId].updatedAt = new Date().toISOString();
-          await DatabaseService.set("subscriptions", "botProfiles", profiles);
+        if (typeof targetBot.config.manager?.persistBotProfile === "function") {
+          await targetBot.config.manager.persistBotProfile(
+            targetBot.config.botId,
+            { tempChannelId: null },
+          );
+        } else {
+          const DatabaseService = (
+            await import("../../shared/database/DatabaseService.js")
+          ).default;
+          const profiles =
+            (await DatabaseService.get("subscriptions", "botProfiles")) || {};
+          if (profiles[targetBot.config.botId]) {
+            profiles[targetBot.config.botId].tempChannelId = null;
+            profiles[targetBot.config.botId].updatedAt = new Date().toISOString();
+            await DatabaseService.set("subscriptions", "botProfiles", profiles);
+          }
         }
       } catch (dbError) {
         console.error("Error clearing tempChannelId from database:", dbError);

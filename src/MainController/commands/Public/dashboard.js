@@ -29,15 +29,6 @@ export async function run({ interaction, client }) {
       });
     }
 
-    const container = new ContainerBuilder()
-      .setAccentColor(Colors.Green)
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent("## 🤖 Music Bot Dashboard"),
-        new TextDisplayBuilder().setContent(
-          `You have **${subscriptions.length}** active bots. Select one below to manage.`,
-        ),
-      );
-
     const options = [];
     for (const sub of subscriptions) {
       // Handle multi-bot subscriptions (SQLite/New Structure)
@@ -61,6 +52,16 @@ export async function run({ interaction, client }) {
         });
       }
     }
+
+    const totalBots = options.length;
+    const container = new ContainerBuilder()
+      .setAccentColor(Colors.Green)
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent("## 🤖 Music Bot Dashboard"),
+        new TextDisplayBuilder().setContent(
+          `You have **${totalBots}** active bots. Select one below to manage.`,
+        ),
+      );
 
     const select = new StringSelectMenuBuilder()
       .setCustomId("dashboard_select_bot")
