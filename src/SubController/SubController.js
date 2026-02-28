@@ -29,6 +29,11 @@ export class SubController {
       this.botManager = new BotManager(this);
       await this.botManager.initialize();
 
+      // Clear all temporary channel assignments so every bot starts in "permanent only" state
+      if (this.mainController?.botProfileManager?.clearAllTempChannels) {
+        await this.mainController.botProfileManager.clearAllTempChannels();
+      }
+
       // Auto-start active subscriptions
       // We can now access MainController's SubscriptionManager directly!
       await this.restoreActiveBots();
@@ -59,11 +64,11 @@ export class SubController {
         "SubController",
       );
 
-      const activeSubs =
-        await this.mainController.subscriptionManager.getActiveSubscriptions();
+      const activeBots =
+        await this.mainController.subscriptionManager.getActiveBots();
 
-      if (activeSubs.length === 0) {
-        logger.info("No active subscriptions to restore", "SubController");
+      if (activeBots.length === 0) {
+        logger.info("No active bots to restore", "SubController");
         return;
       }
 
@@ -77,16 +82,16 @@ export class SubController {
       // Choose startup strategy based on mode
       switch (mode) {
         case "sequential":
-          count = await this._restoreBotsSequential(activeSubs, Config.STARTUP);
+          count = await this._restoreBotsSequential(activeBots, Config.STARTUP);
           break;
 
         case "batched":
-          count = await this._restoreBotsBatched(activeSubs, Config.STARTUP);
+          count = await this._restoreBotsBatched(activeBots, Config.STARTUP);
           break;
 
         case "parallel":
         default:
-          count = await this._restoreBotsParallel(activeSubs, Config.STARTUP);
+          count = await this._restoreBotsParallel(activeBots, Config.STARTUP);
           break;
       }
 
@@ -105,11 +110,11 @@ export class SubController {
    * Restore bots in parallel (all at once)
    * @private
    */
-  async _restoreBotsParallel(activeSubs, config) {
+  async _restoreBotsParallel(activeBots, config) {
     logger.debug("Starting all bots in parallel...", "SubController");
 
     const results = await Promise.allSettled(
-      activeSubs.map((sub) => this.botManager.startBot(sub.botId, sub)),
+      activeBots.map((bot) => this.botManager.startBot(bot.botId, bot)),
     );
 
     let count = 0;
@@ -118,7 +123,7 @@ export class SubController {
         count++;
       } else {
         logger.error(
-          `Failed to restore bot ${activeSubs[index].botId}`,
+          `Failed to restore bot ${activeBots[index].botId}`,
           "SubController",
           result.reason,
         );
@@ -132,7 +137,7 @@ export class SubController {
    * Restore bots one at a time (sequential)
    * @private
    */
-  async _restoreBotsSequential(activeSubs, config) {
+  async _restoreBotsSequential(activeBots, config) {
     logger.debug(
       `Starting bots sequentially with ${config.SEQUENTIAL_DELAY}ms delay...`,
       "SubController",
@@ -140,12 +145,12 @@ export class SubController {
 
     let count = 0;
 
-    for (let i = 0; i < activeSubs.length; i++) {
-      const sub = activeSubs[i];
+    for (let i = 0; i < activeBots.length; i++) {
+      const sub = activeBots[i];
 
       try {
         logger.info(
-          `Starting bot ${i + 1}/${activeSubs.length}: ${sub.botId}`,
+          `Starting bot ${i + 1}/${activeBots.length}: ${sub.botId}`,
           "SubController",
         );
 
@@ -158,7 +163,7 @@ export class SubController {
         }
 
         // Add delay before next bot (except for last bot)
-        if (i < activeSubs.length - 1) {
+        if (i < activeBots.length - 1) {
           logger.debug(
             `Waiting ${config.SEQUENTIAL_DELAY}ms before starting next bot...`,
             "SubController",
@@ -167,7 +172,7 @@ export class SubController {
 
           // Log memory between bots if enabled
           if (config.LOG_MEMORY) {
-            this._logMemoryUsage(`After bot ${i + 1}/${activeSubs.length}`);
+            this._logMemoryUsage(`After bot ${i + 1}/${activeBots.length}`);
           }
         }
       } catch (err) {
@@ -189,7 +194,7 @@ export class SubController {
    * Restore bots in batches
    * @private
    */
-  async _restoreBotsBatched(activeSubs, config) {
+  async _restoreBotsBatched(activeBots, config) {
     logger.debug(
       `Starting bots in batches of ${config.BATCH_SIZE} with ${config.BATCH_DELAY}ms delay...`,
       "SubController",
@@ -198,10 +203,10 @@ export class SubController {
     let count = 0;
     const batchSize = Math.max(1, config.BATCH_SIZE);
 
-    for (let i = 0; i < activeSubs.length; i += batchSize) {
-      const batch = activeSubs.slice(i, i + batchSize);
+    for (let i = 0; i < activeBots.length; i += batchSize) {
+      const batch = activeBots.slice(i, i + batchSize);
       const batchNum = Math.floor(i / batchSize) + 1;
-      const totalBatches = Math.ceil(activeSubs.length / batchSize);
+      const totalBatches = Math.ceil(activeBots.length / batchSize);
 
       logger.info(
         `Starting batch ${batchNum}/${totalBatches} (${batch.length} bots)`,
@@ -238,7 +243,7 @@ export class SubController {
       }
 
       // Add delay before next batch (except for last batch)
-      if (i + batchSize < activeSubs.length) {
+      if (i + batchSize < activeBots.length) {
         logger.debug(
           `Waiting ${config.BATCH_DELAY}ms before starting next batch...`,
           "SubController",

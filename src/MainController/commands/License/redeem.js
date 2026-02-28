@@ -4,15 +4,19 @@ import {
   ButtonStyle,
   ActionRowBuilder,
   MessageFlags,
+  ContainerBuilder,
+  TextDisplayBuilder,
+  SeparatorBuilder,
+  Colors,
 } from "discord.js";
 
 export const data = new SlashCommandBuilder()
   .setName("redeem")
-  .setDescription("Redeem a license code to start or extend a bot subscription")
+  .setDescription("Redeem a license code to start or extend a subscription")
   .addStringOption((option) =>
     option
       .setName("code")
-      .setDescription("The license code (VAS-...)")
+      .setDescription("The license code (DevR-...)")
       .setRequired(true),
   );
 
@@ -20,61 +24,81 @@ export async function run({ interaction, client }) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   const code = interaction.options.getString("code");
-  const licenseManager = client.mainController.licenseManager;
+  const mainController = client.mainController;
+  const licenseManager = mainController.licenseManager;
 
   try {
-    // Validate code first (without using it yet)
-    // We need a method to check validity without redeeming?
-    // Currently validateAndUseLicense does both.
-    // Let's create a temporary "check" or just try to use it?
-    // If we use it, we must commit to a bot.
-    // So we can't use it yet.
-
-    // We need to implement checkLicense in LicenseManager or just do a quick lookup here?
-    // Better to add checkLicense to LicenseManager. Use directly for now to save time/complexity.
-
+    // 1. Validate code via SQLite
     const licenses = await licenseManager.getAllLicenses();
     const license = licenses.find((l) => l.code === code);
 
     if (!license) {
-      return interaction.editReply("❌ Invalid license code.");
+      return interaction.editReply(
+        "❌ **Invalid license code.** Please check and try again.",
+      );
     }
 
-    if (license.status !== "active") {
-      return interaction.editReply(`❌ License is ${license.status}.`);
+    // 2. Map status (handle SQLite names)
+    const status = license.status.toLowerCase();
+    if (status !== "active") {
+      return interaction.editReply(`❌ This license is already **${status}**.`);
     }
 
-    if (license.usedCount >= license.maxUses) {
-      return interaction.editReply("❌ License has reached maximum uses.");
+    if (
+      license.usedCount >= license.maxUses ||
+      license.used_count >= license.max_uses
+    ) {
+      return interaction.editReply(
+        "❌ This license has reached its maximum usage limit.",
+      );
     }
 
-    // Code is technically valid.
-    // Ask user what to do.
+    // 3. Check for existing subscriptions for this user
+    const userSubs =
+      await mainController.subscriptionManager.getUserSubscriptions(
+        interaction.user.id,
+      );
 
-    const createBtn = new ButtonBuilder()
-      .setCustomId(`redeem_create_${code}`)
-      .setLabel("Create New Bot")
-      .setStyle(ButtonStyle.Success)
-      .setEmoji("🆕");
+    // 4. Prepare UI Container
+    const maxBots = license.maxBotsPerUse || license.max_bots_per_use || 1;
+    const container = new ContainerBuilder()
+      .setAccentColor(Colors.Green)
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent("## 🎫 License Code Valid!"),
+        new TextDisplayBuilder().setContent(
+          `**Duration:** \`${license.duration}\`\n` +
+            `**Bot Capacity:** \`${maxBots} Bot(s)\`\n` +
+            `**Uses Remaining:** \`${license.maxUses - license.usedCount}\` / \`${license.maxUses}\` \n` +
+            `**Note:** ${license.note || "None"}`,
+        ),
+      )
+      .addSeparatorComponents(new SeparatorBuilder());
 
-    const extendBtn = new ButtonBuilder()
-      .setCustomId(`redeem_extend_${code}`)
-      .setLabel("Extend Existing Bot")
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji("➕");
+    const buttons = [
+      new ButtonBuilder()
+        .setCustomId(`redeem_extend_${code}`)
+        .setLabel("Extend Subscription")
+        .setStyle(ButtonStyle.Primary)
+        .setEmoji("➕"),
+      new ButtonBuilder()
+        .setCustomId(`redeem_create_${code}`)
+        .setLabel("Create New Bot")
+        .setStyle(ButtonStyle.Success)
+        .setEmoji("🆕"),
+    ];
 
-    const row = new ActionRowBuilder().addComponents(createBtn, extendBtn);
+    container.addActionRowComponents(
+      new ActionRowBuilder().addComponents(buttons),
+    );
 
     await interaction.editReply({
-      content: `✅ **Code Valid!**\nDuration: \`${license.duration}\`\nNote: ${
-        license.note || "None"
-      }\n\nWhat would you like to do?`,
-      components: [row],
+      components: [container],
+      flags: MessageFlags.IsComponentsV2,
     });
   } catch (error) {
     console.error(error);
     await interaction.editReply(
-      "❌ An error occurred while checking the code.",
+      "❌ An error occurred while checking the code: " + error.message,
     );
   }
 }

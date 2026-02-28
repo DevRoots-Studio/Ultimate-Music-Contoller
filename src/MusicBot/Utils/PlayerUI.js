@@ -99,6 +99,8 @@ export async function updatePlayingMessage(queue) {
     components: [infoContainer, controlsContainer],
     flags: MessageFlags.IsComponentsV2,
     files: panelAttachment ? [panelAttachment] : [],
+    allowedMentions: { parse: [] },
+
   };
 
   const existing = queue.playMessageId

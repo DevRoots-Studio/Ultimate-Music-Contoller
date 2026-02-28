@@ -34,12 +34,34 @@ export default {
       return message.reply("❌ | No bots available in this server!");
     }
 
-    // Check if ANY bot is already in the user's channel (as perm or temp)
-    const botAlreadyInChannel = serverBots.find(
-      (b) =>
-        b.config.profile.permChannelId === userChannelId ||
-        b.config.profile.tempChannelId === userChannelId,
-    );
+    // Check if ANY bot is already in the user's channel (perm, or temp only if actually in that channel)
+    let botAlreadyInChannel = null;
+    for (const b of serverBots) {
+      const profile = b.config.profile;
+      if (profile.permChannelId === userChannelId) {
+        botAlreadyInChannel = b;
+        break;
+      }
+      if (profile.tempChannelId === userChannelId) {
+        const guild = b.client.guilds.cache.get(serverId);
+        const botVoiceChannelId = guild?.members?.me?.voice?.channelId;
+        if (botVoiceChannelId === userChannelId) {
+          botAlreadyInChannel = b;
+          break;
+        }
+        // Stale: profile says temp but bot is not in this channel; clear and continue
+        b.config.profile.tempChannelId = null;
+        try {
+          if (typeof b.config.manager?.persistBotProfile === "function") {
+            await b.config.manager.persistBotProfile(b.config.botId, {
+              tempChannelId: null,
+            });
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+    }
 
     if (botAlreadyInChannel) {
       return message.reply(
@@ -125,18 +147,25 @@ export default {
       // Join the channel (this triggers voiceStateUpdate immediately)
       await selectedBot.distube.voices.join(targetChannel);
 
-      // Save to database (after successful join)
+      // Save to database (SQL + JSON via BotProfileManager when available)
       try {
-        const DatabaseService = (
-          await import("../../shared/database/DatabaseService.js")
-        ).default;
-        const profiles =
-          (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-        if (profiles[selectedBot.config.botId]) {
-          profiles[selectedBot.config.botId].tempChannelId = userChannelId;
-          profiles[selectedBot.config.botId].updatedAt =
-            new Date().toISOString();
-          await DatabaseService.set("subscriptions", "botProfiles", profiles);
+        if (typeof selectedBot.config.manager?.persistBotProfile === "function") {
+          await selectedBot.config.manager.persistBotProfile(
+            selectedBot.config.botId,
+            { tempChannelId: userChannelId },
+          );
+        } else {
+          const DatabaseService = (
+            await import("../../shared/database/DatabaseService.js")
+          ).default;
+          const profiles =
+            (await DatabaseService.get("subscriptions", "botProfiles")) || {};
+          if (profiles[selectedBot.config.botId]) {
+            profiles[selectedBot.config.botId].tempChannelId = userChannelId;
+            profiles[selectedBot.config.botId].updatedAt =
+              new Date().toISOString();
+            await DatabaseService.set("subscriptions", "botProfiles", profiles);
+          }
         }
       } catch (dbError) {
         console.error("Error saving tempChannelId to database:", dbError);

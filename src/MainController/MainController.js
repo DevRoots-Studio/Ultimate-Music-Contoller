@@ -13,6 +13,9 @@ import SubControllerManager from "./managers/SubControllerManager.js";
 import LicenseManager from "./managers/LicenseManager.js";
 import BotProfileManager from "./managers/BotProfileManager.js";
 import TokenManager from "./managers/TokenManager.js";
+import AuditManager from "./managers/AuditManager.js";
+import SQLiteService from "../shared/database/SQLiteService.js";
+import TokenStockService from "./services/TokenStockService.js";
 import NotificationService from "./services/NotificationService.js";
 
 export class MainController {
@@ -20,6 +23,12 @@ export class MainController {
     this.client = null;
     this.isInitialized = false;
     this.isShuttingDown = false;
+    this.config = Config;
+
+    // Services
+    this.sqliteService = SQLiteService;
+    this.tokenStockService = null;
+    this.notificationService = null;
 
     // Managers
     this.subscriptionManager = null;
@@ -27,6 +36,7 @@ export class MainController {
     this.licenseManager = null;
     this.botProfileManager = null;
     this.tokenManager = null;
+    this.auditManager = null;
     this.presenceInterval = null;
 
     // Services
@@ -45,6 +55,9 @@ export class MainController {
 
       // Initialize database service
       await DatabaseService.initialize();
+
+      // Initialize SQLite service (new)
+      await this.sqliteService.initialize("main.db");
 
       // Load configuration from database
       await this._loadConfiguration();
@@ -139,25 +152,29 @@ export class MainController {
   async _initializeManagers() {
     logger.debug("Initializing managers...", "MainController");
 
-    // Subscription Manager
-    this.subscriptionManager = new SubscriptionManager(this);
-    await this.subscriptionManager.initialize();
+    // Audit Manager (Initialize first)
+    this.auditManager = new AuditManager(this);
+    await this.auditManager.initialize();
 
-    // SubController Manager
-    this.subControllerManager = new SubControllerManager(this);
-    await this.subControllerManager.initialize();
+    // Token Manager (Move up - needed for bot startup)
+    this.tokenManager = new TokenManager(this);
+    await this.tokenManager.initialize();
+
+    // Bot Profile Manager (Move up - needed for bot startup)
+    this.botProfileManager = new BotProfileManager(this);
+    await this.botProfileManager.initialize();
 
     // License Manager
     this.licenseManager = new LicenseManager(this);
     await this.licenseManager.initialize();
 
-    // Bot Profile Manager
-    this.botProfileManager = new BotProfileManager(this);
-    await this.botProfileManager.initialize();
+    // Subscription Manager (Needed for bot startup)
+    this.subscriptionManager = new SubscriptionManager(this);
+    await this.subscriptionManager.initialize();
 
-    // Token Manager
-    this.tokenManager = new TokenManager(this);
-    await this.tokenManager.initialize();
+    // SubController Manager (Must be last - triggers bot restoration)
+    this.subControllerManager = new SubControllerManager(this);
+    await this.subControllerManager.initialize();
 
     logger.success("All managers initialized", "MainController");
   }
@@ -172,6 +189,10 @@ export class MainController {
     // Notification Service
     this.notificationService = new NotificationService(this);
     await this.notificationService.initialize(this.client);
+
+    // Token Stock Service (new)
+    this.tokenStockService = new TokenStockService(this);
+    await this.tokenStockService.initialize();
 
     logger.success("All services initialized", "MainController");
   }

@@ -60,12 +60,23 @@ class YoutubePlugin extends ExtractorPlugin {
 
   async searchSong(query, options) {
     const result = await this.yt.search(query.trim(), { type: "video" });
-    const selected = result.results.find((r) => r.video_id);
-    const info = await this.yt.getBasicInfo(selected.video_id, {
-      client: "WEB_EMBEDDED",
-    });
+    const candidates = (result.results || []).filter((r) => r.video_id);
 
-    return new YoutubeSong(this, info, options);
+    for (const item of candidates) {
+      try {
+        const info = await this.yt.getBasicInfo(item.video_id, {
+          client: "WEB_EMBEDDED",
+        });
+        if (info?.basic_info?.id) {
+          return new YoutubeSong(this, info, options);
+        }
+      } catch {
+        // Skip this result and try the next
+        continue;
+      }
+    }
+
+    return null;
   }
 
   async resolve(url, options) {

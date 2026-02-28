@@ -27,3 +27,4 @@ Config.yaml
 old version
 .npm
 .trashcan
+database/sqlite/main.db-wal

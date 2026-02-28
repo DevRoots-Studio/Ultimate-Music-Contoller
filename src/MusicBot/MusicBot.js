@@ -29,6 +29,8 @@ export class MusicBot {
     this.aliases = new Collection();
     this.isReady = false;
     this.loggerPrefix = `MusicBot[${config.botId}]`;
+    this._rejoinTimer = null;
+    this._isRejoining = false;
   }
 
   /**
@@ -335,15 +337,22 @@ export class MusicBot {
       // Reset tempChannelId on startup (in memory and database)
       this.config.profile.tempChannelId = null;
 
-      // Persist reset to database
+      // Persist reset to database (SQL + JSON via BotProfileManager when available)
       try {
-        const profiles =
-          (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-        if (profiles[this.config.botId]) {
-          profiles[this.config.botId].tempChannelId = null;
-          profiles[this.config.botId].updatedAt = new Date().toISOString();
-          await DatabaseService.set("subscriptions", "botProfiles", profiles);
+        if (typeof this.config.manager?.persistBotProfile === "function") {
+          await this.config.manager.persistBotProfile(this.config.botId, {
+            tempChannelId: null,
+          });
           logger.debug("Reset tempChannelId on startup", this.loggerPrefix);
+        } else {
+          const profiles =
+            (await DatabaseService.get("subscriptions", "botProfiles")) || {};
+          if (profiles[this.config.botId]) {
+            profiles[this.config.botId].tempChannelId = null;
+            profiles[this.config.botId].updatedAt = new Date().toISOString();
+            await DatabaseService.set("subscriptions", "botProfiles", profiles);
+            logger.debug("Reset tempChannelId on startup", this.loggerPrefix);
+          }
         }
       } catch (err) {
         logger.warn(
@@ -366,12 +375,17 @@ export class MusicBot {
       if (message.author.bot || !message.guild) return;
 
       // 1. Identify Command and Alias
-      const profiles =
-        (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-      const currentProfile = profiles[this.config.botId] || this.config.profile;
+      // Load latest profile from Manager (SQL-aware)
+      const botProfileManager =
+        this.config.manager.subController.mainController.botProfileManager;
+      const currentProfile =
+        (await botProfileManager.getBotProfile(this.config.botId)) ||
+        this.config.profile;
       this.config.profile = currentProfile;
 
-      const prefix = currentProfile.prefix ?? "";
+      // Prefix logic: Subscriptions manage the prefix (all bots in a sub share it)
+      const prefix = this.config.subscription.prefix ?? "";
+
       if (prefix !== "" && !message.content.startsWith(prefix)) return;
 
       const args = message.content.slice(prefix.length).trim().split(/ +/);
@@ -493,7 +507,13 @@ export class MusicBot {
           const { default: button } = await import(`file://${buttonFile}`);
           await button.execute(interaction, this);
         }
-      } catch (err) {}
+      } catch (err) {
+        logger.error(
+          `Failed to execute button interaction: ${interaction.customId}`,
+          this.loggerPrefix,
+          err,
+        );
+      }
     });
 
     // Integrated Voice State Management (Recovery + Auto-Return)
@@ -517,7 +537,11 @@ export class MusicBot {
               `Bot disconnected. Rejoining ${tempChannelId ? "temporary" : "permanent"} channel: ${targetChannelId}`,
               this.loggerPrefix,
             );
-            setTimeout(() => this._rejoinTargetChannel(targetChannelId), 1000);
+            if (this._rejoinTimer) clearTimeout(this._rejoinTimer);
+            this._rejoinTimer = setTimeout(
+              () => this._rejoinTargetChannel(targetChannelId),
+              2000,
+            );
           } else if (tempChannelId && newState.channelId === permChannelId) {
             // Case B: Bot has a temp channel but ended up in perm channel (e.g. manual move or leave command)
             logger.debug(
@@ -531,7 +555,11 @@ export class MusicBot {
               `Bot moved from permanent channel. Forcing return to: ${permChannelId}`,
               this.loggerPrefix,
             );
-            setTimeout(() => this._rejoinTargetChannel(permChannelId), 1000);
+            if (this._rejoinTimer) clearTimeout(this._rejoinTimer);
+            this._rejoinTimer = setTimeout(
+              () => this._rejoinTargetChannel(permChannelId),
+              2000,
+            );
           }
         }
         return; // Processing for 'Me' is complete
@@ -602,9 +630,15 @@ export class MusicBot {
         ? `Playing: ${statusText}`
         : "No music playing";
 
-      // 1. Update Voice Channel Status (if bot is in a voice channel)
-      const voiceChannelId = this.client.guilds.cache.get(this.config.serverId)
-        ?.members.me?.voice?.channelId;
+      // 1. Update Voice Channel Status
+      // Ensure we have a valid serverId string
+      const serverIdStr =
+        typeof this.config.serverId === "object"
+          ? this.config.serverId.server_id || this.config.serverId.serverId
+          : this.config.serverId;
+
+      const guild = this.client.guilds.cache.get(serverIdStr);
+      const voiceChannelId = guild?.members.me?.voice?.channelId;
 
       if (voiceChannelId) {
         try {
@@ -620,7 +654,14 @@ export class MusicBot {
           // Fallback if rest.put fails or not supported (e.g. newer djs version might have it differently)
           const voiceChannel = await this.client.channels.fetch(voiceChannelId);
           if (voiceChannel && typeof voiceChannel.setStatus === "function") {
-            await voiceChannel.setStatus(displayStatus).catch(() => {});
+            await voiceChannel
+              .setStatus(displayStatus)
+              .catch((err) =>
+                logger.debug(
+                  `Failed to set voice status: ${err.message}`,
+                  this.loggerPrefix,
+                ),
+              );
           }
         }
       }
@@ -682,7 +723,8 @@ export class MusicBot {
    * @private
    */
   async _rejoinTargetChannel(channelId) {
-    if (!channelId) return;
+    if (!channelId || this._isRejoining) return;
+    this._isRejoining = true;
     try {
       const channel = await this.client.channels.fetch(channelId);
       if (channel && channel.isVoiceBased()) {
@@ -721,6 +763,9 @@ export class MusicBot {
           await this._updateProfileField("permChannelId", null);
         }
       }
+    } finally {
+      this._isRejoining = false;
+      this._rejoinTimer = null;
     }
   }
 
@@ -740,17 +785,16 @@ export class MusicBot {
     try {
       this.config.profile[field] = value;
 
-      const profiles =
-        (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-      if (profiles[this.config.botId]) {
-        profiles[this.config.botId][field] = value;
-        profiles[this.config.botId].updatedAt = new Date().toISOString();
-        await DatabaseService.set("subscriptions", "botProfiles", profiles);
-        logger.debug(
-          `Synced profile field '${field}': ${value || "null"}`,
-          this.loggerPrefix,
-        );
-      }
+      const botProfileManager =
+        this.config.manager.subController.mainController.botProfileManager;
+      await botProfileManager.updateBotProfile(this.config.botId, {
+        [field]: value,
+      });
+
+      logger.debug(
+        `Synced profile field '${field}': ${value || "null"}`,
+        this.loggerPrefix,
+      );
     } catch (error) {
       logger.warn(
         `Failed to sync profile field '${field}'`,
@@ -785,9 +829,11 @@ export class MusicBot {
       try {
         const queue = this.distube.getQueue(channel.guild.id);
         if (queue) {
-          await queue.stop().catch(() => {});
+          await queue.stop();
         }
-      } catch (err) {}
+      } catch (err) {
+        logger.debug(`Failed to stop queue: ${err.message}`, this.loggerPrefix);
+      }
 
       // 3. Join permanent channel if available
       if (permChannelId) {
@@ -795,7 +841,14 @@ export class MusicBot {
         setTimeout(() => this._rejoinTargetChannel(permChannelId), 1500);
       } else {
         // Just leave if no permanent channel
-        await this.distube.voices.leave(channel.guild).catch(() => {});
+        await this.distube.voices
+          .leave(channel.guild)
+          .catch((err) =>
+            logger.debug(
+              `Failed to leave voice: ${err.message}`,
+              this.loggerPrefix,
+            ),
+          );
       }
     }
   }

@@ -74,13 +74,20 @@ export class Config {
   };
 
   static PERMISSIONS = {
-    OWNER_IDS: [], // Will be loaded from database
+    OWNER_IDS: [
+      "1243122562553090071",
+      "581617415444627477",
+      "259562436330258433",
+      "670415544222089277",
+    ], // Will be loaded from database
   };
 
   static FEATURES = {
     AUTO_RESTART_FAILED_BOTS: true,
     SEND_EXPIRY_WARNINGS: true,
     WARNING_DAYS_BEFORE_EXPIRY: 7,
+    /** When true, all music bots only allow Islamic content (Quran, nasheeds, lectures). Requires DEEPSEEK_API_KEY. Fallback when DB config not used. */
+    RAMADAN_MODE_ENABLED: true,
   };
 
   static STARTUP = {

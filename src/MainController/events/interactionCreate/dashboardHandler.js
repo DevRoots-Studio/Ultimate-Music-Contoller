@@ -71,9 +71,20 @@ export default async function (interaction, client) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       try {
         await mainController.tokenManager.migrateBotData(oldId, newId, token);
-        await interaction.editReply(
-          `✅ **Migration Successful!** Data moved from \`${oldId}\` to \`${newId}\`.`,
-        );
+
+        const migrateSuccess = new ContainerBuilder()
+          .setAccentColor(Colors.Green)
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent("## ✅ Migration Successful!"),
+            new TextDisplayBuilder().setContent(
+              `Data moved from \`${oldId}\` to \`${newId}\`.`,
+            ),
+          );
+
+        await interaction.editReply({
+          components: [migrateSuccess],
+          flags: MessageFlags.IsComponentsV2,
+        });
       } catch (error) {
         await interaction.editReply(`❌ Migration Failed: ${error.message}`);
       }
@@ -130,8 +141,8 @@ async function showBotControls(interaction, mainController, botId) {
             `
 **ID:** \`${botId}\`
 **Status:** ${sub.status.toUpperCase()}
-**Expires:** <t:${Math.floor(new Date(sub.endDate).getTime() / 1000)}:R>
-**Server:** \`${sub.serverId}\`
+**Expires:** <t:${Math.floor(new Date(sub.end_date || sub.endDate).getTime() / 1000)}:R>
+**Server:** \`${sub.server_id || sub.serverId}\`
 
 Use the buttons below to control this bot.
         `,
@@ -146,8 +157,8 @@ Use the buttons below to control this bot.
       new TextDisplayBuilder().setContent(`
 **ID:** \`${botId}\`
 **Status:** ${sub.status.toUpperCase()}
-**Expires:** <t:${Math.floor(new Date(sub.endDate).getTime() / 1000)}:R>
-**Server:** \`${sub.serverId}\`
+**Expires:** <t:${Math.floor(new Date(sub.end_date || sub.endDate).getTime() / 1000)}:R>
+**Server:** \`${sub.server_id || sub.serverId}\`
 
 Use the buttons below to control this bot.
         `),
@@ -175,25 +186,33 @@ Use the buttons below to control this bot.
     ),
   );
 
-  container.addActionRowComponents(
-    new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`dash_profile_edit_${botId}`)
-        .setLabel("Edit Profile")
-        .setStyle(ButtonStyle.Secondary)
-        .setEmoji("✏️"),
-      new ButtonBuilder()
-        .setCustomId(`dash_settings_edit_${botId}`)
-        .setLabel("Edit Settings")
-        .setStyle(ButtonStyle.Secondary)
-        .setEmoji("⚙️"),
+  const ownerIds = mainController.config?.PERMISSIONS?.OWNER_IDS || [];
+  const isSystemOwner = ownerIds.includes(interaction.user.id);
+
+  const actionRow2 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`dash_profile_edit_${botId}`)
+      .setLabel("Edit Profile")
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji("✏️"),
+    new ButtonBuilder()
+      .setCustomId(`dash_settings_edit_${botId}`)
+      .setLabel("Edit Settings")
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji("⚙️"),
+  );
+
+  if (isSystemOwner) {
+    actionRow2.addComponents(
       new ButtonBuilder()
         .setCustomId(`dash_token_edit_${botId}`)
-        .setLabel("Update Token")
-        .setStyle(ButtonStyle.Secondary)
+        .setLabel("Update Token (Admin)")
+        .setStyle(ButtonStyle.Danger)
         .setEmoji("🔑"),
-    ),
-  );
+    );
+  }
+
+  container.addActionRowComponents(actionRow2);
 
   await interaction.editReply({
     components: [container],
@@ -208,24 +227,62 @@ async function handleBotAction(interaction, mainController, botId, action) {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (!sub) throw new Error("Subscription not found");
 
-    if (sub.ownerId !== interaction.user.id) throw new Error("Not your bot");
+    const ownerId = sub.owner_id || sub.ownerId;
+    if (ownerId !== interaction.user.id) throw new Error("Not your bot");
 
+    const serverId = sub.server_id || sub.serverId;
     if (action === "START") {
       await mainController.subControllerManager.startBotInServer(
         botId,
-        sub.serverId,
+        serverId,
         sub,
       );
-      await interaction.editReply("✅ **Start** command sent.");
+      await mainController.auditManager.log({
+        category: "start_working",
+        action: "Bot Started",
+        userId: interaction.user.id,
+        botId: botId,
+        serverId,
+      });
+      await sendActionDone(
+        interaction,
+        "Bot Start Sent",
+        "The start command has been successfully dispatched.",
+      );
     } else if (action === "STOP") {
       await mainController.subControllerManager.stopBotInServer(botId);
-      await interaction.editReply("✅ **Stop** command sent.");
-    } else if (action === "RESTART") {
-      await mainController.subControllerManager.restartBotInServer(
-        botId,
-        sub.serverId,
+      await mainController.auditManager.log({
+        category: "start_working",
+        action: "Bot Stopped",
+        userId: interaction.user.id,
+        botId: botId,
+      });
+      await sendActionDone(
+        interaction,
+        "Bot Stop Sent",
+        "The stop command has been successfully dispatched.",
       );
-      await interaction.editReply("✅ **Restart** command sent.");
+    } else if (action === "RESTART") {
+      await mainController.subControllerManager.stopBotInServer(botId);
+      // Short delay for stop
+      await new Promise((r) => setTimeout(r, 1000));
+      await mainController.subControllerManager.startBotInServer(
+        botId,
+        serverId,
+        sub,
+      );
+      await mainController.auditManager.log({
+        category: "start_working",
+        action: "Bot Restarted",
+        userId: interaction.user.id,
+        botId: botId,
+        serverId,
+      });
+      await sendActionDone(
+        interaction,
+        "Bot Restart Sent",
+        "The restart command (Stop -> Start) has been dispatched.",
+      );
     }
   } catch (error) {
     await interaction.editReply(`❌ Error: ${error.message}`);
@@ -342,6 +399,9 @@ async function showSettingsModal(interaction, mainController, botId) {
           .setEmoji("⚠️"),
       );
     }
+    const sub = await mainController.subscriptionManager.getSubscription(botId);
+    if (!sub) throw new Error("Subscription not found");
+
     // ----------------------------------------
 
     const modal = new ModalBuilder()
@@ -368,7 +428,7 @@ async function showSettingsModal(interaction, mainController, botId) {
           new TextInputBuilder()
             .setCustomId("prefix")
             .setStyle(TextInputStyle.Short)
-            .setValue(profile.prefix || "")
+            .setValue(sub.prefix || "")
             .setRequired(false),
         ),
     );
@@ -408,8 +468,22 @@ async function handleEditSubmit(interaction, mainController, botId) {
     if (activity && activity !== profile.activity)
       await mainController.botProfileManager.updateBotActivity(botId, activity);
 
-    await interaction.editReply(
-      "✅ **Profile Updated!** changes will reflect shortly.",
+    await mainController.auditManager.log({
+      category: "profiles",
+      action: "Profile Updated",
+      userId: interaction.user.id,
+      botId: botId,
+      details: {
+        name,
+        activity,
+        hasAvatarChange: avatarUrl !== profile.avatarUrl,
+      },
+    });
+
+    await sendActionDone(
+      interaction,
+      "Profile Updated",
+      "Your bot profile changes will reflect shortly.",
     );
   } catch (error) {
     await interaction.editReply(`❌ Error updating profile: ${error.message}`);
@@ -422,6 +496,9 @@ async function handleEditSettingsSubmit(interaction, mainController, botId) {
   const prefix = interaction.fields.getTextInputValue("prefix");
 
   try {
+    const sub = await mainController.subscriptionManager.getSubscription(botId);
+    if (!sub) throw new Error("Subscription not found");
+
     let permChannelId = null;
     try {
       const field = interaction.fields.fields.get("permChannelId");
@@ -442,13 +519,26 @@ async function handleEditSettingsSubmit(interaction, mainController, botId) {
       );
     console.log("prefix", prefix);
 
-    if ((prefix && prefix !== profile.prefix) || prefix === "")
-      await mainController.botProfileManager.updateBotProfile(botId, {
+    // Prefix is at Subscription Level
+    if ((prefix && prefix !== sub.prefix) || prefix === "") {
+      await mainController.subscriptionManager.updateSubscriptionPrefix(
+        sub.id,
         prefix,
-      });
+      );
+    }
 
-    await interaction.editReply(
-      "✅ **Settings Updated!** changes will reflect shortly.",
+    await mainController.auditManager.log({
+      category: "low",
+      action: "Settings Updated",
+      userId: interaction.user.id,
+      botId: botId,
+      details: { prefix, permChannelId },
+    });
+
+    await sendActionDone(
+      interaction,
+      "Settings Updated",
+      "Your bot settings changes will reflect shortly.",
     );
   } catch (error) {
     await interaction.editReply(`❌ Error updating settings: ${error.message}`);
@@ -560,15 +650,44 @@ This will move all remaining time and settings to the new profile.`,
     if (botId !== newBotId) {
       // Identity changed, migrate data internally
       await mainController.tokenManager.migrateBotData(botId, newBotId, token);
+      await mainController.auditManager.log({
+        category: "tokens",
+        action: "Bot Identity Migrated (Manual Edit)",
+        userId: interaction.user.id,
+        botId: newBotId,
+        details: { oldId: botId, newId: newBotId },
+      });
     } else {
       // Just token changed
       await mainController.tokenManager.setToken(botId, token);
+      await mainController.auditManager.log({
+        category: "tokens",
+        action: "Bot Token Updated (Manual Edit)",
+        userId: interaction.user.id,
+        botId: botId,
+      });
     }
 
-    await interaction.editReply(
-      `✅ **Identity Updated!**\nBot ID: \`${newBotId}\`\n\nPlease restart the bot from the dashboard for changes to take effect.`,
+    await sendActionDone(
+      interaction,
+      "Identity Updated",
+      `Bot ID: \`${newBotId}\`\n\nPlease restart the bot from the dashboard for changes to take effect.`,
     );
   } catch (error) {
     await interaction.editReply(`❌ Error updating token: ${error.message}`);
   }
+}
+
+async function sendActionDone(interaction, title, description) {
+  const container = new ContainerBuilder()
+    .setAccentColor(Colors.Green)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(`## ✅ ${title}`),
+      new TextDisplayBuilder().setContent(description),
+    );
+
+  await interaction.editReply({
+    components: [container],
+    flags: MessageFlags.IsComponentsV2,
+  });
 }

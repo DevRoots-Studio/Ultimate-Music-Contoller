@@ -29,32 +29,39 @@ export async function run({ interaction, client }) {
       });
     }
 
+    const options = [];
+    for (const sub of subscriptions) {
+      // Handle multi-bot subscriptions (SQLite/New Structure)
+      const bots = sub.bots || (sub.botId ? [{ botId: sub.botId }] : []);
+
+      for (const bot of bots) {
+        const botId = bot.bot_id || bot.botId;
+        if (!botId) continue;
+
+        const profile =
+          await mainController.botProfileManager.getBotProfile(botId);
+        const name = profile?.name || `Bot ${botId.slice(-4)}`;
+
+        options.push({
+          label: name,
+          description: `ID: ${botId} | Expires: ${new Date(
+            sub.end_date || sub.endDate,
+          ).toLocaleDateString()}`,
+          value: botId,
+          emoji: "🎵",
+        });
+      }
+    }
+
+    const totalBots = options.length;
     const container = new ContainerBuilder()
       .setAccentColor(Colors.Green)
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent("## 🤖 Music Bot Dashboard"),
         new TextDisplayBuilder().setContent(
-          `You have **${subscriptions.length}** active bots. Select one below to manage.`,
+          `You have **${totalBots}** active bots. Select one below to manage.`,
         ),
       );
-
-    const options = [];
-    for (const sub of subscriptions) {
-      // Get profile for name
-      const profile = await mainController.botProfileManager.getBotProfile(
-        sub.botId,
-      );
-      const name = profile.name || `Bot ${sub.botId.slice(-4)}`;
-
-      options.push({
-        label: name,
-        description: `ID: ${sub.botId} | Expires: ${new Date(
-          sub.endDate,
-        ).toLocaleDateString()}`,
-        value: sub.botId,
-        emoji: "🎵",
-      });
-    }
 
     const select = new StringSelectMenuBuilder()
       .setCustomId("dashboard_select_bot")
