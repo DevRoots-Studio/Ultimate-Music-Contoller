@@ -44,7 +44,7 @@
             "startDate": "2026-01-30T21:08:53.143Z",
             "endDate": "2026-02-27T21:08:53.143Z",
             "duration": "1mo",
-            "status": "active",
+            "status": "expired",
             "createdAt": "2026-01-30T21:08:53.145Z",
             "updatedAt": "2026-01-30T21:08:53.145Z"
         },
@@ -73,7 +73,7 @@
             "tempChannelId": null,
             "controlPanelImageUrl": null,
             "createdAt": "2026-02-08 17:45:26",
-            "updatedAt": "2026-02-20T19:13:19.504Z"
+            "updatedAt": "2026-02-26T00:18:12.138Z"
         },
         "1419713643687182477": {
             "botId": "1419713643687182477",
@@ -86,7 +86,7 @@
             "tempChannelId": null,
             "controlPanelImageUrl": null,
             "createdAt": "2026-02-08 17:45:26",
-            "updatedAt": "2026-02-20T19:13:18.431Z"
+            "updatedAt": "2026-02-26T00:18:12.159Z"
         },
         "1414333278097506324": {
             "botId": "1414333278097506324",
@@ -99,7 +99,7 @@
             "tempChannelId": null,
             "controlPanelImageUrl": null,
             "createdAt": "2026-02-08 17:45:26",
-            "updatedAt": "2026-02-20T19:13:18.475Z"
+            "updatedAt": "2026-02-28T18:21:00.324Z"
         },
         "1419717065274687508": {
             "botId": "1419717065274687508",
@@ -112,7 +112,7 @@
             "tempChannelId": null,
             "controlPanelImageUrl": null,
             "createdAt": "2026-02-08 17:45:26",
-            "updatedAt": "2026-02-20T19:13:18.462Z"
+            "updatedAt": "2026-02-26T00:18:10.945Z"
         },
         "1467600065190428675": {
             "botId": "1467600065190428675",
@@ -125,7 +125,7 @@
             "tempChannelId": null,
             "controlPanelImageUrl": null,
             "createdAt": "2026-02-08 17:45:26",
-            "updatedAt": "2026-02-20T19:13:18.449Z"
+            "updatedAt": "2026-02-26T00:18:12.154Z"
         },
         "1470120242452631563": {
             "botId": "1470120242452631563",
@@ -138,7 +138,7 @@
             "tempChannelId": null,
             "controlPanelImageUrl": null,
             "createdAt": "2026-02-08T18:28:05.516Z",
-            "updatedAt": "2026-02-20T19:13:18.457Z"
+            "updatedAt": "2026-02-26T00:18:12.164Z"
         },
         "1470120673199390750": {
             "botId": "1470120673199390750",
@@ -151,7 +151,7 @@
             "tempChannelId": null,
             "controlPanelImageUrl": null,
             "createdAt": "2026-02-11T12:48:15.362Z",
-            "updatedAt": "2026-02-20T19:13:18.480Z"
+            "updatedAt": "2026-02-26T00:18:12.167Z"
         }
     }
 }
