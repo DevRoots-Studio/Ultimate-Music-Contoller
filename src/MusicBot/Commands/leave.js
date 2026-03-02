@@ -10,7 +10,8 @@ export default {
     const userVoiceChannel = message.member?.voice?.channel;
 
     if (!userVoiceChannel) {
-      return message.reply("❌ | You need to be in a voice channel!");
+      // return message.reply("❌ | You need to be in a voice channel!");
+      return;
     }
 
     const userChannelId = userVoiceChannel.id;
@@ -54,7 +55,8 @@ export default {
             (await DatabaseService.get("subscriptions", "botProfiles")) || {};
           if (profiles[targetBot.config.botId]) {
             profiles[targetBot.config.botId].tempChannelId = null;
-            profiles[targetBot.config.botId].updatedAt = new Date().toISOString();
+            profiles[targetBot.config.botId].updatedAt =
+              new Date().toISOString();
             await DatabaseService.set("subscriptions", "botProfiles", profiles);
           }
         }
