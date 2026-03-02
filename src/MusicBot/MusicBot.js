@@ -9,6 +9,7 @@ import {
   Collection,
   ActivityType,
 } from "discord.js";
+import { getVoiceConnection } from "@discordjs/voice";
 import { DisTube } from "distube";
 import YouTubePlugin from "../shared/utils/YouTubePlugin.js";
 import logger from "../shared/utils/logger.js";
@@ -679,6 +680,18 @@ export class MusicBot {
     }
   }
 
+  /**
+   * Ensures the guild has no existing voice connection (DisTube or orphan)
+   * so that distube.voices.join() or distube.play() can succeed.
+   * Call before every join/play to avoid "not managed by DisTube" errors.
+   * @param {import("discord.js").Guild} guild
+   */
+  async ensureGuildVoiceReadyForJoin(guild) {
+    await this.distube.voices.leave(guild).catch(() => {});
+    const conn = getVoiceConnection(guild.id);
+    if (conn) conn.destroy();
+  }
+
   async _joinPersistentChannel() {
     const permChannelId = this.config.profile.permChannelId;
     if (!permChannelId) return;
@@ -698,6 +711,7 @@ export class MusicBot {
           `Joining persistent channel ${permChannelId}...`,
           this.loggerPrefix,
         );
+        await this.ensureGuildVoiceReadyForJoin(channel.guild);
         await this.distube.voices.join(channel);
       }
     } catch (error) {
@@ -741,6 +755,7 @@ export class MusicBot {
           `Rejoining target channel ${channelId}...`,
           this.loggerPrefix,
         );
+        await this.ensureGuildVoiceReadyForJoin(channel.guild);
         await this.distube.voices.join(channel);
       }
     } catch (error) {

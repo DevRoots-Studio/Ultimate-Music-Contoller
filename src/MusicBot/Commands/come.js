@@ -146,6 +146,7 @@ export default {
       selectedBot.config.profile.tempChannelId = userChannelId;
 
       // Join the channel (this triggers voiceStateUpdate immediately)
+      await selectedBot.ensureGuildVoiceReadyForJoin(message.guild);
       await selectedBot.distube.voices.join(targetChannel);
 
       // Save to database (SQL + JSON via BotProfileManager when available)

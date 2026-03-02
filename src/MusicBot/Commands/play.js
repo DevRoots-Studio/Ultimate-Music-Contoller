@@ -120,6 +120,7 @@ export default {
       `🔍 | Searching for \`${string}\`...`,
     );
     try {
+      await bot.ensureGuildVoiceReadyForJoin(message.guild);
       await bot.distube.play(channel, string, {
         member: message.member,
         textChannel: message.channel,

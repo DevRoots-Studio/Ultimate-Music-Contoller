@@ -77,6 +77,7 @@ export default {
           const permChannel =
             await targetBot.client.channels.fetch(permChannelId);
           if (permChannel && permChannel.isVoiceBased()) {
+            await targetBot.ensureGuildVoiceReadyForJoin(message.guild);
             await targetBot.distube.voices.join(permChannel);
             message.reply(
               `✅ | **${targetBot.client.user.username}** has returned to its permanent channel!`,
