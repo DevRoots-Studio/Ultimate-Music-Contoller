@@ -1448,6 +1448,211 @@ Week 4: Deployment
 
 ---
 
-**Document Version**: 1.0  
-**Last Updated**: 2026-02-08  
-**Status**: Ready for Implementation
+## Phase 7+: Post-Audit Domain Hardening & Features
+
+> This section captures additional implementation work identified in `docs/system-audit.md` after the initial multi-bot / SQLite migration. It focuses on aligning the live system with the core TODO architecture (stock, subscriptions, codes, runtime config, notifications, dashboard, and hardening).
+
+### 7.1 Stock / Inventory Domain Enhancements
+
+**Goal**: Make the token system explicit, safe, and self-healing while codifying the staff-only access model.
+
+- **7.1.1 Token status and subscription linkage**
+  - Add `status TEXT CHECK (status IN ('available','assigned','broken','disabled'))` to `tokens`.
+  - Add `subscription_id TEXT NULL REFERENCES subscriptions(id) ON DELETE SET NULL` to `tokens`.
+  - Migration:
+    - Map `(is_used, is_valid)` to `status`:
+      - `(0,1) → available`, `(1,1) → assigned`, `(*,0) → broken`.
+    - Backfill `subscription_id` by joining `tokens.used_by_bot_id` → `bots.subscription_id`.
+  - Update `TokenManager`:
+    - Use `status` instead of raw `is_used`/`is_valid` in queries.
+    - When assigning a token to a bot:
+      - Set `status = 'assigned'`, `used_by_bot_id = botId`, `subscription_id` from the bot’s subscription.
+    - When releasing/removing:
+      - Clear `used_by_bot_id` and `subscription_id`, set `status = 'available'` or `'disabled'` as appropriate.
+
+- **7.1.2 Auto-handling of broken tokens**
+  - In `TokenStockService.refreshTokens()`:
+    - For each token newly marked invalid:
+      - Resolve `used_by_bot_id` and corresponding `subscription`.
+      - Stop the bot via `SubControllerManager.stopBotInServer`.
+      - Optionally mark the bot as disabled in a bot-status field (or via audit only).
+    - Emit:
+      - Owner DM via `NotificationService` (e.g. “Bot X on server Y was stopped due to token failure”).
+      - Audit log with category `tokens` and action `Token Invalid – Bot Disabled`.
+
+- **7.1.3 Access model & diagnostics**
+  - Clarify in code/docs:
+    - `/tokens` and token stock operations are **owner/staff-only**.
+    - Regular users only affect stock indirectly through `/redeem` flows.
+  - Add `TokenManager.assertInvariants()` (or equivalent dev/admin command) to scan:
+    - `assigned` tokens without valid `used_by_bot_id`/`subscription_id`.
+    - Tokens referenced by `bots` but still `available`.
+  - Optional: `/tokens debug-check` (Owner-only) to run the invariant check and output a report.
+
+### 7.2 Subscription Domain: Freeze, Cancel, and Lifecycle
+
+**Goal**: Implement the full lifecycle described in the TODO (freeze, renew, cancel) on top of the existing multi-bot subscription model.
+
+- **7.2.1 Schema extensions**
+  - Add to `subscriptions`:
+    - `freeze_used INTEGER NOT NULL DEFAULT 0`.
+    - `freeze_started_at TEXT NULL`.
+    - `cancelled_at TEXT NULL`.
+  - Extend `SUBSCRIPTION_STATUS` and DB checks to include `cancelled`.
+
+- **7.2.2 Service methods (`SubscriptionManager`)**
+  - `freezeSubscription(idOrBotId)`:
+    - Preconditions: `status = active`, `freeze_used = 0`.
+    - Set `status = suspended`, set `freeze_started_at = datetime('now')`.
+    - Stop all bots in the subscription.
+    - Audit + notify owner via `NotificationService`.
+  - `unfreezeSubscription(idOrBotId)`:
+    - Compute elapsed freeze duration (now - `freeze_started_at`).
+    - Extend `end_date` by that duration.
+    - Set `status = active`, `freeze_used = 1`, `freeze_started_at = NULL`.
+    - Restart bots as appropriate.
+    - Audit + notify owner.
+  - `cancelSubscription(idOrBotId)` (soft cancel):
+    - Set `status = cancelled`, `cancelled_at = datetime('now')`.
+    - Stop all bots, but keep subscription row for history.
+    - Audit + notify owner.
+    - Reserve hard deletion for internal admin cleanup only.
+
+- **7.2.3 Discord commands / UI**
+  - Add owner-facing commands (or dashboard buttons) such as:
+    - `/subscription freeze <bot_or_sub>` and `/subscription unfreeze <bot_or_sub>`.
+    - `/subscription cancel <bot_or_sub>`.
+  - Enforce:
+    - Only `owner_id` (and later subscription admins) can invoke these.
+    - Clear user messaging for one-time freeze rules and current status.
+
+- **7.2.4 Renew & concurrency hardening**
+  - Keep `extendSubscription` as the single function mutating `end_date`.
+  - Implement a simple in-process lock (e.g. `SubscriptionLockManager`) keyed by `subscriptionId`:
+    - Wrap `validateAndUseLicense + extendSubscription` and future freeze/unfreeze operations.
+  - Audit all renewals with before/after `end_date` and code/actor metadata.
+
+### 7.3 Code System (Licenses) – Management & Visibility
+
+**Goal**: Turn the existing license system into a fully-managed “code system domain” with admin tools, user history, and notifications.
+
+- **7.3.1 Admin commands**
+  - `/show-codes` (Owner-only):
+    - Use `LicenseManager.getAllLicenses()` with filters (`status`, `created_by`, date).
+  - `/delete-code`:
+    - Wrap `LicenseManager.deleteLicense`.
+  - `/disable-code`:
+    - Wrap `LicenseManager.disableLicense`.
+
+- **7.3.2 User-facing history**
+  - `/redeem-history`:
+    - Query `license_usage` by `user_id`.
+    - Show which subscriptions were affected, when, and by how much (duration).
+
+- **7.3.3 Notifications & analytics**
+  - Extend `NotificationService` + `AuditManager`:
+    - Notify creators on:
+      - Code creation.
+      - Code exhaustion (`used_count == max_uses`).
+      - Code disabled.
+    - For clients:
+      - Optional DMs on successful redemption and on key failure reasons (limit reached, disabled, etc.).
+  - Optionally extend `license_usage` with:
+    - `time_extension_minutes INTEGER` to capture exact extension per redemption.
+
+### 7.4 Client Bot Runtime & Config Normalization
+
+**Goal**: Make configuration clearly scoped by `subscription_id` + `bot_id` + `server_id`, and remove remaining JSON as a primary data source.
+
+- **7.4.1 Remove JSON as source of truth**
+  - Refactor `BotProfileManager` and `MusicBot`:
+    - Stop using `DatabaseService` for profile reads/writes, except in transitional migration helpers.
+    - Keep JSON writes only as an optional backup/export.
+
+- **7.4.2 Unified config view**
+  - Introduce a helper (for debugging and internal usage) that builds a full config object:
+    - `{ subscriptionId, botId, serverId, prefix, panelChannelId, owners[], admins[], color, panelImage, ramadanModeEnabled }`.
+  - Use this helper in diagnostics and potentially in future API responses.
+
+- **7.4.3 Ownership & admins**
+  - Integrate `subscription_admins` table:
+    - Extend permission checks in `dashboardHandler` so admins can control bots and edit settings.
+    - Add `/subscription admin add/remove` commands (owner-only) if not already present.
+
+- **7.4.4 Optional panel color**
+  - Add `color` to `bot_profiles` (nullable).
+  - Use it as the accent color for per-bot dashboard containers where available.
+
+### 7.5 Notification Domain – Centralization & Event Model
+
+**Goal**: Centralize all notifications and make coverage complete across stock, subscriptions, codes, and runtime.
+
+- **7.5.1 Centralize DMs in `NotificationService`**
+  - Introduce new methods:
+    - `notifyStockAlert(type, data)`.
+    - `notifyCodeEvent(type, data)`.
+    - `notifyRuntimeEvent(type, data)`.
+  - Refactor `TokenStockService.notifyOwners` and any ad-hoc DM logic to call into `NotificationService` exclusively.
+
+- **7.5.2 Event types**
+  - Define a set of internal event types, for example:
+    - `STOCK_LOW`, `TOKEN_BROKEN`.
+    - `SUBSCRIPTION_CREATED`, `SUBSCRIPTION_EXPIRED`, `SUBSCRIPTION_FROZEN`, `SUBSCRIPTION_RENEWED`, `SUBSCRIPTION_CANCELLED`.
+    - `CODE_CREATED`, `CODE_REDEEMED`, `CODE_EXHAUSTED`, `CODE_DISABLED`.
+    - `BOT_STARTED`, `BOT_STOPPED`, `BOT_RESTARTED`, `BOT_ERROR`.
+  - Have domain services emit events to a central dispatcher that calls the appropriate `NotificationService` methods and `AuditManager.log`.
+
+- **7.5.3 Optional notification persistence**
+  - Add `notifications` table to capture key events for in-dashboard history:
+    - Columns: `id`, `type`, `user_id`, `owner_id`, `subscription_id`, `bot_id`, `server_id`, `details`, `created_at`, `read_at`.
+  - Use this as the backing store for future web/dashboard notification views.
+
+### 7.6 Dashboard & Future API
+
+**Goal**: Extend the current Discord dashboard toward the eventual SaaS dashboard/API.
+
+- **7.6.1 Discord dashboard enhancements**
+  - Add a subscription-focused view:
+    - `/subscriptions` command or extra mode in `/dashboard`:
+      - Shows per-subscription data: status, expiry, `max_bots`, current bot count, freeze status, admins.
+  - Add Freeze/Unfreeze buttons to the dashboard once the subscription freeze system is implemented.
+  - Surface key logs for a user’s own subscriptions (summarized view of `audit_logs`).
+
+- **7.6.2 HTTP API design (future)**
+  - Plan endpoints (backed by existing managers):
+    - `/api/subscriptions` – list/view/extend/freeze/cancel.
+    - `/api/bots` – start/stop/restart, view config.
+    - `/api/codes` – admin manage + client redeem/history.
+    - `/api/audit-logs`, `/api/notifications` – dashboard views.
+  - Reuse Discord-based ownership (`owner_id`, `subscription_admins`) via OAuth2 or a separate auth layer.
+
+### 7.7 System Hardening & Consistency Checks
+
+**Goal**: Ensure strong invariants, robust logging, and safe concurrent behavior across domains.
+
+- **7.7.1 Integrity check tool**
+  - Add an owner-only `/controller system check` (or similar) that:
+    - Verifies:
+      - No expired subscriptions with running bots.
+      - No orphaned bots/profiles/tokens.
+      - No tokens with inconsistent `status` vs `used_by_bot_id`/`subscription_id`.
+    - Outputs a summarized report and suggested fixes.
+
+- **7.7.2 Higher-level locks**
+  - Implement a small lock utility keyed by `subscriptionId` and by `code`:
+    - Use it in:
+      - Redeem flows (create + extend).
+      - Freeze/unfreeze.
+      - Any future “bulk” operations (e.g., multi-bot restart per subscription).
+
+- **7.7.3 Logging coverage**
+  - Review all critical flows and ensure they:
+    - Call `AuditManager.log` with consistent categories and details.
+    - Are optionally forwarded to `NotificationService.logToDiscord` where suitable.
+  - Fill gaps identified in `docs/system-audit.md` (e.g., freeze/renew once implemented, some stock and code operations).
+
+---
+
+**Document Version**: 1.1  
+**Last Updated**: 2026-03-04  
+**Status**: Extended with post-audit implementation plan (see Phase 7+)

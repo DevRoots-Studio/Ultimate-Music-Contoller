@@ -60,7 +60,7 @@ class TokenStockService {
 
         if (!isValid) {
           SQLiteService.run(
-            "UPDATE tokens SET is_valid = 0, last_validated_at = datetime('now') WHERE id = ?",
+            "UPDATE tokens SET is_valid = 0, status = 'broken', last_validated_at = datetime('now') WHERE id = ?",
             [tokenData.id],
           );
           invalidCount++;
@@ -68,6 +68,21 @@ class TokenStockService {
             `Token ${tokenData.client_id} marked as INVALID`,
             "TokenStockService",
           );
+
+          // If this token is currently assigned to a bot, proactively stop the bot
+          if (tokenData.used_by_bot_id) {
+            try {
+              await this.mainController.subControllerManager.stopBotInServer(
+                tokenData.used_by_bot_id,
+              );
+            } catch (err) {
+              logger.error(
+                `Failed to stop bot ${tokenData.used_by_bot_id} for broken token`,
+                "TokenStockService",
+                err,
+              );
+            }
+          }
         } else {
           SQLiteService.run(
             "UPDATE tokens SET last_validated_at = datetime('now') WHERE id = ?",
