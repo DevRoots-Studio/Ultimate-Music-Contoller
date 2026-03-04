@@ -11,7 +11,8 @@ export default {
     // Check if user is in a voice channel
     const userVoiceChannel = message.member?.voice?.channel;
     if (!userVoiceChannel) {
-      return message.reply("❌ | You need to be in a voice channel!");
+      // return message.reply("❌ | You need to be in a voice channel!");
+      return;
     }
 
     // Check bot permissions in the voice channel
@@ -145,11 +146,14 @@ export default {
       selectedBot.config.profile.tempChannelId = userChannelId;
 
       // Join the channel (this triggers voiceStateUpdate immediately)
+      await selectedBot.ensureGuildVoiceReadyForJoin(message.guild);
       await selectedBot.distube.voices.join(targetChannel);
 
       // Save to database (SQL + JSON via BotProfileManager when available)
       try {
-        if (typeof selectedBot.config.manager?.persistBotProfile === "function") {
+        if (
+          typeof selectedBot.config.manager?.persistBotProfile === "function"
+        ) {
           await selectedBot.config.manager.persistBotProfile(
             selectedBot.config.botId,
             { tempChannelId: userChannelId },

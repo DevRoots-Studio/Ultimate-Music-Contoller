@@ -7,6 +7,7 @@ export const SUBSCRIPTION_STATUS = {
   EXPIRED: "expired",
   SUSPENDED: "suspended",
   PENDING: "pending",
+  CANCELLED: "cancelled",
 };
 
 export const SUBCONTROLLER_STATUS = {
@@ -46,6 +47,19 @@ export const NOTIFICATION_TYPES = {
   SUBSCRIPTION_EXPIRING: "subscription_expiring",
   BOT_REMOVED: "bot_removed",
   SUBCONTROLLER_ERROR: "subcontroller_error",
+};
+
+/** Event types for notification/audit event bus and persistence */
+export const NOTIFICATION_EVENT_TYPES = {
+  STOCK_LOW: "STOCK_LOW",
+  TOKEN_BROKEN: "TOKEN_BROKEN",
+  SUBSCRIPTION_FROZEN: "SUBSCRIPTION_FROZEN",
+  SUBSCRIPTION_UNFROZEN: "SUBSCRIPTION_UNFROZEN",
+  SUBSCRIPTION_CANCELLED: "SUBSCRIPTION_CANCELLED",
+  CODE_CREATED: "CODE_CREATED",
+  CODE_REDEEMED: "CODE_REDEEMED",
+  CODE_EXHAUSTED: "CODE_EXHAUSTED",
+  BOT_RESTARTED: "BOT_RESTARTED",
 };
 
 export const LOG_LEVELS = {

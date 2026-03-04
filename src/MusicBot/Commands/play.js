@@ -12,7 +12,8 @@ export default {
     const { channel } = message.member.voice;
 
     if (!channel) {
-      return await message.reply("❌ | You need to be in a voice channel!");
+      // return await message.reply("❌ | You need to be in a voice channel!");
+      return;
     }
 
     const permissions = channel.permissionsFor(message.client.user);
@@ -119,6 +120,7 @@ export default {
       `🔍 | Searching for \`${string}\`...`,
     );
     try {
+      await bot.ensureGuildVoiceReadyForJoin(message.guild);
       await bot.distube.play(channel, string, {
         member: message.member,
         textChannel: message.channel,

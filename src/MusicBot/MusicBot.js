@@ -9,13 +9,13 @@ import {
   Collection,
   ActivityType,
 } from "discord.js";
+import { getVoiceConnection } from "@discordjs/voice";
 import { DisTube } from "distube";
 import YouTubePlugin from "../shared/utils/YouTubePlugin.js";
 import logger from "../shared/utils/logger.js";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
-import DatabaseService from "../shared/database/DatabaseService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -337,22 +337,20 @@ export class MusicBot {
       // Reset tempChannelId on startup (in memory and database)
       this.config.profile.tempChannelId = null;
 
-      // Persist reset to database (SQL + JSON via BotProfileManager when available)
+      // Persist reset to database via BotProfileManager (single source of truth)
       try {
-        if (typeof this.config.manager?.persistBotProfile === "function") {
-          await this.config.manager.persistBotProfile(this.config.botId, {
+        const botProfileManager =
+          this.config.manager?.subController?.mainController?.botProfileManager;
+        if (botProfileManager) {
+          await botProfileManager.updateBotProfile(this.config.botId, {
             tempChannelId: null,
           });
           logger.debug("Reset tempChannelId on startup", this.loggerPrefix);
         } else {
-          const profiles =
-            (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-          if (profiles[this.config.botId]) {
-            profiles[this.config.botId].tempChannelId = null;
-            profiles[this.config.botId].updatedAt = new Date().toISOString();
-            await DatabaseService.set("subscriptions", "botProfiles", profiles);
-            logger.debug("Reset tempChannelId on startup", this.loggerPrefix);
-          }
+          logger.warn(
+            "BotProfileManager unavailable; tempChannelId reset in memory only (DB may be stale)",
+            this.loggerPrefix,
+          );
         }
       } catch (err) {
         logger.warn(
@@ -679,6 +677,21 @@ export class MusicBot {
     }
   }
 
+  /**
+   * Ensures the guild has no existing voice connection (DisTube or orphan)
+   * so that distube.voices.join() or distube.play() can succeed.
+   * Call before every join/play to avoid "not managed by DisTube" errors.
+   * @param {import("discord.js").Guild} guild
+   */
+  async ensureGuildVoiceReadyForJoin(guild) {
+    const leaveResult = this.distube.voices.leave(guild);
+    if (leaveResult != null && typeof leaveResult.catch === "function") {
+      await leaveResult.catch(() => {});
+    }
+    const conn = getVoiceConnection(guild.id);
+    if (conn) conn.destroy();
+  }
+
   async _joinPersistentChannel() {
     const permChannelId = this.config.profile.permChannelId;
     if (!permChannelId) return;
@@ -698,6 +711,7 @@ export class MusicBot {
           `Joining persistent channel ${permChannelId}...`,
           this.loggerPrefix,
         );
+        await this.ensureGuildVoiceReadyForJoin(channel.guild);
         await this.distube.voices.join(channel);
       }
     } catch (error) {
@@ -741,6 +755,7 @@ export class MusicBot {
           `Rejoining target channel ${channelId}...`,
           this.loggerPrefix,
         );
+        await this.ensureGuildVoiceReadyForJoin(channel.guild);
         await this.distube.voices.join(channel);
       }
     } catch (error) {

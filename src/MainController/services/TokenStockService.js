@@ -60,7 +60,7 @@ class TokenStockService {
 
         if (!isValid) {
           SQLiteService.run(
-            "UPDATE tokens SET is_valid = 0, last_validated_at = datetime('now') WHERE id = ?",
+            "UPDATE tokens SET is_valid = 0, status = 'broken', last_validated_at = datetime('now') WHERE id = ?",
             [tokenData.id],
           );
           invalidCount++;
@@ -68,6 +68,21 @@ class TokenStockService {
             `Token ${tokenData.client_id} marked as INVALID`,
             "TokenStockService",
           );
+
+          // If this token is currently assigned to a bot, proactively stop the bot
+          if (tokenData.used_by_bot_id) {
+            try {
+              await this.mainController.subControllerManager.stopBotInServer(
+                tokenData.used_by_bot_id,
+              );
+            } catch (err) {
+              logger.error(
+                `Failed to stop bot ${tokenData.used_by_bot_id} for broken token`,
+                "TokenStockService",
+                err,
+              );
+            }
+          }
         } else {
           SQLiteService.run(
             "UPDATE tokens SET last_validated_at = datetime('now') WHERE id = ?",
@@ -129,45 +144,17 @@ class TokenStockService {
   }
 
   /**
-   * Notify system owners about stock issues
-   * @param {string} type
+   * Notify system owners about stock issues (delegates to NotificationService).
+   * @param {string} type - "LOW_STOCK" or "LOW_HEALTH"
    * @param {Object} data
    */
   async notifyOwners(type, data) {
     try {
-      const config = this.mainController.config;
-      const owners = config.PERMISSIONS?.OWNER_IDS || [];
-
-      let message = "";
-      if (type === "LOW_STOCK") {
-        message = `⚠️ **Low Token Stock Alert**\nOnly \`${data.available}\` tokens left in stock pool. Please add more!`;
-      } else if (type === "LOW_HEALTH") {
-        message = `⚠️ **Token Health Alert**\nFound \`${data.invalidCount}\` invalid tokens in stock. They have been disabled.`;
-      }
-
-      // for (const ownerId of owners) {
-      //   try {
-      //     const user = await this.mainController.client.users.fetch(ownerId);
-      //     if (user) await user.send(message);
-      //   } catch (err) {
-      //     logger.error(
-      //       `Failed to notify owner ${ownerId}`,
-      //       "TokenStockService",
-      //       err,
-      //     );
-      //   }
-      // }
-      if (owners[0]) {
-        try {
-          const user = await this.mainController.client.users.fetch(owners[0]);
-          if (user) await user.send(message);
-        } catch (err) {
-          logger.error(
-            `Failed to notify owner ${owners[0]}`,
-            "TokenStockService",
-            err,
-          );
-        }
+      if (this.mainController.notificationService) {
+        await this.mainController.notificationService.notifyStockAlert(
+          type,
+          data,
+        );
       }
     } catch (error) {
       logger.error("Failed to notify owners", "TokenStockService", error);

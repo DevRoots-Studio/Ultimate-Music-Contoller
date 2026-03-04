@@ -7,6 +7,7 @@ import {
 } from "discord.js";
 import logger from "../../shared/utils/logger.js";
 import Config from "../../config/config.js";
+import { NOTIFICATION_EVENT_TYPES } from "../../shared/utils/constants.js";
 
 export class NotificationService {
   constructor(mainController) {
@@ -60,6 +61,39 @@ export class NotificationService {
         error,
       );
       return false;
+    }
+  }
+
+  /**
+   * Optionally persist a notification to the notifications table (for future dashboard views).
+   * @private
+   */
+  async _persistNotification(type, payload) {
+    try {
+      const db = this.mainController?.sqliteService;
+      if (!db?.initialized || !db.tableExists?.("notifications")) return;
+      const details =
+        typeof payload.details === "object"
+          ? JSON.stringify(payload.details)
+          : payload.details || null;
+      db.run(
+        `INSERT INTO notifications (type, user_id, owner_id, subscription_id, bot_id, server_id, details)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          type,
+          payload.user_id ?? null,
+          payload.owner_id ?? null,
+          payload.subscription_id ?? null,
+          payload.bot_id ?? null,
+          payload.server_id ?? null,
+          details,
+        ],
+      );
+    } catch (e) {
+      logger.debug(
+        `Persist notification skipped: ${e?.message}`,
+        "NotificationService",
+      );
     }
   }
 
@@ -181,6 +215,216 @@ export class NotificationService {
         "NotificationService",
         error,
       );
+    }
+  }
+
+  async notifySubscriptionFrozen(botId, ownerId) {
+    try {
+      const bot = await this._getBotDetails(botId);
+
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Blue)
+        .addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems({
+            media: { url: bot.avatar },
+          }),
+        )
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `# 🧊 Subscription Frozen\nYour subscription for **${bot.name}** has been frozen.`,
+          ),
+          new TextDisplayBuilder().setContent(
+            "Bots have been stopped and remaining time will resume when you unfreeze.",
+          ),
+        );
+
+      await this._sendToUser(ownerId, container);
+      await this._persistNotification(
+        NOTIFICATION_EVENT_TYPES.SUBSCRIPTION_FROZEN,
+        {
+          owner_id: ownerId,
+          bot_id: botId,
+        },
+      );
+    } catch (error) {
+      logger.error(
+        "Failed to send subscription frozen notification",
+        "NotificationService",
+        error,
+      );
+    }
+  }
+
+  async notifySubscriptionUnfrozen(botId, ownerId, newEndDate) {
+    try {
+      const bot = await this._getBotDetails(botId);
+      const ts = Math.floor(new Date(newEndDate).getTime() / 1000);
+
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Green)
+        .addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems({
+            media: { url: bot.avatar },
+          }),
+        )
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `# 🔓 Subscription Unfrozen\nYour subscription for **${bot.name}** has been resumed.`,
+          ),
+          new TextDisplayBuilder().setContent(
+            `**New Expiry:** <t:${ts}:D>\nBots are now allowed to run again.`,
+          ),
+        );
+
+      await this._sendToUser(ownerId, container);
+      await this._persistNotification(
+        NOTIFICATION_EVENT_TYPES.SUBSCRIPTION_UNFROZEN,
+        {
+          owner_id: ownerId,
+          bot_id: botId,
+          details: { newEndDate },
+        },
+      );
+    } catch (error) {
+      logger.error(
+        "Failed to send subscription unfrozen notification",
+        "NotificationService",
+        error,
+      );
+    }
+  }
+
+  async notifySubscriptionCancelled(botId, ownerId) {
+    try {
+      const bot = await this._getBotDetails(botId);
+
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Red)
+        .addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems({
+            media: { url: bot.avatar },
+          }),
+        )
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `# 🚫 Subscription Cancelled\nYour subscription for **${bot.name}** has been cancelled.`,
+          ),
+          new TextDisplayBuilder().setContent(
+            "Bots in this subscription have been stopped. Contact support if this is unexpected.",
+          ),
+        );
+
+      await this._sendToUser(ownerId, container);
+      await this._persistNotification(
+        NOTIFICATION_EVENT_TYPES.SUBSCRIPTION_CANCELLED,
+        { owner_id: ownerId, bot_id: botId },
+      );
+    } catch (error) {
+      logger.error(
+        "Failed to send subscription cancelled notification",
+        "NotificationService",
+        error,
+      );
+    }
+  }
+
+  async notifyCodeCreated(creatorId, data) {
+    try {
+      const { code, duration, maxUses, maxBotsPerUse, note } = data;
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Green)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent("## License code created"),
+          new TextDisplayBuilder().setContent(
+            `**Code:** \`${code}\`\n**Duration:** \`${duration}\`\n**Max uses:** \`${maxUses}\`\n**Bots per use:** \`${maxBotsPerUse || 1}\`\n**Note:** ${note || "None"}`,
+          ),
+        );
+      await this._sendToUser(creatorId, container);
+    } catch (error) {
+      logger.error(
+        "Failed to send code created notification",
+        "NotificationService",
+        error,
+      );
+    }
+  }
+
+  async notifyCodeExhausted(code, creatorId) {
+    try {
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Yellow)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent("## License code exhausted"),
+          new TextDisplayBuilder().setContent(
+            `Code \`${code}\` has reached its maximum number of uses and is no longer redeemable.`,
+          ),
+        );
+      await this._sendToUser(creatorId, container);
+      await this._persistNotification(NOTIFICATION_EVENT_TYPES.CODE_EXHAUSTED, {
+        user_id: creatorId,
+        details: { code },
+      });
+    } catch (error) {
+      logger.error(
+        "Failed to send code exhausted notification",
+        "NotificationService",
+        error,
+      );
+    }
+  }
+
+  async notifyCodeRedeemFailed(userId, reason, code) {
+    try {
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Red)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent("## Redemption failed"),
+          new TextDisplayBuilder().setContent(
+            `Your attempt to redeem code \`${code}\` could not be completed.\n**Reason:** ${reason}`,
+          ),
+        );
+      await this._sendToUser(userId, container);
+    } catch (error) {
+      logger.error(
+        "Failed to send code redeem failed notification",
+        "NotificationService",
+        error,
+      );
+    }
+  }
+
+  /**
+   * Centralized stock alert: DM all system owners (replaces TokenStockService direct DMs).
+   * @param {string} type - e.g. "LOW_STOCK", "TOKEN_BROKEN" / "LOW_HEALTH"
+   * @param {Object} data - e.g. { available }, { invalidCount }
+   */
+  async notifyStockAlert(type, data) {
+    try {
+      const config = this.mainController?.config;
+      const owners = config?.PERMISSIONS?.OWNER_IDS || [];
+      if (owners.length === 0) return;
+
+      let message = "";
+      if (type === "LOW_STOCK") {
+        message = `⚠️ **Low Token Stock Alert**\nOnly \`${data.available}\` tokens left in stock pool. Please add more!`;
+      } else if (type === "LOW_HEALTH" || type === "TOKEN_BROKEN") {
+        message = `⚠️ **Token Health Alert**\nFound \`${data.invalidCount}\` invalid tokens in stock. They have been disabled.`;
+      } else {
+        message = `⚠️ **Stock Alert**\nType: \`${type}\`\n\`\`\`${JSON.stringify(data)}\`\`\``;
+      }
+
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Yellow)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent("## Stock / Token Alert"),
+          new TextDisplayBuilder().setContent(message),
+        );
+
+      for (const ownerId of owners) {
+        await this._sendToUser(ownerId, container).catch(() => {});
+      }
+    } catch (error) {
+      logger.error("Failed to send stock alert", "NotificationService", error);
     }
   }
 

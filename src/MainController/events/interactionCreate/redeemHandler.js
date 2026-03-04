@@ -85,6 +85,22 @@ export default async function (interaction, client) {
         );
         await interaction.showModal(modal);
       } catch (error) {
+        await mainController.auditManager.log({
+          category: "redeems",
+          action: "Redeem validation failed",
+          userId: interaction.user.id,
+          status: "failed",
+          details: { code, reason: error.message },
+        });
+        if (mainController.notificationService) {
+          mainController.notificationService
+            .notifyCodeRedeemFailed(
+              interaction.user.id,
+              error.message,
+              code,
+            )
+            .catch(() => {});
+        }
         return interaction.reply({
           content: `❌ **Validation Error:** ${error.message}`,
           flags: MessageFlags.Ephemeral,
@@ -411,6 +427,22 @@ export default async function (interaction, client) {
         });
       } catch (error) {
         logger.error("Redeem extend failed", "redeemHandler", error);
+        await mainController.auditManager.log({
+          category: "redeems",
+          action: "Redeem extend failed",
+          userId: interaction.user.id,
+          status: "failed",
+          details: { code, subId, reason: error.message },
+        });
+        if (mainController.notificationService) {
+          mainController.notificationService
+            .notifyCodeRedeemFailed(
+              interaction.user.id,
+              error.message,
+              code,
+            )
+            .catch(() => {});
+        }
         await interaction.editReply(`❌ **Error:** ${error.message}`);
       }
     }
