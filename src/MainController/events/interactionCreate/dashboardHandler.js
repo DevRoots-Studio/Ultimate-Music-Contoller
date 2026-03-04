@@ -645,13 +645,13 @@ async function handleEditSubmit(interaction, mainController, botId) {
 
   try {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
-    if (sub) {
-      const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
-        sub.id,
-        interaction.user.id,
-      );
-      if (!allowed) throw new Error("Not your bot");
-    }
+    if (!sub) throw new Error("Subscription not found");
+    const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
+      sub.id,
+      interaction.user.id,
+    );
+    if (!allowed) throw new Error("Not your bot");
+
     const name = interaction.fields.getTextInputValue("name");
     const avatarUrl = interaction.fields.getTextInputValue("avatarUrl");
     const activity = interaction.fields.getTextInputValue("activity");
@@ -800,13 +800,13 @@ async function handleUpdateTokenSubmit(interaction, mainController, botId) {
 
   try {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
-    if (sub) {
-      const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
-        sub.id,
-        interaction.user.id,
-      );
-      if (!allowed) throw new Error("Not your bot");
-    }
+    if (!sub) throw new Error("Subscription not found");
+    const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
+      sub.id,
+      interaction.user.id,
+    );
+    if (!allowed) throw new Error("Not your bot");
+
     const token = interaction.fields.getTextInputValue("token");
     const newBotId = interaction.fields.getTextInputValue("newBotId");
 
