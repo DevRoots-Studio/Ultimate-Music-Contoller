@@ -346,6 +346,11 @@ export class MusicBot {
             tempChannelId: null,
           });
           logger.debug("Reset tempChannelId on startup", this.loggerPrefix);
+        } else {
+          logger.warn(
+            "BotProfileManager unavailable; tempChannelId reset in memory only (DB may be stale)",
+            this.loggerPrefix,
+          );
         }
       } catch (err) {
         logger.warn(

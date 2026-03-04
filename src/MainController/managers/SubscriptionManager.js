@@ -585,8 +585,8 @@ export class SubscriptionManager {
         const subs = SQLiteService.all(
           `SELECT DISTINCT s.* FROM subscriptions s
            LEFT JOIN subscription_admins a ON a.subscription_id = s.id AND a.user_id = ?
-           WHERE s.owner_id = ? OR a.user_id IS NOT NULL`,
-          [ownerId, ownerId],
+           WHERE s.owner_id = ? OR (a.subscription_id IS NOT NULL AND a.user_id = ?)`,
+          [ownerId, ownerId, ownerId],
         );
         for (const sub of subs) {
           sub.bots = SQLiteService.all(

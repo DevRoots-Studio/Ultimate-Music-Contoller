@@ -239,10 +239,13 @@ export class NotificationService {
         );
 
       await this._sendToUser(ownerId, container);
-      await this._persistNotification(NOTIFICATION_EVENT_TYPES.SUBSCRIPTION_FROZEN, {
-        owner_id: ownerId,
-        bot_id: botId,
-      });
+      await this._persistNotification(
+        NOTIFICATION_EVENT_TYPES.SUBSCRIPTION_FROZEN,
+        {
+          owner_id: ownerId,
+          bot_id: botId,
+        },
+      );
     } catch (error) {
       logger.error(
         "Failed to send subscription frozen notification",
@@ -274,11 +277,14 @@ export class NotificationService {
         );
 
       await this._sendToUser(ownerId, container);
-      await this._persistNotification(NOTIFICATION_EVENT_TYPES.SUBSCRIPTION_UNFROZEN, {
-        owner_id: ownerId,
-        bot_id: botId,
-        details: { newEndDate },
-      });
+      await this._persistNotification(
+        NOTIFICATION_EVENT_TYPES.SUBSCRIPTION_UNFROZEN,
+        {
+          owner_id: ownerId,
+          bot_id: botId,
+          details: { newEndDate },
+        },
+      );
     } catch (error) {
       logger.error(
         "Failed to send subscription unfrozen notification",
@@ -309,6 +315,10 @@ export class NotificationService {
         );
 
       await this._sendToUser(ownerId, container);
+      await this._persistNotification(
+        NOTIFICATION_EVENT_TYPES.SUBSCRIPTION_CANCELLED,
+        { owner_id: ownerId, bot_id: botId },
+      );
     } catch (error) {
       logger.error(
         "Failed to send subscription cancelled notification",
@@ -414,11 +424,7 @@ export class NotificationService {
         await this._sendToUser(ownerId, container).catch(() => {});
       }
     } catch (error) {
-      logger.error(
-        "Failed to send stock alert",
-        "NotificationService",
-        error,
-      );
+      logger.error("Failed to send stock alert", "NotificationService", error);
     }
   }
 
