@@ -2,6 +2,8 @@ import {
   SlashCommandBuilder,
   ActionRowBuilder,
   StringSelectMenuBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   MessageFlags,
   ContainerBuilder,
   Colors,
@@ -31,7 +33,6 @@ export async function run({ interaction, client }) {
 
     const options = [];
     for (const sub of subscriptions) {
-      // Handle multi-bot subscriptions (SQLite/New Structure)
       const bots = sub.bots || (sub.botId ? [{ botId: sub.botId }] : []);
 
       for (const bot of bots) {
@@ -59,7 +60,7 @@ export async function run({ interaction, client }) {
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent("## 🤖 Music Bot Dashboard"),
         new TextDisplayBuilder().setContent(
-          `You have **${totalBots}** active bots. Select one below to manage.`,
+          `You have **${totalBots}** active bots. Select one below to manage, or view by subscription.`,
         ),
       );
 
@@ -68,9 +69,18 @@ export async function run({ interaction, client }) {
       .setPlaceholder("Select a bot to manage")
       .addOptions(options);
 
+    const viewSubsButton = new ButtonBuilder()
+      .setCustomId("dash_view_subs")
+      .setLabel("View by subscription")
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji("📋");
+
     container
       .addSeparatorComponents(new SeparatorBuilder())
-      .addActionRowComponents(new ActionRowBuilder().addComponents(select));
+      .addActionRowComponents(new ActionRowBuilder().addComponents(select))
+      .addActionRowComponents(
+        new ActionRowBuilder().addComponents(viewSubsButton),
+      );
 
     await interaction.editReply({
       components: [container],

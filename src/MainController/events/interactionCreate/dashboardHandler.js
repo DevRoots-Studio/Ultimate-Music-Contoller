@@ -35,6 +35,14 @@ export default async function (interaction, client) {
     await showBotControls(interaction, mainController, botId);
   }
 
+  if (
+    interaction.isStringSelectMenu() &&
+    customId === "dashboard_select_sub"
+  ) {
+    const subId = interaction.values[0];
+    await showSubscriptionView(interaction, mainController, subId);
+  }
+
   // === BUTTON CONTROLS ===
   if (interaction.isButton()) {
     if (customId.startsWith("dash_start_")) {
@@ -92,6 +100,76 @@ export default async function (interaction, client) {
     if (customId === "dash_refresh") {
       // Just re-render
       await interaction.deferUpdate();
+    }
+    if (customId.startsWith("dash_freeze_sub_")) {
+      const subId = customId.replace("dash_freeze_sub_", "");
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      try {
+        await mainController.subscriptionManager.freezeSubscription(subId);
+        await interaction.editReply(
+          "🧊 Subscription has been frozen. Bots have been stopped and time is paused.",
+        );
+      } catch (e) {
+        await interaction.editReply(`❌ ${e.message}`);
+      }
+    }
+    if (customId.startsWith("dash_unfreeze_sub_")) {
+      const subId = customId.replace("dash_unfreeze_sub_", "");
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      try {
+        await mainController.subscriptionManager.unfreezeSubscription(subId);
+        await interaction.editReply(
+          "🔓 Subscription has been unfrozen. Time has resumed and bots are restarting.",
+        );
+      } catch (e) {
+        await interaction.editReply(`❌ ${e.message}`);
+      }
+    }
+    if (customId.startsWith("dash_renew_hint_")) {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await interaction.editReply(
+        "🎫 **Renew with a license code:** Use `/redeem` with your code, then choose **Extend Subscription** and select this subscription.",
+      );
+    }
+    if (customId === "dash_view_subs") {
+      await interaction.deferUpdate();
+      const userId = interaction.user.id;
+      const subscriptions =
+        await mainController.subscriptionManager.getUserSubscriptions(userId);
+      const subOptions = subscriptions.map((sub) => {
+        const botCount = (sub.bots || []).length || (sub.botId ? 1 : 0);
+        const maxBots = sub.max_bots ?? sub.maxBots ?? 1;
+        const frozen =
+          (sub.status || "").toLowerCase() === "suspended" &&
+          (sub.freeze_started_at || sub.freezeStartedAt);
+        return {
+          label: sub.id.substring(0, 25) + (sub.id.length > 25 ? "…" : ""),
+          description: `Bots: ${botCount}/${maxBots} | ${frozen ? "Frozen" : sub.status} | Exp: ${new Date(sub.end_date || sub.endDate).toLocaleDateString()}`,
+          value: sub.id,
+          emoji: frozen ? "🧊" : "📋",
+        };
+      });
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Blurple)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent("## 📋 Subscriptions"),
+          new TextDisplayBuilder().setContent(
+            "Select a subscription to view details and freeze/unfreeze/renew.",
+          ),
+        )
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addActionRowComponents(
+          new ActionRowBuilder().addComponents(
+            new StringSelectMenuBuilder()
+              .setCustomId("dashboard_select_sub")
+              .setPlaceholder("Select a subscription")
+              .addOptions(subOptions),
+          ),
+        );
+      await interaction.editReply({
+        components: [container],
+        flags: MessageFlags.IsComponentsV2,
+      });
     }
   }
 
@@ -212,6 +290,47 @@ Use the buttons below to control this bot.
     );
   }
 
+  const isFrozen =
+    (sub.status || "").toLowerCase() === "suspended" &&
+    (sub.freeze_started_at || sub.freezeStartedAt);
+  const canFreezeUnfreeze =
+    (sub.owner_id || sub.ownerId) === interaction.user.id ||
+    (await mainController.subscriptionManager.isOwnerOrAdmin(
+      sub.id,
+      interaction.user.id,
+    ));
+
+  const actionRow3 = new ActionRowBuilder();
+  if (canFreezeUnfreeze) {
+    if (isFrozen) {
+      actionRow3.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`dash_unfreeze_sub_${sub.id}`)
+          .setLabel("Unfreeze Subscription")
+          .setStyle(ButtonStyle.Success)
+          .setEmoji("🔓"),
+      );
+    } else {
+      actionRow3.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`dash_freeze_sub_${sub.id}`)
+          .setLabel("Freeze Subscription")
+          .setStyle(ButtonStyle.Secondary)
+          .setEmoji("🧊"),
+      );
+    }
+    actionRow3.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`dash_renew_hint_${sub.id}`)
+        .setLabel("Renew via Code")
+        .setStyle(ButtonStyle.Secondary)
+        .setEmoji("🎫"),
+    );
+  }
+  if (actionRow3.components.length > 0) {
+    container.addActionRowComponents(actionRow3);
+  }
+
   container.addActionRowComponents(actionRow2);
 
   await interaction.editReply({
@@ -227,8 +346,12 @@ async function handleBotAction(interaction, mainController, botId, action) {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (!sub) throw new Error("Subscription not found");
 
-    const ownerId = sub.owner_id || sub.ownerId;
-    if (ownerId !== interaction.user.id) throw new Error("Not your bot");
+    const allowed =
+      await mainController.subscriptionManager.isOwnerOrAdmin(
+        sub.id,
+        interaction.user.id,
+      );
+    if (!allowed) throw new Error("Not your bot");
 
     const serverId = sub.server_id || sub.serverId;
     if (action === "START") {
@@ -455,6 +578,15 @@ async function handleEditSubmit(interaction, mainController, botId) {
   const profile = await mainController.botProfileManager.getBotProfile(botId);
 
   try {
+    const sub = await mainController.subscriptionManager.getSubscription(botId);
+    if (sub) {
+      const allowed =
+        await mainController.subscriptionManager.isOwnerOrAdmin(
+          sub.id,
+          interaction.user.id,
+        );
+      if (!allowed) throw new Error("Not your bot");
+    }
     const name = interaction.fields.getTextInputValue("name");
     const avatarUrl = interaction.fields.getTextInputValue("avatarUrl");
     const activity = interaction.fields.getTextInputValue("activity");
@@ -498,6 +630,12 @@ async function handleEditSettingsSubmit(interaction, mainController, botId) {
   try {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (!sub) throw new Error("Subscription not found");
+    const allowed =
+      await mainController.subscriptionManager.isOwnerOrAdmin(
+        sub.id,
+        interaction.user.id,
+      );
+    if (!allowed) throw new Error("Not your bot");
 
     let permChannelId = null;
     try {
@@ -597,6 +735,15 @@ async function handleUpdateTokenSubmit(interaction, mainController, botId) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   try {
+    const sub = await mainController.subscriptionManager.getSubscription(botId);
+    if (sub) {
+      const allowed =
+        await mainController.subscriptionManager.isOwnerOrAdmin(
+          sub.id,
+          interaction.user.id,
+        );
+      if (!allowed) throw new Error("Not your bot");
+    }
     const token = interaction.fields.getTextInputValue("token");
     const newBotId = interaction.fields.getTextInputValue("newBotId");
 
