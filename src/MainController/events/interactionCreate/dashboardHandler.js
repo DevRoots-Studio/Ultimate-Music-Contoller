@@ -35,10 +35,7 @@ export default async function (interaction, client) {
     await showBotControls(interaction, mainController, botId);
   }
 
-  if (
-    interaction.isStringSelectMenu() &&
-    customId === "dashboard_select_sub"
-  ) {
+  if (interaction.isStringSelectMenu() && customId === "dashboard_select_sub") {
     const subId = interaction.values[0];
     await showSubscriptionView(interaction, mainController, subId);
   }
@@ -188,6 +185,76 @@ export default async function (interaction, client) {
       await handleUpdateTokenSubmit(interaction, mainController, botId);
     }
   }
+}
+
+async function showSubscriptionView(interaction, mainController, subId) {
+  await interaction.deferUpdate();
+
+  const sub = await mainController.subscriptionManager.getSubscription(subId);
+  if (!sub) {
+    return interaction.editReply({
+      content: "❌ Subscription not found!",
+      components: [],
+    });
+  }
+
+  const botCount = (sub.bots || []).length || (sub.botId ? 1 : 0);
+  const maxBots = sub.max_bots ?? sub.maxBots ?? 1;
+  const frozen =
+    (sub.status || "").toLowerCase() === "suspended" &&
+    (sub.freeze_started_at || sub.freezeStartedAt);
+  const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
+    sub.id,
+    interaction.user.id,
+  );
+
+  const container = new ContainerBuilder()
+    .setAccentColor(Colors.Blurple)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(`## Subscription: \`${sub.id}\``),
+      new TextDisplayBuilder().setContent(
+        `**Status:** ${(sub.status || "").toUpperCase()}\n` +
+          `**Expires:** <t:${Math.floor(new Date(sub.end_date || sub.endDate).getTime() / 1000)}:R>\n` +
+          `**Bots:** ${botCount} / ${maxBots}\n` +
+          `**Freeze:** ${frozen ? "🧊 Frozen" : "Active"}\n` +
+          `**Server:** \`${sub.server_id || sub.serverId}\``,
+      ),
+    )
+    .addSeparatorComponents(new SeparatorBuilder());
+
+  if (allowed) {
+    const row = new ActionRowBuilder();
+    if (frozen) {
+      row.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`dash_unfreeze_sub_${sub.id}`)
+          .setLabel("Unfreeze Subscription")
+          .setStyle(ButtonStyle.Success)
+          .setEmoji("🔓"),
+      );
+    } else {
+      row.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`dash_freeze_sub_${sub.id}`)
+          .setLabel("Freeze Subscription")
+          .setStyle(ButtonStyle.Secondary)
+          .setEmoji("🧊"),
+      );
+    }
+    row.addComponents(
+      new ButtonBuilder()
+        .setCustomId(`dash_renew_hint_${sub.id}`)
+        .setLabel("Renew via Code")
+        .setStyle(ButtonStyle.Secondary)
+        .setEmoji("🎫"),
+    );
+    container.addActionRowComponents(row);
+  }
+
+  await interaction.editReply({
+    components: [container],
+    flags: MessageFlags.IsComponentsV2,
+  });
 }
 
 async function showBotControls(interaction, mainController, botId) {
@@ -346,11 +413,10 @@ async function handleBotAction(interaction, mainController, botId, action) {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (!sub) throw new Error("Subscription not found");
 
-    const allowed =
-      await mainController.subscriptionManager.isOwnerOrAdmin(
-        sub.id,
-        interaction.user.id,
-      );
+    const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
+      sub.id,
+      interaction.user.id,
+    );
     if (!allowed) throw new Error("Not your bot");
 
     const serverId = sub.server_id || sub.serverId;
@@ -580,11 +646,10 @@ async function handleEditSubmit(interaction, mainController, botId) {
   try {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (sub) {
-      const allowed =
-        await mainController.subscriptionManager.isOwnerOrAdmin(
-          sub.id,
-          interaction.user.id,
-        );
+      const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
+        sub.id,
+        interaction.user.id,
+      );
       if (!allowed) throw new Error("Not your bot");
     }
     const name = interaction.fields.getTextInputValue("name");
@@ -630,11 +695,10 @@ async function handleEditSettingsSubmit(interaction, mainController, botId) {
   try {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (!sub) throw new Error("Subscription not found");
-    const allowed =
-      await mainController.subscriptionManager.isOwnerOrAdmin(
-        sub.id,
-        interaction.user.id,
-      );
+    const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
+      sub.id,
+      interaction.user.id,
+    );
     if (!allowed) throw new Error("Not your bot");
 
     let permChannelId = null;
@@ -737,11 +801,10 @@ async function handleUpdateTokenSubmit(interaction, mainController, botId) {
   try {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (sub) {
-      const allowed =
-        await mainController.subscriptionManager.isOwnerOrAdmin(
-          sub.id,
-          interaction.user.id,
-        );
+      const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
+        sub.id,
+        interaction.user.id,
+      );
       if (!allowed) throw new Error("Not your bot");
     }
     const token = interaction.fields.getTextInputValue("token");
