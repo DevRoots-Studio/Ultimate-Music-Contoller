@@ -941,7 +941,7 @@ export class SubscriptionManager {
       if (jsonIndex !== -1) {
         jsonSubs[jsonIndex].status = SUBSCRIPTION_STATUS.SUSPENDED;
         jsonSubs[jsonIndex].freezeStartedAt = nowIso;
-        jsonSubs[jsonIndex].freezeUsed = 0;
+        // Do not set freezeUsed here: it stays 0 until unfreeze sets it to 1 (one-time freeze).
         await DatabaseService.set("subscriptions", "list", jsonSubs);
       }
 
