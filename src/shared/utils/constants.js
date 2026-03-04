@@ -7,6 +7,7 @@ export const SUBSCRIPTION_STATUS = {
   EXPIRED: "expired",
   SUSPENDED: "suspended",
   PENDING: "pending",
+  CANCELLED: "cancelled",
 };
 
 export const SUBCONTROLLER_STATUS = {

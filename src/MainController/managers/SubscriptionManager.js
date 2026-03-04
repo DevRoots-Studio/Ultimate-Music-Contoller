@@ -485,6 +485,14 @@ export class SubscriptionManager {
         };
       }
 
+      if (subscription.status === SUBSCRIPTION_STATUS.CANCELLED) {
+        return {
+          valid: false,
+          reason: "cancelled",
+          subscription,
+        };
+      }
+
       const endDate = subscription.end_date || subscription.endDate;
       if (isExpired(endDate)) {
         return {
@@ -1087,7 +1095,7 @@ export class SubscriptionManager {
           `UPDATE subscriptions 
            SET status = ?, cancelled_at = ?, updated_at = datetime('now')
            WHERE id = ?`,
-          [SUBSCRIPTION_STATUS.SUSPENDED, nowIso, sub.id],
+          [SUBSCRIPTION_STATUS.CANCELLED, nowIso, sub.id],
         );
       }
 
@@ -1098,7 +1106,7 @@ export class SubscriptionManager {
         (s) => s.id === sub.id || s.botId === sub.botId,
       );
       if (jsonIndex !== -1) {
-        jsonSubs[jsonIndex].status = SUBSCRIPTION_STATUS.SUSPENDED;
+        jsonSubs[jsonIndex].status = SUBSCRIPTION_STATUS.CANCELLED;
         jsonSubs[jsonIndex].cancelledAt = nowIso;
         await DatabaseService.set("subscriptions", "list", jsonSubs);
       }
