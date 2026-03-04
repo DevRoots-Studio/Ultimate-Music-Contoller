@@ -144,45 +144,17 @@ class TokenStockService {
   }
 
   /**
-   * Notify system owners about stock issues
-   * @param {string} type
+   * Notify system owners about stock issues (delegates to NotificationService).
+   * @param {string} type - "LOW_STOCK" or "LOW_HEALTH"
    * @param {Object} data
    */
   async notifyOwners(type, data) {
     try {
-      const config = this.mainController.config;
-      const owners = config.PERMISSIONS?.OWNER_IDS || [];
-
-      let message = "";
-      if (type === "LOW_STOCK") {
-        message = `⚠️ **Low Token Stock Alert**\nOnly \`${data.available}\` tokens left in stock pool. Please add more!`;
-      } else if (type === "LOW_HEALTH") {
-        message = `⚠️ **Token Health Alert**\nFound \`${data.invalidCount}\` invalid tokens in stock. They have been disabled.`;
-      }
-
-      // for (const ownerId of owners) {
-      //   try {
-      //     const user = await this.mainController.client.users.fetch(ownerId);
-      //     if (user) await user.send(message);
-      //   } catch (err) {
-      //     logger.error(
-      //       `Failed to notify owner ${ownerId}`,
-      //       "TokenStockService",
-      //       err,
-      //     );
-      //   }
-      // }
-      if (owners[0]) {
-        try {
-          const user = await this.mainController.client.users.fetch(owners[0]);
-          if (user) await user.send(message);
-        } catch (err) {
-          logger.error(
-            `Failed to notify owner ${owners[0]}`,
-            "TokenStockService",
-            err,
-          );
-        }
+      if (this.mainController.notificationService) {
+        await this.mainController.notificationService.notifyStockAlert(
+          type,
+          data,
+        );
       }
     } catch (error) {
       logger.error("Failed to notify owners", "TokenStockService", error);
