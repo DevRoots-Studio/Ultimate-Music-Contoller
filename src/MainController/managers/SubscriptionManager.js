@@ -300,8 +300,7 @@ export class SubscriptionManager {
    * @param {string} addedBy - Discord user ID of who added them
    */
   async addAdmin(subscriptionId, userId, addedBy) {
-    if (!SQLiteService.initialized)
-      throw new Error("SQLite not initialized.");
+    if (!SQLiteService.initialized) throw new Error("SQLite not initialized.");
     const sub = await this.getSubscription(subscriptionId);
     if (!sub) throw new Error("Subscription not found.");
     if ((sub.owner_id || sub.ownerId) === userId)
@@ -322,8 +321,7 @@ export class SubscriptionManager {
    * @param {string} userId - Discord user ID to remove
    */
   async removeAdmin(subscriptionId, userId) {
-    if (!SQLiteService.initialized)
-      throw new Error("SQLite not initialized.");
+    if (!SQLiteService.initialized) throw new Error("SQLite not initialized.");
     SQLiteService.run(
       "DELETE FROM subscription_admins WHERE subscription_id = ? AND user_id = ?",
       [subscriptionId, userId],
@@ -344,9 +342,7 @@ export class SubscriptionManager {
     const sub = await this.getSubscription(botId);
     if (!sub) return null;
     const botRow =
-      (sub.bots || []).find(
-        (b) => (b.bot_id || b.botId) === botId,
-      ) || null;
+      (sub.bots || []).find((b) => (b.bot_id || b.botId) === botId) || null;
     const profile =
       (await this.mainController.botProfileManager?.getBotProfile(botId)) ||
       null;
@@ -732,8 +728,7 @@ export class SubscriptionManager {
         list = subscriptions
           .filter(
             (s) =>
-              s.status === SUBSCRIPTION_STATUS.ACTIVE &&
-              !isExpired(s.endDate),
+              s.status === SUBSCRIPTION_STATUS.ACTIVE && !isExpired(s.endDate),
           )
           .map((s) => ({
             botId: s.botId,
@@ -953,11 +948,13 @@ export class SubscriptionManager {
 
       // Notify owner (use first bot as visual anchor)
       const botIdForNotification = sub.bots?.[0]?.bot_id || sub.botId;
-      if (botIdForNotification) {
-        await this.mainController.notificationService.notifySubscriptionFrozen(
-          botIdForNotification,
-          sub.owner_id || sub.ownerId,
-        );
+      if (botIdForNotification && this.mainController.notificationService) {
+        await this.mainController.notificationService
+          .notifySubscriptionFrozen(
+            botIdForNotification,
+            sub.owner_id || sub.ownerId,
+          )
+          .catch(() => {});
       }
 
       await this.mainController.auditManager.log({
@@ -1000,7 +997,10 @@ export class SubscriptionManager {
       // Calculate how long the subscription has been frozen
       const freezeStartDate = new Date(freezeStarted);
       const now = new Date();
-      const freezeDurationMs = Math.max(0, now.getTime() - freezeStartDate.getTime());
+      const freezeDurationMs = Math.max(
+        0,
+        now.getTime() - freezeStartDate.getTime(),
+      );
 
       const currentEnd = new Date(sub.end_date || sub.endDate);
       const newEnd = new Date(currentEnd.getTime() + freezeDurationMs);
@@ -1032,7 +1032,8 @@ export class SubscriptionManager {
       const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
       for (const bot of bots) {
         const botId = bot.bot_id || bot.botId;
-        const serverId = bot.server_id || bot.serverId || sub.server_id || sub.serverId;
+        const serverId =
+          bot.server_id || bot.serverId || sub.server_id || sub.serverId;
         await this.mainController.subControllerManager.startBotInServer(
           botId,
           serverId,
@@ -1043,12 +1044,14 @@ export class SubscriptionManager {
       logger.info(`Subscription ${sub.id} unfrozen`, "SubscriptionManager");
 
       const botIdForNotification = sub.bots?.[0]?.bot_id || sub.botId;
-      if (botIdForNotification) {
-        await this.mainController.notificationService.notifySubscriptionUnfrozen(
-          botIdForNotification,
-          sub.owner_id || sub.ownerId,
-          newEnd.toISOString(),
-        );
+      if (botIdForNotification && this.mainController.notificationService) {
+        await this.mainController.notificationService
+          .notifySubscriptionUnfrozen(
+            botIdForNotification,
+            sub.owner_id || sub.ownerId,
+            newEnd.toISOString(),
+          )
+          .catch(() => {});
       }
 
       await this.mainController.auditManager.log({
@@ -1111,11 +1114,13 @@ export class SubscriptionManager {
       logger.info(`Subscription ${sub.id} cancelled`, "SubscriptionManager");
 
       const botIdForNotification = sub.bots?.[0]?.bot_id || sub.botId;
-      if (botIdForNotification) {
-        await this.mainController.notificationService.notifySubscriptionCancelled(
-          botIdForNotification,
-          sub.owner_id || sub.ownerId,
-        );
+      if (botIdForNotification && this.mainController.notificationService) {
+        await this.mainController.notificationService
+          .notifySubscriptionCancelled(
+            botIdForNotification,
+            sub.owner_id || sub.ownerId,
+          )
+          .catch(() => {});
       }
 
       await this.mainController.auditManager.log({
