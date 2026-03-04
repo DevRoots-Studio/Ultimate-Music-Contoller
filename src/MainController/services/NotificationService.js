@@ -184,6 +184,97 @@ export class NotificationService {
     }
   }
 
+  async notifySubscriptionFrozen(botId, ownerId) {
+    try {
+      const bot = await this._getBotDetails(botId);
+
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Blue)
+        .addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems({
+            media: { url: bot.avatar },
+          }),
+        )
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `# 🧊 Subscription Frozen\nYour subscription for **${bot.name}** has been frozen.`,
+          ),
+          new TextDisplayBuilder().setContent(
+            "Bots have been stopped and remaining time will resume when you unfreeze.",
+          ),
+        );
+
+      await this._sendToUser(ownerId, container);
+    } catch (error) {
+      logger.error(
+        "Failed to send subscription frozen notification",
+        "NotificationService",
+        error,
+      );
+    }
+  }
+
+  async notifySubscriptionUnfrozen(botId, ownerId, newEndDate) {
+    try {
+      const bot = await this._getBotDetails(botId);
+      const ts = Math.floor(new Date(newEndDate).getTime() / 1000);
+
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Green)
+        .addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems({
+            media: { url: bot.avatar },
+          }),
+        )
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `# 🔓 Subscription Unfrozen\nYour subscription for **${bot.name}** has been resumed.`,
+          ),
+          new TextDisplayBuilder().setContent(
+            `**New Expiry:** <t:${ts}:D>\nBots are now allowed to run again.`,
+          ),
+        );
+
+      await this._sendToUser(ownerId, container);
+    } catch (error) {
+      logger.error(
+        "Failed to send subscription unfrozen notification",
+        "NotificationService",
+        error,
+      );
+    }
+  }
+
+  async notifySubscriptionCancelled(botId, ownerId) {
+    try {
+      const bot = await this._getBotDetails(botId);
+
+      const container = new ContainerBuilder()
+        .setAccentColor(Colors.Red)
+        .addMediaGalleryComponents(
+          new MediaGalleryBuilder().addItems({
+            media: { url: bot.avatar },
+          }),
+        )
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `# 🚫 Subscription Cancelled\nYour subscription for **${bot.name}** has been cancelled.`,
+          ),
+          new TextDisplayBuilder().setContent(
+            "Bots in this subscription have been stopped. Contact support if this is unexpected.",
+          ),
+        );
+
+      await this._sendToUser(ownerId, container);
+    } catch (error) {
+      logger.error(
+        "Failed to send subscription cancelled notification",
+        "NotificationService",
+        error,
+      );
+    }
+  }
+
   async notifyBotRemoved(botId, ownerId) {
     try {
       const bot = await this._getBotDetails(botId);

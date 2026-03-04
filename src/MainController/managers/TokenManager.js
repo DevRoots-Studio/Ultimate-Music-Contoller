@@ -93,7 +93,6 @@ export class TokenManager {
             `Token updated (SQLite) for bot ${botId}`,
             "TokenManager",
           );
-          // Sync to JSON for now
         }
       }
 
@@ -126,15 +125,29 @@ export class TokenManager {
   async setToken(botId, token, serverId) {
     try {
       if (SQLiteService.initialized) {
+        // Resolve subscription_id for this bot if it exists
+        let subscriptionId = null;
+        try {
+          subscriptionId =
+            await this.mainController.subscriptionManager.getSubscriptionIdByBotId(
+              botId,
+            );
+        } catch {
+          subscriptionId = null;
+        }
+
         SQLiteService.run(
-          `INSERT INTO tokens (client_id, token, is_used, used_by_bot_id, added_at, added_by)
-           VALUES (?, ?, 1, ?, datetime('now'), 'SYSTEM')
+          `INSERT INTO tokens (client_id, token, is_used, is_valid, status, used_by_bot_id, subscription_id, added_at, added_by)
+           VALUES (?, ?, 1, 1, 'assigned', ?, ?, datetime('now'), 'SYSTEM')
            ON CONFLICT(client_id) DO UPDATE SET 
              token = excluded.token,
              is_used = 1,
+             is_valid = 1,
+             status = 'assigned',
              used_by_bot_id = excluded.used_by_bot_id,
+             subscription_id = COALESCE(excluded.subscription_id, subscription_id),
              last_validated_at = datetime('now')`,
-          [botId, token, botId],
+          [botId, token, botId, subscriptionId],
         );
       }
 
@@ -194,10 +207,13 @@ export class TokenManager {
 
     try {
       SQLiteService.run(
-        `INSERT INTO tokens (client_id, token, is_used, added_at, added_by, notes)
-         VALUES (?, ?, 0, datetime('now'), ?, ?)
+        `INSERT INTO tokens (client_id, token, is_used, is_valid, status, added_at, added_by, notes)
+         VALUES (?, ?, 0, 1, 'available', datetime('now'), ?, ?)
          ON CONFLICT(client_id) DO UPDATE SET 
            token = excluded.token,
+           is_used = 0,
+           is_valid = 1,
+           status = 'available',
            notes = excluded.notes,
            last_validated_at = datetime('now')`,
         [clientId, token, addedBy, notes],
@@ -224,7 +240,7 @@ export class TokenManager {
     }
 
     return SQLiteService.get(
-      "SELECT * FROM tokens WHERE is_used = 0 AND is_valid = 1 LIMIT 1",
+      "SELECT * FROM tokens WHERE status = 'available' LIMIT 1",
     );
   }
 
@@ -239,12 +255,23 @@ export class TokenManager {
     }
 
     try {
+      // Resolve subscription for this bot (if any) so we can store subscription_id alongside assignment
+      let subscriptionId = null;
+      try {
+        subscriptionId =
+          await this.mainController.subscriptionManager.getSubscriptionIdByBotId(
+            botId,
+          );
+      } catch {
+        subscriptionId = null;
+      }
+
       const sql =
         typeof tokenIdOrClientId === "number"
-          ? "UPDATE tokens SET is_used = 1, used_by_bot_id = ?, last_validated_at = datetime('now') WHERE id = ?"
-          : "UPDATE tokens SET is_used = 1, used_by_bot_id = ?, last_validated_at = datetime('now') WHERE client_id = ?";
+          ? "UPDATE tokens SET is_used = 1, is_valid = 1, status = 'assigned', used_by_bot_id = ?, subscription_id = COALESCE(?, subscription_id), last_validated_at = datetime('now') WHERE id = ?"
+          : "UPDATE tokens SET is_used = 1, is_valid = 1, status = 'assigned', used_by_bot_id = ?, subscription_id = COALESCE(?, subscription_id), last_validated_at = datetime('now') WHERE client_id = ?";
 
-      SQLiteService.run(sql, [botId, tokenIdOrClientId]);
+      SQLiteService.run(sql, [botId, subscriptionId, tokenIdOrClientId]);
       logger.success(`Token assigned to bot ${botId}`, "TokenManager");
     } catch (error) {
       logger.error(
@@ -267,7 +294,7 @@ export class TokenManager {
 
     try {
       SQLiteService.run(
-        "UPDATE tokens SET is_used = 0, used_by_bot_id = NULL WHERE used_by_bot_id = ?",
+        "UPDATE tokens SET is_used = 0, is_valid = 1, status = 'available', used_by_bot_id = NULL, subscription_id = NULL WHERE used_by_bot_id = ?",
         [botId],
       );
       logger.success(`Token released from bot ${botId}`, "TokenManager");
@@ -289,17 +316,64 @@ export class TokenManager {
     if (!SQLiteService.initialized) return { total: 0, available: 0, used: 0 };
 
     const stats = SQLiteService.all(
-      "SELECT is_used, is_valid, COUNT(*) as count FROM tokens GROUP BY is_used, is_valid",
+      "SELECT status, COUNT(*) as count FROM tokens GROUP BY status",
     );
 
     const result = { total: 0, available: 0, used: 0 };
     stats.forEach((s) => {
-      if (s.is_used === 0 && s.is_valid === 1) result.available += s.count;
-      if (s.is_used === 1) result.used += s.count;
+      const status = s.status || "available";
+      if (status === "available") result.available += s.count;
+      if (status === "assigned") result.used += s.count;
       result.total += s.count;
     });
 
     return result;
+  }
+
+  /**
+   * Development/diagnostic helper to check basic token invariants.
+   * Can be wired to an owner-only command or used from scripts.
+   */
+  async assertInvariants() {
+    if (!SQLiteService.initialized) {
+      return { ok: true, issues: [] };
+    }
+
+    const issues = [];
+
+    // Tokens marked assigned but missing bot or subscription
+    const assignedWithMissingLinks = SQLiteService.all(
+      `SELECT t.id, t.client_id, t.used_by_bot_id, t.subscription_id
+       FROM tokens t
+       WHERE t.status = 'assigned'
+         AND (t.used_by_bot_id IS NULL
+              OR NOT EXISTS (SELECT 1 FROM bots b WHERE b.bot_id = t.used_by_bot_id)
+              OR t.subscription_id IS NULL
+              OR NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.id = t.subscription_id))`,
+    );
+    if (assignedWithMissingLinks.length > 0) {
+      issues.push({
+        type: "ASSIGNED_TOKEN_WITHOUT_VALID_LINKS",
+        count: assignedWithMissingLinks.length,
+        samples: assignedWithMissingLinks.slice(0, 5),
+      });
+    }
+
+    // Tokens with subscription_id but no used_by_bot_id
+    const subWithoutBot = SQLiteService.all(
+      `SELECT id, client_id, used_by_bot_id, subscription_id
+       FROM tokens
+       WHERE subscription_id IS NOT NULL AND used_by_bot_id IS NULL`,
+    );
+    if (subWithoutBot.length > 0) {
+      issues.push({
+        type: "TOKEN_WITH_SUBSCRIPTION_BUT_NO_BOT",
+        count: subWithoutBot.length,
+        samples: subWithoutBot.slice(0, 5),
+      });
+    }
+
+    return { ok: issues.length === 0, issues };
   }
 
   /**

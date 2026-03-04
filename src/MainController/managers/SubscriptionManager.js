@@ -800,6 +800,240 @@ export class SubscriptionManager {
   }
 
   /**
+   * Freeze a subscription (usable once). Pauses time and stops all bots.
+   * @param {string} idOrBotId
+   */
+  async freezeSubscription(idOrBotId) {
+    try {
+      const sub = await this.getSubscription(idOrBotId);
+      if (!sub) throw new Error("Subscription not found");
+
+      // Only active subscriptions can be frozen, and only once
+      if (sub.status !== SUBSCRIPTION_STATUS.ACTIVE) {
+        throw new Error("Only active subscriptions can be frozen.");
+      }
+      if (sub.freeze_used === 1 || sub.freezeUsed === 1) {
+        throw new Error("Freeze has already been used for this subscription.");
+      }
+
+      const nowIso = new Date().toISOString();
+
+      if (SQLiteService.initialized) {
+        SQLiteService.run(
+          `UPDATE subscriptions 
+           SET status = ?, freeze_started_at = ?, updated_at = datetime('now') 
+           WHERE id = ?`,
+          [SUBSCRIPTION_STATUS.SUSPENDED, nowIso, sub.id],
+        );
+      }
+
+      // JSON fallback
+      const jsonSubs =
+        (await DatabaseService.get("subscriptions", "list")) || [];
+      const jsonIndex = jsonSubs.findIndex(
+        (s) => s.id === sub.id || s.botId === sub.botId,
+      );
+      if (jsonIndex !== -1) {
+        jsonSubs[jsonIndex].status = SUBSCRIPTION_STATUS.SUSPENDED;
+        jsonSubs[jsonIndex].freezeStartedAt = nowIso;
+        jsonSubs[jsonIndex].freezeUsed = 0;
+        await DatabaseService.set("subscriptions", "list", jsonSubs);
+      }
+
+      // Stop all bots in this subscription
+      const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
+      for (const bot of bots) {
+        const botId = bot.bot_id || bot.botId;
+        await this.mainController.subControllerManager.stopBotInServer(botId);
+      }
+
+      logger.info(`Subscription ${sub.id} frozen`, "SubscriptionManager");
+
+      // Notify owner (use first bot as visual anchor)
+      const botIdForNotification = sub.bots?.[0]?.bot_id || sub.botId;
+      if (botIdForNotification) {
+        await this.mainController.notificationService.notifySubscriptionFrozen(
+          botIdForNotification,
+          sub.owner_id || sub.ownerId,
+        );
+      }
+
+      await this.mainController.auditManager.log({
+        category: "high",
+        action: "Subscription Frozen",
+        userId: sub.owner_id || sub.ownerId,
+        serverId: sub.server_id || sub.serverId,
+        details: { subscriptionId: sub.id },
+      });
+    } catch (error) {
+      logger.error(
+        "Failed to freeze subscription",
+        "SubscriptionManager",
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Unfreeze a subscription, resuming time and restarting bots.
+   * @param {string} idOrBotId
+   */
+  async unfreezeSubscription(idOrBotId) {
+    try {
+      const sub = await this.getSubscription(idOrBotId);
+      if (!sub) throw new Error("Subscription not found");
+
+      const freezeStarted =
+        sub.freeze_started_at || sub.freezeStartedAt || null;
+      if (!freezeStarted) {
+        throw new Error("Subscription is not currently frozen.");
+      }
+
+      // Only allow unfreeze from suspended status
+      if (sub.status !== SUBSCRIPTION_STATUS.SUSPENDED) {
+        throw new Error("Subscription is not in a frozen state.");
+      }
+
+      // Calculate how long the subscription has been frozen
+      const freezeStartDate = new Date(freezeStarted);
+      const now = new Date();
+      const freezeDurationMs = Math.max(0, now.getTime() - freezeStartDate.getTime());
+
+      const currentEnd = new Date(sub.end_date || sub.endDate);
+      const newEnd = new Date(currentEnd.getTime() + freezeDurationMs);
+
+      if (SQLiteService.initialized) {
+        SQLiteService.run(
+          `UPDATE subscriptions 
+           SET end_date = ?, status = ?, freeze_used = 1, freeze_started_at = NULL, updated_at = datetime('now')
+           WHERE id = ?`,
+          [newEnd.toISOString(), SUBSCRIPTION_STATUS.ACTIVE, sub.id],
+        );
+      }
+
+      // JSON fallback
+      const jsonSubs =
+        (await DatabaseService.get("subscriptions", "list")) || [];
+      const jsonIndex = jsonSubs.findIndex(
+        (s) => s.id === sub.id || s.botId === sub.botId,
+      );
+      if (jsonIndex !== -1) {
+        jsonSubs[jsonIndex].endDate = newEnd.toISOString();
+        jsonSubs[jsonIndex].status = SUBSCRIPTION_STATUS.ACTIVE;
+        jsonSubs[jsonIndex].freezeUsed = 1;
+        jsonSubs[jsonIndex].freezeStartedAt = null;
+        await DatabaseService.set("subscriptions", "list", jsonSubs);
+      }
+
+      // Restart bots in this subscription
+      const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
+      for (const bot of bots) {
+        const botId = bot.bot_id || bot.botId;
+        const serverId = bot.server_id || bot.serverId || sub.server_id || sub.serverId;
+        await this.mainController.subControllerManager.startBotInServer(
+          botId,
+          serverId,
+          sub,
+        );
+      }
+
+      logger.info(`Subscription ${sub.id} unfrozen`, "SubscriptionManager");
+
+      const botIdForNotification = sub.bots?.[0]?.bot_id || sub.botId;
+      if (botIdForNotification) {
+        await this.mainController.notificationService.notifySubscriptionUnfrozen(
+          botIdForNotification,
+          sub.owner_id || sub.ownerId,
+          newEnd.toISOString(),
+        );
+      }
+
+      await this.mainController.auditManager.log({
+        category: "high",
+        action: "Subscription Unfrozen",
+        userId: sub.owner_id || sub.ownerId,
+        serverId: sub.server_id || sub.serverId,
+        details: { subscriptionId: sub.id, newEndDate: newEnd.toISOString() },
+      });
+    } catch (error) {
+      logger.error(
+        "Failed to unfreeze subscription",
+        "SubscriptionManager",
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * Soft-cancel a subscription (keeps history, stops bots).
+   * @param {string} idOrBotId
+   */
+  async cancelSubscription(idOrBotId) {
+    try {
+      const sub = await this.getSubscription(idOrBotId);
+      if (!sub) return;
+
+      const nowIso = new Date().toISOString();
+
+      if (SQLiteService.initialized) {
+        SQLiteService.run(
+          `UPDATE subscriptions 
+           SET status = ?, cancelled_at = ?, updated_at = datetime('now')
+           WHERE id = ?`,
+          [SUBSCRIPTION_STATUS.SUSPENDED, nowIso, sub.id],
+        );
+      }
+
+      // JSON fallback
+      const jsonSubs =
+        (await DatabaseService.get("subscriptions", "list")) || [];
+      const jsonIndex = jsonSubs.findIndex(
+        (s) => s.id === sub.id || s.botId === sub.botId,
+      );
+      if (jsonIndex !== -1) {
+        jsonSubs[jsonIndex].status = SUBSCRIPTION_STATUS.SUSPENDED;
+        jsonSubs[jsonIndex].cancelledAt = nowIso;
+        await DatabaseService.set("subscriptions", "list", jsonSubs);
+      }
+
+      // Stop all bots in this subscription
+      const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
+      for (const bot of bots) {
+        await this.mainController.subControllerManager.stopBotInServer(
+          bot.bot_id || bot.botId,
+        );
+      }
+
+      logger.info(`Subscription ${sub.id} cancelled`, "SubscriptionManager");
+
+      const botIdForNotification = sub.bots?.[0]?.bot_id || sub.botId;
+      if (botIdForNotification) {
+        await this.mainController.notificationService.notifySubscriptionCancelled(
+          botIdForNotification,
+          sub.owner_id || sub.ownerId,
+        );
+      }
+
+      await this.mainController.auditManager.log({
+        category: "high",
+        action: "Subscription Cancelled",
+        userId: sub.owner_id || sub.ownerId,
+        serverId: sub.server_id || sub.serverId,
+        details: { subscriptionId: sub.id },
+      });
+    } catch (error) {
+      logger.error(
+        "Failed to cancel subscription",
+        "SubscriptionManager",
+        error,
+      );
+      throw error;
+    }
+  }
+
+  /**
    * Start monitoring subscriptions
    */
   async startMonitoring() {
