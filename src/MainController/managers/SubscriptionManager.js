@@ -276,6 +276,106 @@ export class SubscriptionManager {
   }
 
   /**
+   * Check if a user is the subscription owner or a listed admin
+   * @param {string} subscriptionId
+   * @param {string} userId - Discord user ID
+   * @returns {Promise<boolean>}
+   */
+  async isOwnerOrAdmin(subscriptionId, userId) {
+    const sub = await this.getSubscription(subscriptionId);
+    if (!sub) return false;
+    if ((sub.owner_id || sub.ownerId) === userId) return true;
+    if (!SQLiteService.initialized) return false;
+    const admin = SQLiteService.get(
+      "SELECT 1 FROM subscription_admins WHERE subscription_id = ? AND user_id = ?",
+      [sub.id, userId],
+    );
+    return !!admin;
+  }
+
+  /**
+   * Add an admin to a subscription (owner-only operation; caller must enforce)
+   * @param {string} subscriptionId
+   * @param {string} userId - Discord user ID to add as admin
+   * @param {string} addedBy - Discord user ID of who added them
+   */
+  async addAdmin(subscriptionId, userId, addedBy) {
+    if (!SQLiteService.initialized)
+      throw new Error("SQLite not initialized.");
+    const sub = await this.getSubscription(subscriptionId);
+    if (!sub) throw new Error("Subscription not found.");
+    if ((sub.owner_id || sub.ownerId) === userId)
+      throw new Error("Owner is already the subscription owner.");
+    SQLiteService.run(
+      "INSERT OR REPLACE INTO subscription_admins (subscription_id, user_id, added_at, added_by) VALUES (?, ?, datetime('now'), ?)",
+      [subscriptionId, userId, addedBy],
+    );
+    logger.info(
+      `Admin ${userId} added to subscription ${subscriptionId} by ${addedBy}`,
+      "SubscriptionManager",
+    );
+  }
+
+  /**
+   * Remove an admin from a subscription (owner-only operation; caller must enforce)
+   * @param {string} subscriptionId
+   * @param {string} userId - Discord user ID to remove
+   */
+  async removeAdmin(subscriptionId, userId) {
+    if (!SQLiteService.initialized)
+      throw new Error("SQLite not initialized.");
+    SQLiteService.run(
+      "DELETE FROM subscription_admins WHERE subscription_id = ? AND user_id = ?",
+      [subscriptionId, userId],
+    );
+    logger.info(
+      `Admin ${userId} removed from subscription ${subscriptionId}`,
+      "SubscriptionManager",
+    );
+  }
+
+  /**
+   * Build a unified runtime config object for a bot (subscription + bot + profile + global flags).
+   * Use in debugging, logging, and future API responses.
+   * @param {string} botId
+   * @returns {Promise<Object|null>} { subscription, bot, profile, ramadanModeEnabled } or null
+   */
+  async getRuntimeConfig(botId) {
+    const sub = await this.getSubscription(botId);
+    if (!sub) return null;
+    const botRow =
+      (sub.bots || []).find(
+        (b) => (b.bot_id || b.botId) === botId,
+      ) || null;
+    const profile =
+      (await this.mainController.botProfileManager?.getBotProfile(botId)) ||
+      null;
+    const ramadanModeEnabled = await this._getRamadanModeEnabled();
+    return {
+      subscription: {
+        id: sub.id,
+        owner_id: sub.owner_id || sub.ownerId,
+        server_id: sub.server_id || sub.serverId,
+        status: sub.status,
+        prefix: sub.prefix,
+      },
+      bot: {
+        server_id: botRow?.server_id || sub.server_id || sub.serverId,
+      },
+      profile: profile
+        ? {
+            name: profile.name,
+            avatarUrl: profile.avatarUrl,
+            permChannelId: profile.permChannelId,
+            tempChannelId: profile.tempChannelId,
+            controlPanelImageUrl: profile.controlPanelImageUrl,
+          }
+        : null,
+      ramadanModeEnabled,
+    };
+  }
+
+  /**
    * Get all subscriptions for a server
    * @param {string} serverId - Server/Guild ID
    * @returns {Promise<Array>} Array of subscriptions
@@ -487,8 +587,10 @@ export class SubscriptionManager {
     try {
       if (SQLiteService.initialized) {
         const subs = SQLiteService.all(
-          "SELECT * FROM subscriptions WHERE owner_id = ?",
-          [ownerId],
+          `SELECT DISTINCT s.* FROM subscriptions s
+           LEFT JOIN subscription_admins a ON a.subscription_id = s.id AND a.user_id = ?
+           WHERE s.owner_id = ? OR a.user_id IS NOT NULL`,
+          [ownerId, ownerId],
         );
         for (const sub of subs) {
           sub.bots = SQLiteService.all(
