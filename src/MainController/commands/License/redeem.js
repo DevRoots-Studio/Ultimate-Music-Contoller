@@ -33,21 +33,68 @@ export async function run({ interaction, client }) {
     const license = licenses.find((l) => l.code === code);
 
     if (!license) {
+      mainController.auditManager.log({
+        category: "redeems",
+        action: "Redeem failed (invalid code)",
+        userId: interaction.user.id,
+        status: "failed",
+        details: { code },
+      }).catch(() => {});
+      if (mainController.notificationService) {
+        mainController.notificationService
+          .notifyCodeRedeemFailed(
+            interaction.user.id,
+            "Invalid license code.",
+            code,
+          )
+          .catch(() => {});
+      }
       return interaction.editReply(
         "❌ **Invalid license code.** Please check and try again.",
       );
     }
 
     // 2. Map status (handle SQLite names)
-    const status = license.status.toLowerCase();
+    const status = (license.status || "").toLowerCase();
     if (status !== "active") {
+      mainController.auditManager.log({
+        category: "redeems",
+        action: "Redeem failed (code not active)",
+        userId: interaction.user.id,
+        status: "failed",
+        details: { code, status },
+      }).catch(() => {});
+      if (mainController.notificationService) {
+        mainController.notificationService
+          .notifyCodeRedeemFailed(
+            interaction.user.id,
+            `This license is already **${status}**.`,
+            code,
+          )
+          .catch(() => {});
+      }
       return interaction.editReply(`❌ This license is already **${status}**.`);
     }
 
-    if (
-      license.usedCount >= license.maxUses ||
-      license.used_count >= license.max_uses
-    ) {
+    const used = license.usedCount ?? license.used_count ?? 0;
+    const max = license.maxUses ?? license.max_uses ?? 1;
+    if (used >= max) {
+      mainController.auditManager.log({
+        category: "redeems",
+        action: "Redeem failed (code exhausted)",
+        userId: interaction.user.id,
+        status: "failed",
+        details: { code },
+      }).catch(() => {});
+      if (mainController.notificationService) {
+        mainController.notificationService
+          .notifyCodeRedeemFailed(
+            interaction.user.id,
+            "This license has reached its maximum usage limit.",
+            code,
+          )
+          .catch(() => {});
+      }
       return interaction.editReply(
         "❌ This license has reached its maximum usage limit.",
       );
@@ -68,7 +115,7 @@ export async function run({ interaction, client }) {
         new TextDisplayBuilder().setContent(
           `**Duration:** \`${license.duration}\`\n` +
             `**Bot Capacity:** \`${maxBots} Bot(s)\`\n` +
-            `**Uses Remaining:** \`${license.maxUses - license.usedCount}\` / \`${license.maxUses}\` \n` +
+            `**Uses Remaining:** \`${max - used}\` / \`${max}\` \n` +
             `**Note:** ${license.note || "None"}`,
         ),
       )

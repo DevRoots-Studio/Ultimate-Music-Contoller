@@ -8,7 +8,10 @@ import crypto from "crypto";
 import DatabaseService from "../../shared/database/DatabaseService.js";
 import SQLiteService from "../../shared/database/SQLiteService.js";
 import logger from "../../shared/utils/logger.js";
-import { parseDuration } from "../../shared/utils/helpers.js";
+import {
+  parseDuration,
+  durationToMinutes,
+} from "../../shared/utils/helpers.js";
 import { CODE_STATUS } from "../../shared/utils/constants.js";
 
 export class LicenseManager {
@@ -77,6 +80,23 @@ export class LicenseManager {
           userId: createdBy,
           details: { code, duration, maxUses, maxBotsPerUse },
         });
+
+        if (this.mainController.notificationService) {
+          this.mainController.notificationService
+            .notifyCodeCreated(createdBy, {
+              code,
+              duration,
+              maxUses,
+              maxBotsPerUse,
+              note,
+            })
+            .catch((err) =>
+              logger.debug(
+                `Notify code created failed: ${err?.message}`,
+                "LicenseManager",
+              ),
+            );
+        }
       }
 
       // Backward compatibility (JSON)
@@ -196,10 +216,47 @@ export class LicenseManager {
         );
 
         if (subscriptionId) {
-          SQLiteService.run(
-            "INSERT INTO license_usage (code, user_id, subscription_id, redeemed_at) VALUES (?, ?, ?, datetime('now'))",
-            [code, userId, subscriptionId],
-          );
+          let timeExtensionMinutes = null;
+          try {
+            timeExtensionMinutes = Math.round(
+              durationToMinutes(license.duration),
+            );
+          } catch {
+            // ignore invalid duration
+          }
+          if (timeExtensionMinutes != null) {
+            try {
+              SQLiteService.run(
+                "INSERT INTO license_usage (code, user_id, subscription_id, redeemed_at, time_extension_minutes) VALUES (?, ?, ?, datetime('now'), ?)",
+                [code, userId, subscriptionId, timeExtensionMinutes],
+              );
+            } catch {
+              SQLiteService.run(
+                "INSERT INTO license_usage (code, user_id, subscription_id, redeemed_at) VALUES (?, ?, ?, datetime('now'))",
+                [code, userId, subscriptionId],
+              );
+            }
+          } else {
+            SQLiteService.run(
+              "INSERT INTO license_usage (code, user_id, subscription_id, redeemed_at) VALUES (?, ?, ?, datetime('now'))",
+              [code, userId, subscriptionId],
+            );
+          }
+        }
+
+        if (
+          newUsedCount >= license.max_uses &&
+          this.mainController.notificationService &&
+          license.created_by
+        ) {
+          this.mainController.notificationService
+            .notifyCodeExhausted(code, license.created_by)
+            .catch((err) =>
+              logger.debug(
+                `Notify code exhausted failed: ${err?.message}`,
+                "LicenseManager",
+              ),
+            );
         }
 
         return {
