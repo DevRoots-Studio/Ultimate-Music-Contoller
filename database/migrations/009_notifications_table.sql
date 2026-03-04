@@ -17,3 +17,7 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_owner ON notifications(owner_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_type ON notifications(type);
 CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at);
+
+-- Record migration
+INSERT OR IGNORE INTO migration_history (migration_name, executed_at)
+VALUES ('009_notifications_table', datetime('now'));
