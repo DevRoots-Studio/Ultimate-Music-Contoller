@@ -43,6 +43,44 @@ export const data = new SlashCommandBuilder()
           )
           .setRequired(true),
       ),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName("admin_add")
+      .setDescription("Add an admin to your subscription (Owner only)")
+      .addStringOption((opt) =>
+        opt
+          .setName("target")
+          .setDescription(
+            "Subscription ID or bot ID associated with the subscription",
+          )
+          .setRequired(true),
+      )
+      .addUserOption((opt) =>
+        opt
+          .setName("user")
+          .setDescription("User to add as subscription admin")
+          .setRequired(true),
+      ),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName("admin_remove")
+      .setDescription("Remove an admin from your subscription (Owner only)")
+      .addStringOption((opt) =>
+        opt
+          .setName("target")
+          .setDescription(
+            "Subscription ID or bot ID associated with the subscription",
+          )
+          .setRequired(true),
+      )
+      .addUserOption((opt) =>
+        opt
+          .setName("user")
+          .setDescription("User to remove as subscription admin")
+          .setRequired(true),
+      ),
   );
 
 export async function run({ interaction, client }) {
@@ -63,7 +101,14 @@ export async function run({ interaction, client }) {
 
     const ownerId = sub.owner_id || sub.ownerId;
     const isSystemOwner = await mainController.isOwner(interaction.user.id);
-    if (!isSystemOwner && ownerId !== interaction.user.id) {
+    const isOwnerOrAdmin =
+      isSystemOwner ||
+      ownerId === interaction.user.id ||
+      (await mainController.subscriptionManager.isOwnerOrAdmin(
+        sub.id,
+        interaction.user.id,
+      ));
+    if (!isOwnerOrAdmin) {
       return interaction.editReply(
         "❌ You do not have permission to manage this subscription.",
       );
@@ -87,6 +132,36 @@ export async function run({ interaction, client }) {
       await mainController.subscriptionManager.cancelSubscription(sub.id);
       return interaction.editReply(
         "🚫 Subscription has been cancelled. Bots have been stopped, but history is preserved.",
+      );
+    }
+
+    if (subcommand === "admin_add") {
+      if (ownerId !== interaction.user.id && !isSystemOwner) {
+        return interaction.editReply(
+          "❌ Only the subscription owner can add admins.",
+        );
+      }
+      const user = interaction.options.getUser("user");
+      await mainController.subscriptionManager.addAdmin(
+        sub.id,
+        user.id,
+        interaction.user.id,
+      );
+      return interaction.editReply(
+        `✅ <@${user.id}> has been added as an admin for this subscription.`,
+      );
+    }
+
+    if (subcommand === "admin_remove") {
+      if (ownerId !== interaction.user.id && !isSystemOwner) {
+        return interaction.editReply(
+          "❌ Only the subscription owner can remove admins.",
+        );
+      }
+      const user = interaction.options.getUser("user");
+      await mainController.subscriptionManager.removeAdmin(sub.id, user.id);
+      return interaction.editReply(
+        `✅ <@${user.id}> has been removed as an admin.`,
       );
     }
 
