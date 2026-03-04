@@ -684,7 +684,10 @@ export class MusicBot {
    * @param {import("discord.js").Guild} guild
    */
   async ensureGuildVoiceReadyForJoin(guild) {
-    await this.distube.voices.leave(guild).catch(() => {});
+    const leaveResult = this.distube.voices.leave(guild);
+    if (leaveResult != null && typeof leaveResult.catch === "function") {
+      await leaveResult.catch(() => {});
+    }
     const conn = getVoiceConnection(guild.id);
     if (conn) conn.destroy();
   }
