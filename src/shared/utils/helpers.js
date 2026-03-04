@@ -41,6 +41,16 @@ export function calculateEndDate(durationString, startDate = new Date()) {
 }
 
 /**
+ * Convert duration string to total minutes (for analytics)
+ * @param {string} durationString - Duration (e.g. "1mo", "7d")
+ * @returns {number} Total minutes
+ */
+export function durationToMinutes(durationString) {
+  const { value, unit } = parseDuration(durationString);
+  return moment.duration(value, unit).asMinutes();
+}
+
+/**
  * Format duration to human-readable string
  * @param {string} durationString - Duration string
  * @returns {string} Formatted duration
