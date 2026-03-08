@@ -101,3 +101,18 @@ export default {
 ## 🔧 Loading System
 
 All modules are dynamically loaded at runtime through index.js files, making it easy to add/remove features without touching the main bot code.
+
+## YouTube / Signature Decipher
+
+Playback uses `YouTubePlugin` (youtubei.js) with a pinned **player ID** to avoid "Failed to extract signature decipher" errors when YouTube rotates player scripts. If YouTube returns **403** or decipher errors again:
+
+1. **Get a new player ID**  
+   - Open a YouTube video in a browser → DevTools → Network → filter by `base.js`.  
+   - In the request URL, find the segment like `/s/player/a61444a1/...`; the part after `player/` (e.g. `a61444a1`) is the player ID.  
+   - Or open `https://www.youtube.com/iframe_api` and search for `/s/player/xxxxxxx/`.
+
+2. **Apply it**  
+   - Either set `player_id` in the bot config passed to `YouTubePlugin`, or change the default in `src/shared/utils/YouTubePlugin.js` in the `init()` config (e.g. `player_id: this.configs.player_id || "0004de42"`).
+
+3. **Fallback**  
+   - DisTube also registers `YtDlpPlugin` (yt-dlp binary) as the last plugin; if the YouTube plugin fails, yt-dlp may still resolve the stream.

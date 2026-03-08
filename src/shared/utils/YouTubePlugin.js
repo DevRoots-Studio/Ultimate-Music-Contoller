@@ -20,7 +20,12 @@ class YoutubePlugin extends ExtractorPlugin {
   async init(distube) {
     try {
       super.init(distube);
-      const config = { retrieve_player: true };
+      const config = {
+        retrieve_player: true,
+        // Pin a known-working player ID to avoid "Failed to extract signature decipher" when YouTube rotates players.
+        // If 403s return, get a new ID from: DevTools → Network → base.js URL path, or https://www.youtube.com/iframe_api
+        player_id: this.configs.player_id || "0004de42",
+      };
       if (this.configs.po_token) config.po_token = this.configs.po_token;
       if (this.configs.visitor_data)
         config.visitor_data = this.configs.visitor_data;
@@ -59,24 +64,29 @@ class YoutubePlugin extends ExtractorPlugin {
   }
 
   async searchSong(query, options) {
-    const result = await this.yt.search(query.trim(), { type: "video" });
-    const candidates = (result.results || []).filter((r) => r.video_id);
+    try {
+      const result = await this.yt.search(query.trim(), { type: "video" });
+      const candidates = (result.results || []).filter((r) => r.video_id);
 
-    for (const item of candidates) {
-      try {
-        const info = await this.yt.getBasicInfo(item.video_id, {
-          client: "WEB_EMBEDDED",
-        });
-        if (info?.basic_info?.id) {
-          return new YoutubeSong(this, info, options);
+      for (const item of candidates) {
+        try {
+          const info = await this.yt.getBasicInfo(item.video_id, {
+            client: "WEB_EMBEDDED",
+          });
+          if (info?.basic_info?.id) {
+            return new YoutubeSong(this, info, options);
+          }
+        } catch {
+          // Skip this result and try the next
+          continue;
         }
-      } catch {
-        // Skip this result and try the next
-        continue;
       }
-    }
 
-    return null;
+      return null;
+    } catch {
+      // Search or API failed (e.g. non-Latin query, rate limit); return null so DisTube can try next plugin (e.g. yt-dlp)
+      return null;
+    }
   }
 
   async resolve(url, options) {

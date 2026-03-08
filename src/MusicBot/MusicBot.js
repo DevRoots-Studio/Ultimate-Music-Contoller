@@ -11,6 +11,7 @@ import {
 } from "discord.js";
 import { getVoiceConnection } from "@discordjs/voice";
 import { DisTube } from "distube";
+import { YtDlpPlugin } from "@distube/yt-dlp";
 import YouTubePlugin from "../shared/utils/YouTubePlugin.js";
 import logger from "../shared/utils/logger.js";
 import path from "path";
@@ -59,7 +60,10 @@ export class MusicBot {
         emitAddSongWhenCreatingQueue: false,
         emitAddListWhenCreatingQueue: false,
         savePreviousSongs: true,
-        plugins: [new YouTubePlugin(this.config)],
+        plugins: [
+          new YouTubePlugin(this.config),
+          new YtDlpPlugin({ update: true }),
+        ],
         emitNewSongOnly: true,
         emitAddSongWhenCreatingQueue: false,
         emitAddListWhenCreatingQueue: false,
@@ -680,10 +684,16 @@ export class MusicBot {
   /**
    * Ensures the guild has no existing voice connection (DisTube or orphan)
    * so that distube.voices.join() or distube.play() can succeed.
-   * Call before every join/play to avoid "not managed by DisTube" errors.
+   * If targetChannelId is provided and the bot is already in that channel, skips
+   * leave so the bot does not disconnect/reconnect unnecessarily.
    * @param {import("discord.js").Guild} guild
+   * @param {string} [targetChannelId] - If set and bot is already in this channel, leave is skipped
    */
-  async ensureGuildVoiceReadyForJoin(guild) {
+  async ensureGuildVoiceReadyForJoin(guild, targetChannelId) {
+    const me = guild.members.me;
+    if (targetChannelId && me?.voice?.channelId === targetChannelId) {
+      return;
+    }
     const leaveResult = this.distube.voices.leave(guild);
     if (leaveResult != null && typeof leaveResult.catch === "function") {
       await leaveResult.catch(() => {});
