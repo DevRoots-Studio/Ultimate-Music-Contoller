@@ -58,10 +58,7 @@ class YoutubePlugin extends ExtractorPlugin {
       super.init(distube);
       const config = {
         retrieve_player: true,
-        // Pin a known-working player ID to avoid "Failed to extract signature decipher" when YouTube rotates players.
-        // If 403s return, get a new ID from: DevTools → Network → base.js URL path, or https://www.youtube.com/iframe_api
         player_id: "9f4cc5e4",
-        // player_id: this.configs.player_id || "9f4cc5e4",
       };
       if (this.configs.po_token) config.po_token = this.configs.po_token;
       if (this.configs.visitor_data)
