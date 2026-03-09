@@ -1,6 +1,8 @@
 import { ExtractorPlugin, Song, Playlist, DisTubeError } from "distube";
 import { Innertube, Platform } from "youtubei.js";
+import { json as ytDlpJson } from "@distube/yt-dlp";
 import { isYoutubeUrl } from "./isYoutubeURL.js";
+import logger from "./logger.js";
 
 Platform.shim.eval = async (data, env) => {
   const properties = [];
@@ -9,6 +11,40 @@ Platform.shim.eval = async (data, env) => {
   const code = `${data.output}\nreturn { ${properties.join(", ")} }`;
   return new Function(code)();
 };
+
+const SEARCH_LOG_MODULE = "YouTubePlugin";
+const SEARCH_HYDRATION_ATTEMPTS = [
+  { label: "WEB_EMBEDDED", options: { client: "WEB_EMBEDDED" } },
+  { label: "default-session", options: {} },
+];
+const PLAYBACK_BASIC_INFO_ATTEMPTS = [
+  { label: "WEB_EMBEDDED", options: { client: "WEB_EMBEDDED" } },
+  { label: "WEB", options: { client: "WEB" } },
+  { label: "MWEB", options: { client: "MWEB" } },
+];
+const STREAMING_ATTEMPTS = [
+  { label: "MWEB", options: { client: "MWEB" } },
+  { label: "WEB", options: { client: "WEB" } },
+  { label: "WEB_EMBEDDED", options: { client: "WEB_EMBEDDED" } },
+];
+const MAX_SEARCH_CANDIDATES = 5;
+
+function formatSearchQuery(query) {
+  if (typeof query !== "string") return JSON.stringify(query);
+  const compactQuery = query.replace(/\s+/g, " ").trim();
+  if (compactQuery.length <= 60) return JSON.stringify(compactQuery);
+  return JSON.stringify(`${compactQuery.slice(0, 57)}...`);
+}
+
+function getSearchCandidateId(item) {
+  return (
+    item?.video_id ||
+    item?.id ||
+    item?.endpoint?.payload?.videoId ||
+    item?.endpoint?.metadata?.videoId ||
+    null
+  );
+}
 
 class YoutubePlugin extends ExtractorPlugin {
   constructor(configs) {
@@ -24,7 +60,8 @@ class YoutubePlugin extends ExtractorPlugin {
         retrieve_player: true,
         // Pin a known-working player ID to avoid "Failed to extract signature decipher" when YouTube rotates players.
         // If 403s return, get a new ID from: DevTools → Network → base.js URL path, or https://www.youtube.com/iframe_api
-        player_id: this.configs.player_id || "0004de42",
+        player_id: "9f4cc5e4",
+        // player_id: this.configs.player_id || "9f4cc5e4",
       };
       if (this.configs.po_token) config.po_token = this.configs.po_token;
       if (this.configs.visitor_data)
@@ -44,49 +81,195 @@ class YoutubePlugin extends ExtractorPlugin {
     return data.isValid;
   }
 
+  async _getBasicInfoWithFallback(videoId, attempts, contextLabel) {
+    let lastError = null;
+
+    for (const attempt of attempts) {
+      try {
+        const info = await this.yt.getBasicInfo(videoId, attempt.options);
+        if (info?.basic_info?.id) {
+          return { info, attemptLabel: attempt.label, lastError };
+        }
+
+        logger.debug(
+          `${contextLabel} attempt ${attempt.label} returned no video metadata for ${videoId}.`,
+          SEARCH_LOG_MODULE,
+        );
+      } catch (error) {
+        lastError = error;
+        logger.debug(
+          `${contextLabel} attempt ${attempt.label} failed for ${videoId}: ${error.message}`,
+          SEARCH_LOG_MODULE,
+        );
+      }
+    }
+
+    return { info: null, attemptLabel: null, lastError };
+  }
+
+  async _getBasicInfoForSearch(videoId) {
+    return this._getBasicInfoWithFallback(
+      videoId,
+      SEARCH_HYDRATION_ATTEMPTS,
+      "Search hydration",
+    );
+  }
+
+  async _getBasicInfoForPlayback(videoId) {
+    return this._getBasicInfoWithFallback(
+      videoId,
+      PLAYBACK_BASIC_INFO_ATTEMPTS,
+      "Playback lookup",
+    );
+  }
+
   async getStreamURL(song) {
     if (!song.url) throw new DisTubeError("ERROR WITH SONG URL");
     const check = isYoutubeUrl(song.url);
     const videoId = check.videoId;
     if (!videoId) throw new DisTubeError("Could not extract video ID");
 
-    const info = await this.yt.getBasicInfo(videoId, {
-      client: "WEB_EMBEDDED",
-    });
-    const format = info.chooseFormat({ itag: 251 });
-    if (!format) throw new DisTubeError("No suitable audio format found");
+    try {
+      const info = await ytDlpJson(song.url, {
+        dumpSingleJson: true,
+        noWarnings: true,
+        preferFreeFormats: true,
+        skipDownload: true,
+        simulate: true,
+        format: "ba/ba*",
+      });
 
-    return this.yt.session.player.decipher(
-      format.url,
-      format.signature_cipher,
-      format.cipher,
-    );
+      if (typeof info?.url === "string" && info.url.startsWith("http")) {
+        logger.debug(
+          `Resolved stream URL for ${videoId} via yt-dlp format ${info.format_id ?? "unknown"}.`,
+          SEARCH_LOG_MODULE,
+        );
+        return info.url;
+      }
+    } catch (error) {
+      logger.warn(
+        `yt-dlp stream resolution failed for ${videoId}; falling back to youtubei.js stream extraction.`,
+        SEARCH_LOG_MODULE,
+        error,
+      );
+    }
+
+    let lastError = null;
+
+    for (const attempt of STREAMING_ATTEMPTS) {
+      try {
+        const info = await this.yt.getBasicInfo(videoId, attempt.options);
+        const format = info.chooseFormat({ type: "audio", quality: "best" });
+
+        if (!format) {
+          logger.debug(
+            `Streaming attempt ${attempt.label} found no audio format for ${videoId}.`,
+            SEARCH_LOG_MODULE,
+          );
+          continue;
+        }
+
+        const streamUrl = await format.decipher(this.yt.session.player);
+        if (typeof streamUrl === "string" && streamUrl.startsWith("http")) {
+          logger.debug(
+            `Resolved stream URL for ${videoId} via ${attempt.label} using itag ${format.itag}.`,
+            SEARCH_LOG_MODULE,
+          );
+          return streamUrl;
+        }
+
+        logger.debug(
+          `Streaming attempt ${attempt.label} returned a non-playable URL for ${videoId}.`,
+          SEARCH_LOG_MODULE,
+        );
+      } catch (error) {
+        lastError = error;
+        logger.debug(
+          `Streaming attempt ${attempt.label} failed for ${videoId}: ${error.message}`,
+          SEARCH_LOG_MODULE,
+        );
+      }
+    }
+
+    throw lastError || new DisTubeError("No suitable audio format found");
   }
 
   async searchSong(query, options) {
-    try {
-      const result = await this.yt.search(query.trim(), { type: "video" });
-      const candidates = (result.results || []).filter((r) => r.video_id);
+    const normalizedQuery = typeof query === "string" ? query.trim() : "";
+    const logQuery = formatSearchQuery(normalizedQuery || query);
 
-      for (const item of candidates) {
-        try {
-          const info = await this.yt.getBasicInfo(item.video_id, {
-            client: "WEB_EMBEDDED",
-          });
-          if (info?.basic_info?.id) {
-            return new YoutubeSong(this, info, options);
-          }
-        } catch {
-          // Skip this result and try the next
-          continue;
-        }
-      }
-
-      return null;
-    } catch {
-      // Search or API failed (e.g. non-Latin query, rate limit); return null so DisTube can try next plugin (e.g. yt-dlp)
+    if (!normalizedQuery) {
+      logger.warn(
+        `Ignoring empty text search query: ${logQuery}`,
+        SEARCH_LOG_MODULE,
+      );
       return null;
     }
+
+    let result;
+
+    try {
+      result = await this.yt.search(normalizedQuery, { type: "video" });
+    } catch (error) {
+      logger.warn(
+        `youtubei.js search failed for ${logQuery}.`,
+        SEARCH_LOG_MODULE,
+        error,
+      );
+      return null;
+    }
+
+    const rawResults = Array.isArray(result?.results) ? result.results : [];
+    const candidates = rawResults
+      .map((item, index) => ({
+        item,
+        index,
+        videoId: getSearchCandidateId(item),
+      }))
+      .filter((candidate) => candidate.videoId);
+
+    if (!candidates.length) {
+      logger.warn(
+        `Search returned no playable video candidates for ${logQuery} (raw results: ${rawResults.length}).`,
+        SEARCH_LOG_MODULE,
+      );
+      return null;
+    }
+
+    const candidatesToTry = candidates.slice(0, MAX_SEARCH_CANDIDATES);
+    logger.debug(
+      `Search returned ${candidates.length} candidate(s) for ${logQuery}; trying ${candidatesToTry.length}.`,
+      SEARCH_LOG_MODULE,
+    );
+
+    let lastHydrationError = null;
+
+    for (const candidate of candidatesToTry) {
+      const { info, attemptLabel, lastError } =
+        await this._getBasicInfoForSearch(candidate.videoId);
+
+      if (info?.basic_info?.id) {
+        logger.debug(
+          `Resolved ${logQuery} with candidate ${candidate.videoId} via ${attemptLabel}.`,
+          SEARCH_LOG_MODULE,
+        );
+        return new YoutubeSong(this, info, options);
+      }
+
+      lastHydrationError = lastError || lastHydrationError;
+      logger.debug(
+        `Candidate ${candidate.videoId} did not yield playable metadata for ${logQuery}.`,
+        SEARCH_LOG_MODULE,
+      );
+    }
+
+    const exhaustionMessage =
+      candidates.length > candidatesToTry.length
+        ? `Search exhausted ${candidatesToTry.length}/${candidates.length} candidates for ${logQuery}.`
+        : `Search could not hydrate any of ${candidatesToTry.length} candidates for ${logQuery}.`;
+
+    logger.warn(exhaustionMessage, SEARCH_LOG_MODULE, lastHydrationError);
+    return null;
   }
 
   async resolve(url, options) {
@@ -96,9 +279,11 @@ class YoutubePlugin extends ExtractorPlugin {
       const pl = await this.yt.getPlaylist(validated.playlistId);
       const promises = pl.items
         .filter((i) => i.id !== undefined)
-        .map(async (i) =>
-          this.yt.getBasicInfo(i.id, { client: "WEB_EMBEDDED" }),
-        );
+        .map(async (i) => {
+          const { info, lastError } = await this._getBasicInfoForPlayback(i.id);
+          if (!info?.basic_info?.id) throw lastError;
+          return info;
+        });
       const songs = await Promise.all(promises);
       return new YoutubePlaylist(
         this,
@@ -113,9 +298,10 @@ class YoutubePlugin extends ExtractorPlugin {
         options,
       );
     } else {
-      const info = await this.yt.getBasicInfo(validated.videoId, {
-        client: "WEB_EMBEDDED",
-      });
+      const { info, lastError } = await this._getBasicInfoForPlayback(
+        validated.videoId,
+      );
+      if (!info?.basic_info?.id) throw lastError;
       return new YoutubeSong(this, info, options);
     }
   }
