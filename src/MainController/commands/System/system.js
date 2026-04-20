@@ -436,6 +436,101 @@ export const data = new SlashCommandBuilder()
               .setRequired(true),
           ),
       ),
+  )
+  .addSubcommandGroup((group) =>
+    group
+      .setName("bot")
+      .setDescription("Manage bot runtime instances")
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("inspect")
+          .setDescription("Inspect a bot instance")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("create")
+          .setDescription("Provision bot instances into a subscription")
+          .addStringOption((option) =>
+            option
+              .setName("subscription_id")
+              .setDescription("Subscription ID")
+              .setRequired(true),
+          )
+          .addIntegerOption((option) =>
+            option
+              .setName("quantity")
+              .setDescription("Number of bots to provision")
+              .setMinValue(1)
+              .setMaxValue(25),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("destroy")
+          .setDescription("Destroy a bot instance and release its token")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("confirm")
+              .setDescription("Type the bot ID to confirm")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("start")
+          .setDescription("Start a bot instance")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("stop")
+          .setDescription("Stop a bot instance")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("restart")
+          .setDescription("Restart a bot instance")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("force-kill")
+          .setDescription("Force kill a bot runtime without subscription guards")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID")
+              .setRequired(true),
+          ),
+      ),
   );
 
 export async function run({ interaction, client }) {
@@ -447,7 +542,9 @@ export async function run({ interaction, client }) {
       ? CAPABILITIES.SYSTEM_SUBSCRIPTION_MANAGE
       : group === "license"
         ? CAPABILITIES.SYSTEM_LICENSE_MANAGE
-        : CAPABILITIES.SYSTEM_TOKEN_MANAGE;
+        : group === "token"
+          ? CAPABILITIES.SYSTEM_TOKEN_MANAGE
+          : CAPABILITIES.SYSTEM_BOT_MANAGE;
 
   if (
     !(await mainController.authorizationService.requireSystemCapability(
@@ -473,6 +570,11 @@ export async function run({ interaction, client }) {
 
     if (group === "token") {
       await handleTokenCommand(interaction, mainController, subcommand);
+      return;
+    }
+
+    if (group === "bot") {
+      await handleBotCommand(interaction, mainController, subcommand);
       return;
     }
 
@@ -843,6 +945,86 @@ async function handleTokenCommand(interaction, mainController, subcommand) {
   }
 }
 
+async function handleBotCommand(interaction, mainController, subcommand) {
+  const botId = interaction.options.getString("bot_id");
+
+  if (subcommand === "inspect") {
+    const inspection = await mainController.botControlService.inspectBot(botId);
+    return replyBot(interaction, "Bot Inspection", inspection);
+  }
+
+  if (subcommand === "create") {
+    const subscriptionId = interaction.options.getString("subscription_id", true);
+    const quantity = interaction.options.getInteger("quantity") || 1;
+    const result = await mainController.botControlService.createBot({
+      subscriptionId,
+      quantity,
+      actorUserId: interaction.user.id,
+    });
+
+    return interaction.editReply({
+      components: [
+        buildContainer(
+          Colors.Green,
+          "Bot Instances Created",
+          `**Subscription:** \`${result.subscription.id}\`\n` +
+            `**Created:** \`${result.botIds.length}\`\n` +
+            `**Bot IDs:** ${result.botIds.map((value) => `\`${value}\``).join(", ")}`,
+        ),
+      ],
+      flags: MessageFlags.IsComponentsV2,
+    });
+  }
+
+  if (subcommand === "destroy") {
+    const confirm = interaction.options.getString("confirm", true);
+    if (confirm !== botId) {
+      throw new Error("Confirmation mismatch. Type the bot ID exactly.");
+    }
+
+    const result = await mainController.botControlService.destroyBot({
+      botId,
+      actorUserId: interaction.user.id,
+    });
+    return interaction.editReply(
+      `✅ Destroyed bot \`${result.botId}\` from subscription \`${result.subscriptionId}\`.`,
+    );
+  }
+
+  if (subcommand === "start") {
+    const inspection = await mainController.botControlService.startBot({
+      botId,
+      actorUserId: interaction.user.id,
+    });
+    return replyBot(interaction, "Bot Started", inspection);
+  }
+
+  if (subcommand === "stop") {
+    const inspection = await mainController.botControlService.stopBot({
+      botId,
+      actorUserId: interaction.user.id,
+    });
+    return replyBot(interaction, "Bot Stopped", inspection);
+  }
+
+  if (subcommand === "restart") {
+    const inspection = await mainController.botControlService.restartBot({
+      botId,
+      actorUserId: interaction.user.id,
+    });
+    return replyBot(interaction, "Bot Restarted", inspection);
+  }
+
+  if (subcommand === "force-kill") {
+    const inspection = await mainController.botControlService.stopBot({
+      botId,
+      actorUserId: interaction.user.id,
+      force: true,
+    });
+    return replyBot(interaction, "Bot Force Killed", inspection);
+  }
+}
+
 function replySubscription(interaction, title, subscription) {
   return interaction.editReply({
     components: [
@@ -879,6 +1061,13 @@ function replyLicense(interaction, title, license) {
 function replyToken(interaction, title, token) {
   return interaction.editReply({
     components: [buildContainer(Colors.Green, title, formatTokenSummary(token))],
+    flags: MessageFlags.IsComponentsV2,
+  });
+}
+
+function replyBot(interaction, title, inspection) {
+  return interaction.editReply({
+    components: [buildContainer(Colors.Green, title, formatBotSummary(inspection))],
     flags: MessageFlags.IsComponentsV2,
   });
 }
@@ -929,5 +1118,25 @@ function formatTokenSummary(token) {
     `**Added At:** \`${token.added_at || "unknown"}\`\n` +
     `**Last Validated:** \`${token.last_validated_at || "never"}\`\n` +
     `**Notes:** ${token.notes || "None"}`
+  );
+}
+
+function formatBotSummary(inspection) {
+  const subscription = inspection.subscription || inspection.runtimeConfig?.subscription;
+  const profile = inspection.runtimeConfig?.profile || null;
+  const token = inspection.token || null;
+  return (
+    `**Bot ID:** \`${inspection.botId}\`\n` +
+    `**Running:** \`${inspection.running ? "yes" : "no"}\`\n` +
+    `**Startup Error:** ${inspection.startupError || "None"}\n` +
+    `**Subscription:** \`${subscription?.id || "unknown"}\`\n` +
+    `**Owner:** <@${subscription?.owner_id || "unknown"}>\n` +
+    `**Guild:** \`${subscription?.server_id || "unknown"}\`\n` +
+    `**Status:** \`${subscription?.status || "unknown"}\`\n` +
+    `**Token:** \`${token?.client_id || "unbound"}\`\n` +
+    `**Token State:** \`${token?.status || "none"}\`\n` +
+    `**Profile Name:** ${profile?.name || "None"}\n` +
+    `**Permanent Channel:** \`${profile?.permChannelId || "none"}\`\n` +
+    `**Temporary Channel:** \`${profile?.tempChannelId || "none"}\``
   );
 }
