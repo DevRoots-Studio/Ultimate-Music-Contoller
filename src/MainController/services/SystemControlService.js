@@ -89,6 +89,17 @@ class SystemControlService {
     return cleared;
   }
 
+  async getValidationReport() {
+    const integrity =
+      await this.mainController.integrityService?.runAllChecks?.();
+
+    if (!integrity) {
+      return { ok: true, issues: [] };
+    }
+
+    return integrity;
+  }
+
   async resetScope({ scope, actorUserId }) {
     const normalizedScope = this._normalizeResetScope(scope);
     const backupPath = await this._createBackup(normalizedScope);

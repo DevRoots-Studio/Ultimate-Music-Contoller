@@ -753,6 +753,11 @@ export const data = new SlashCommandBuilder()
       )
       .addSubcommand((subcommand) =>
         subcommand
+          .setName("validate")
+          .setDescription("Run integrity validation against the live database"),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
           .setName("reset")
           .setDescription("Execute a scoped operational reset with a backup")
           .addStringOption((option) =>
@@ -1546,6 +1551,32 @@ async function handleSystemCommand(interaction, mainController, subcommand) {
             `**Available:** \`${stats.tokens.stock.available}\`\n` +
             `**Assigned:** \`${stats.tokens.stock.used}\`\n\n` +
             `### Token States\n${tokenStates}\n\n### Integrity\n${integrity}`,
+        ),
+      ],
+      flags: MessageFlags.IsComponentsV2,
+    });
+  }
+
+  if (subcommand === "validate") {
+    const report = await mainController.systemControlService.getValidationReport();
+    const content = report.ok
+      ? "No integrity violations detected."
+      : report.issues
+          .map((issue) => {
+            const sample =
+              issue.samples?.[0]
+                ? ` sample=\`${JSON.stringify(issue.samples[0])}\``
+                : "";
+            return `• \`${issue.type}\`: ${issue.count}${sample}`;
+          })
+          .join("\n");
+
+    return interaction.editReply({
+      components: [
+        buildContainer(
+          report.ok ? Colors.Green : Colors.Orange,
+          "Integrity Validation",
+          content,
         ),
       ],
       flags: MessageFlags.IsComponentsV2,
