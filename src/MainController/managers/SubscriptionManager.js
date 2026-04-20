@@ -4,7 +4,6 @@
  * Updated for Multi-Bot Subscription System and SQLite
  */
 
-import DatabaseService from "../../shared/database/DatabaseService.js";
 import SQLiteService from "../../shared/database/SQLiteService.js";
 import SubscriptionRepository from "../../shared/database/repositories/SubscriptionRepository.js";
 import SystemSettingsRepository from "../../shared/database/repositories/SystemSettingsRepository.js";
@@ -17,7 +16,6 @@ import {
   parseDuration,
 } from "../../shared/utils/helpers.js";
 import { SUBSCRIPTION_STATUS } from "../../shared/utils/constants.js";
-import moment from "moment";
 
 export class SubscriptionManager {
   constructor(mainController) {
@@ -152,14 +150,9 @@ export class SubscriptionManager {
    */
   async deleteSubscriptionContainer(subId) {
     try {
-      if (SQLiteService.initialized) {
-        this.subscriptionRepository.deleteContainer(subId);
-      }
+      if (!SQLiteService.initialized) return;
 
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const filtered = subscriptions.filter((s) => s.id !== subId);
-      await DatabaseService.set("subscriptions", "list", filtered);
+      this.subscriptionRepository.deleteContainer(subId);
 
       logger.success(
         `Subscription container deleted: ${subId}`,
@@ -180,54 +173,18 @@ export class SubscriptionManager {
    */
   async createSubscription(botId, serverId, ownerId, durationString) {
     try {
-      // Use SQLite if possible
-      if (SQLiteService.initialized) {
-        // Create a new container for this bot
-        const sub = await this.createSubscriptionContainer(
-          ownerId,
-          serverId,
-          durationString,
-          1,
-        );
-        await this.addBotToSubscription(sub.id, botId);
-        return sub;
+      if (!SQLiteService.initialized) {
+        throw new Error("SQLiteService not initialized.");
       }
 
-      // Fallback to JSON
-      const startDate = new Date();
-      const endDate = calculateEndDate(durationString, startDate);
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const existingIndex = subscriptions.findIndex((s) => s.botId === botId);
-
-      const subscriptionData = {
-        serverId,
+      const sub = await this.createSubscriptionContainer(
         ownerId,
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
-        duration: durationString,
-        status: SUBSCRIPTION_STATUS.ACTIVE,
-        updatedAt: new Date().toISOString(),
-      };
-
-      let finalSubscription;
-      if (existingIndex !== -1) {
-        subscriptions[existingIndex] = {
-          ...subscriptions[existingIndex],
-          ...subscriptionData,
-        };
-        finalSubscription = subscriptions[existingIndex];
-        await DatabaseService.set("subscriptions", "list", subscriptions);
-      } else {
-        finalSubscription = {
-          id: `sub_${Date.now()}_${botId}`,
-          botId,
-          ...subscriptionData,
-          createdAt: new Date().toISOString(),
-        };
-        await DatabaseService.push("subscriptions", "list", finalSubscription);
-      }
-      return finalSubscription;
+        serverId,
+        durationString,
+        1,
+      );
+      await this.addBotToSubscription(sub.id, botId);
+      return sub;
     } catch (error) {
       logger.error(
         `Failed to process subscription for bot ${botId}`,
@@ -259,14 +216,7 @@ export class SubscriptionManager {
         }
       }
 
-      // Fallback to JSON
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      return (
-        subscriptions.find(
-          (sub) => sub.id === idOrBotId || sub.botId === idOrBotId,
-        ) || null
-      );
+      return null;
     } catch (error) {
       logger.error(
         `Failed to get subscription for ${idOrBotId}`,
@@ -376,9 +326,7 @@ export class SubscriptionManager {
         );
       }
 
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      return subscriptions.filter((sub) => sub.serverId === serverId);
+      return [];
     } catch (error) {
       logger.error(
         `Failed to get subscriptions for server ${serverId}`,
@@ -507,14 +455,6 @@ export class SubscriptionManager {
         this.subscriptionRepository.deleteContainer(sub.id);
       }
 
-      // JSON Fallback
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const filtered = subscriptions.filter(
-        (s) => s.id !== sub.id && s.botId !== sub.botId,
-      );
-      await DatabaseService.set("subscriptions", "list", filtered);
-
       logger.info(`Subscription deleted: ${sub.id}`, "SubscriptionManager");
 
       // Notify owner about bot removal
@@ -569,9 +509,7 @@ export class SubscriptionManager {
         );
       }
 
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      return subscriptions.filter((sub) => sub.ownerId === ownerId);
+      return [];
     } catch (error) {
       throw error;
     }
@@ -594,18 +532,6 @@ export class SubscriptionManager {
           newEndDate.toISOString(),
           SUBSCRIPTION_STATUS.ACTIVE,
         );
-      }
-
-      // For JSON compatibility
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const index = subscriptions.findIndex(
-        (s) => s.id === sub.id || s.botId === sub.botId,
-      );
-      if (index !== -1) {
-        subscriptions[index].endDate = newEndDate.toISOString();
-        subscriptions[index].status = SUBSCRIPTION_STATUS.ACTIVE;
-        await DatabaseService.set("subscriptions", "list", subscriptions);
       }
 
       logger.success(
@@ -633,15 +559,6 @@ export class SubscriptionManager {
 
     try {
       this.subscriptionRepository.updatePrefix(subscriptionId, prefix);
-
-      // JSON Compatibility
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const index = subscriptions.findIndex((s) => s.id === subscriptionId);
-      if (index !== -1) {
-        subscriptions[index].prefix = prefix;
-        await DatabaseService.set("subscriptions", "list", subscriptions);
-      }
 
       logger.success(
         `Prefix updated for subscription ${subscriptionId}: ${prefix}`,
@@ -674,17 +591,9 @@ export class SubscriptionManager {
   }
 
   async updateSubscriptionMaxBots(subscriptionId, maxBots) {
-    if (SQLiteService.initialized) {
-      this.subscriptionRepository.updateMaxBots(subscriptionId, maxBots);
-    }
+    if (!SQLiteService.initialized) return;
 
-    const subscriptions =
-      (await DatabaseService.get("subscriptions", "list")) || [];
-    const index = subscriptions.findIndex((s) => s.id === subscriptionId);
-    if (index !== -1) {
-      subscriptions[index].maxBots = maxBots;
-      await DatabaseService.set("subscriptions", "list", subscriptions);
-    }
+    this.subscriptionRepository.updateMaxBots(subscriptionId, maxBots);
   }
 
   /**
@@ -699,21 +608,7 @@ export class SubscriptionManager {
           SUBSCRIPTION_STATUS.ACTIVE,
         );
       } else {
-        const subscriptions =
-          (await DatabaseService.get("subscriptions", "list")) || [];
-        list = subscriptions
-          .filter(
-            (s) =>
-              s.status === SUBSCRIPTION_STATUS.ACTIVE && !isExpired(s.endDate),
-          )
-          .map((s) => ({
-            botId: s.botId,
-            subscriptionId: s.id,
-            serverId: s.serverId,
-            endDate: s.endDate,
-            prefix: s.prefix,
-            ownerId: s.ownerId,
-          }));
+        list = [];
       }
 
       const ramadanEnabled = await this._getRamadanModeEnabled();
@@ -766,11 +661,7 @@ export class SubscriptionManager {
           ),
         );
       }
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      return subscriptions.filter(
-        (s) => s.status === SUBSCRIPTION_STATUS.ACTIVE && !isExpired(s.endDate),
-      );
+      return [];
     } catch (error) {
       return [];
     }
@@ -791,17 +682,7 @@ export class SubscriptionManager {
           ),
         );
       }
-
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const now = moment();
-      const warningDate = moment().add(days, "days");
-
-      return subscriptions.filter((sub) => {
-        if (sub.status !== SUBSCRIPTION_STATUS.ACTIVE) return false;
-        const endDate = moment(sub.endDate);
-        return endDate.isBetween(now, warningDate);
-      });
+      return [];
     } catch (error) {
       logger.error(
         "Failed to get expiring subscriptions",
@@ -824,11 +705,7 @@ export class SubscriptionManager {
           ),
         );
       }
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      return subscriptions.filter(
-        (s) => s.status === SUBSCRIPTION_STATUS.EXPIRED || isExpired(s.endDate),
-      );
+      return [];
     } catch (error) {
       return [];
     }
@@ -847,15 +724,6 @@ export class SubscriptionManager {
           sub.id,
           SUBSCRIPTION_STATUS.EXPIRED,
         );
-      }
-
-      // JSON
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const index = subscriptions.findIndex((s) => s.id === sub.id);
-      if (index !== -1) {
-        subscriptions[index].status = SUBSCRIPTION_STATUS.EXPIRED;
-        await DatabaseService.set("subscriptions", "list", subscriptions);
       }
 
       // Stop all bots in this subscription
@@ -901,19 +769,6 @@ export class SubscriptionManager {
           SUBSCRIPTION_STATUS.SUSPENDED,
           nowIso,
         );
-      }
-
-      // JSON fallback
-      const jsonSubs =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const jsonIndex = jsonSubs.findIndex(
-        (s) => s.id === sub.id || s.botId === sub.botId,
-      );
-      if (jsonIndex !== -1) {
-        jsonSubs[jsonIndex].status = SUBSCRIPTION_STATUS.SUSPENDED;
-        jsonSubs[jsonIndex].freezeStartedAt = nowIso;
-        // Do not set freezeUsed here: it stays 0 until unfreeze sets it to 1 (one-time freeze).
-        await DatabaseService.set("subscriptions", "list", jsonSubs);
       }
 
       // Stop all bots in this subscription
@@ -992,20 +847,6 @@ export class SubscriptionManager {
         );
       }
 
-      // JSON fallback
-      const jsonSubs =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const jsonIndex = jsonSubs.findIndex(
-        (s) => s.id === sub.id || s.botId === sub.botId,
-      );
-      if (jsonIndex !== -1) {
-        jsonSubs[jsonIndex].endDate = newEnd.toISOString();
-        jsonSubs[jsonIndex].status = SUBSCRIPTION_STATUS.ACTIVE;
-        jsonSubs[jsonIndex].freezeUsed = 1;
-        jsonSubs[jsonIndex].freezeStartedAt = null;
-        await DatabaseService.set("subscriptions", "list", jsonSubs);
-      }
-
       // Restart bots in this subscription
       const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
       for (const bot of bots) {
@@ -1066,18 +907,6 @@ export class SubscriptionManager {
           SUBSCRIPTION_STATUS.CANCELLED,
           nowIso,
         );
-      }
-
-      // JSON fallback
-      const jsonSubs =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const jsonIndex = jsonSubs.findIndex(
-        (s) => s.id === sub.id || s.botId === sub.botId,
-      );
-      if (jsonIndex !== -1) {
-        jsonSubs[jsonIndex].status = SUBSCRIPTION_STATUS.CANCELLED;
-        jsonSubs[jsonIndex].cancelledAt = nowIso;
-        await DatabaseService.set("subscriptions", "list", jsonSubs);
       }
 
       // Stop all bots in this subscription
