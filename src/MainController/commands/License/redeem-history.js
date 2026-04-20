@@ -5,6 +5,7 @@ import {
   TextDisplayBuilder,
   Colors,
 } from "discord.js";
+import LicenseRepository from "../../../shared/database/repositories/LicenseRepository.js";
 
 export const data = new SlashCommandBuilder()
   .setName("redeem-history")
@@ -12,6 +13,7 @@ export const data = new SlashCommandBuilder()
 
 export async function run({ interaction, client }) {
   const mainController = client.mainController;
+  const licenseRepository = new LicenseRepository();
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -24,15 +26,7 @@ export async function run({ interaction, client }) {
       );
     }
 
-    const rows = mainController.sqliteService.all(
-      `SELECT u.code, u.subscription_id, u.redeemed_at, c.duration
-       FROM license_usage u
-       LEFT JOIN license_codes c ON c.code = u.code
-       WHERE u.user_id = ?
-       ORDER BY u.redeemed_at DESC
-       LIMIT 15`,
-      [userId],
-    );
+    const rows = licenseRepository.listUsageHistoryByUser(userId, 15);
 
     if (rows.length === 0) {
       return interaction.editReply(
