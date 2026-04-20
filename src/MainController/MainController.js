@@ -21,7 +21,6 @@ import SubscriptionService from "./services/SubscriptionService.js";
 import IntegrityService from "./services/IntegrityService.js";
 import ProfileService from "./services/ProfileService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
-import LegacySecretSanitizer from "../shared/security/LegacySecretSanitizer.js";
 import SystemSettingsRepository from "../shared/database/repositories/SystemSettingsRepository.js";
 
 export class MainController {
@@ -66,9 +65,6 @@ export class MainController {
 
       // Initialize SQLite service (new)
       await this.sqliteService.initialize("main.db");
-
-      // Remove legacy persisted secrets now that env-backed bootstrap is required
-      await LegacySecretSanitizer.scrubControllerToken();
 
       this.systemSettingsRepository.bootstrapFromLegacy({
         ownerIds: Config.PERMISSIONS.OWNER_IDS,
