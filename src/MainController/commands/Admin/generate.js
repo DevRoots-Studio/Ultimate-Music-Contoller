@@ -15,6 +15,13 @@ export const data = new SlashCommandBuilder()
       .setDescription("Max uses (Default: 1)")
       .setRequired(false),
   )
+  .addIntegerOption((option) =>
+    option
+      .setName("max_bots")
+      .setDescription("Maximum bots allowed per redemption (Default: 1)")
+      .setMinValue(1)
+      .setRequired(false),
+  )
   .addStringOption((option) =>
     option.setName("note").setDescription("Optional note").setRequired(false),
   );
@@ -34,6 +41,7 @@ export async function run({ interaction, client }) {
 
   const duration = interaction.options.getString("duration");
   const maxUses = interaction.options.getInteger("uses") || 1;
+  const maxBotsPerUse = interaction.options.getInteger("max_bots") || 1;
   const note = interaction.options.getString("note") || "";
 
   try {
@@ -42,14 +50,15 @@ export async function run({ interaction, client }) {
       maxUses,
       note,
       interaction.user.id,
+      maxBotsPerUse,
     );
 
     await interaction.editReply({
       content: `✅ **License Generated!**\nCode: \`${
         license.code
-      }\`\nDuration: \`${license.duration}\`\nUses: ${license.maxUses}\nNote: ${
-        license.note || "None"
-      }`,
+      }\`\nDuration: \`${license.duration}\`\nUses: ${license.maxUses}\nBots/Use: ${
+        license.maxBotsPerUse || 1
+      }\nNote: ${license.note || "None"}`,
     });
   } catch (error) {
     console.error(error);
