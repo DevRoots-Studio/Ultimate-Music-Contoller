@@ -344,12 +344,10 @@ export class MusicBot {
 
       // Persist reset to database via BotProfileManager (single source of truth)
       try {
-        const botProfileManager =
-          this.config.manager?.subController?.mainController?.botProfileManager;
-        if (botProfileManager) {
-          await botProfileManager.updateBotProfile(this.config.botId, {
-            tempChannelId: null,
-          });
+        const persisted = await this._persistProfilePatch({
+          tempChannelId: null,
+        });
+        if (persisted) {
           logger.debug("Reset tempChannelId on startup", this.loggerPrefix);
         } else {
           logger.warn(
@@ -865,9 +863,7 @@ export class MusicBot {
     try {
       this.config.profile[field] = value;
 
-      const botProfileManager =
-        this.config.manager.subController.mainController.botProfileManager;
-      await botProfileManager.updateBotProfile(this.config.botId, {
+      await this._persistProfilePatch({
         [field]: value,
       });
 
@@ -882,6 +878,24 @@ export class MusicBot {
         error,
       );
     }
+  }
+
+  async _persistProfilePatch(profilePatch) {
+    const mainController = this.config.manager?.subController?.mainController;
+    const profileService = mainController?.profileService;
+
+    if (profileService) {
+      await profileService.patchProfile(this.config.botId, profilePatch);
+      return true;
+    }
+
+    const botProfileManager = mainController?.botProfileManager;
+    if (botProfileManager) {
+      await botProfileManager.updateBotProfile(this.config.botId, profilePatch);
+      return true;
+    }
+
+    return false;
   }
 
   /**

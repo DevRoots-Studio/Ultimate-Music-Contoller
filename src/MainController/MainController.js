@@ -20,6 +20,7 @@ import NotificationService from "./services/NotificationService.js";
 import LicenseService from "./services/LicenseService.js";
 import SubscriptionService from "./services/SubscriptionService.js";
 import IntegrityService from "./services/IntegrityService.js";
+import ProfileService from "./services/ProfileService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
 import LegacySecretSanitizer from "../shared/security/LegacySecretSanitizer.js";
 
@@ -37,6 +38,7 @@ export class MainController {
     this.licenseService = null;
     this.subscriptionService = null;
     this.integrityService = null;
+    this.profileService = null;
 
     // Managers
     this.subscriptionManager = null;
@@ -181,6 +183,10 @@ export class MainController {
     // Bot Profile Manager (Move up - needed for bot startup)
     this.botProfileManager = new BotProfileManager(this);
     await this.botProfileManager.initialize();
+
+    // Profile Service (Needed before bot restore/runtime profile sync)
+    this.profileService = new ProfileService(this);
+    await this.profileService.initialize();
 
     // License Manager
     this.licenseManager = new LicenseManager(this);

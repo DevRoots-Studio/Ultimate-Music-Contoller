@@ -669,14 +669,23 @@ async function handleEditSubmit(interaction, mainController, botId) {
     const avatarUrl = interaction.fields.getTextInputValue("avatarUrl");
     const activity = interaction.fields.getTextInputValue("activity");
 
-    if (name && name !== profile.name)
-      await mainController.botProfileManager.updateBotName(botId, name);
+    const profilePatch = {};
 
-    if (avatarUrl && avatarUrl !== profile.avatarUrl)
-      await mainController.botProfileManager.updateBotAvatar(botId, avatarUrl);
+    if (name && name !== profile.name) {
+      profilePatch.name = name;
+    }
 
-    if (activity && activity !== profile.activity)
-      await mainController.botProfileManager.updateBotActivity(botId, activity);
+    if (avatarUrl && avatarUrl !== profile.avatarUrl) {
+      profilePatch.avatarUrl = avatarUrl;
+    }
+
+    if (activity && activity !== profile.activity) {
+      profilePatch.activity = activity;
+    }
+
+    if (Object.keys(profilePatch).length > 0) {
+      await mainController.profileService.patchProfile(botId, profilePatch);
+    }
 
     await mainController.auditManager.log({
       category: "profiles",
@@ -727,11 +736,11 @@ async function handleEditSettingsSubmit(interaction, mainController, botId) {
       permChannelId &&
       permChannelId !== "none" &&
       permChannelId !== profile.permChannelId
-    )
-      await mainController.botProfileManager.updatePermChannel(
-        botId,
+    ) {
+      await mainController.profileService.patchProfile(botId, {
         permChannelId,
-      );
+      });
+    }
     console.log("prefix", prefix);
 
     // Prefix is at Subscription Level

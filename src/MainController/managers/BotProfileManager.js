@@ -77,16 +77,12 @@ export class BotProfileManager {
    */
   async updateBotProfile(botId, profileData) {
     try {
-      const currentProfile = (await this.getBotProfile(botId)) || {
+      const currentProfile = (await this.getBotProfile(botId)) || null;
+      const updatedProfile = this._buildUpdatedProfile(
         botId,
-        createdAt: new Date().toISOString(),
-      };
-
-      const updatedProfile = {
-        ...currentProfile,
-        ...profileData,
-        updatedAt: new Date().toISOString(),
-      };
+        currentProfile,
+        profileData,
+      );
 
       if (SQLiteService.initialized) {
         SQLiteService.run(
@@ -96,36 +92,39 @@ export class BotProfileManager {
             control_panel_image_url, updated_at, created_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(bot_id) DO UPDATE SET
-            name = COALESCE(excluded.name, name),
-            avatar_url = COALESCE(excluded.avatar_url, avatar_url),
-            banner_url = COALESCE(excluded.banner_url, banner_url),
-            status_text = COALESCE(excluded.status_text, status_text),
-            activity = COALESCE(excluded.activity, activity),
-            perm_channel_id = COALESCE(excluded.perm_channel_id, perm_channel_id),
-            temp_channel_id = COALESCE(excluded.temp_channel_id, temp_channel_id),
-            control_panel_image_url = COALESCE(excluded.control_panel_image_url, control_panel_image_url),
+            name = excluded.name,
+            avatar_url = excluded.avatar_url,
+            banner_url = excluded.banner_url,
+            status_text = excluded.status_text,
+            activity = excluded.activity,
+            perm_channel_id = excluded.perm_channel_id,
+            temp_channel_id = excluded.temp_channel_id,
+            control_panel_image_url = excluded.control_panel_image_url,
             updated_at = excluded.updated_at`,
           [
             botId,
-            updatedProfile.name || "Music Bot",
-            updatedProfile.avatarUrl || null,
-            updatedProfile.bannerUrl || null,
-            updatedProfile.statusText || null,
-            updatedProfile.activity || null,
-            updatedProfile.permChannelId || null,
-            updatedProfile.tempChannelId || null,
-            updatedProfile.controlPanelImageUrl || null,
+            updatedProfile.name,
+            updatedProfile.avatarUrl,
+            updatedProfile.bannerUrl,
+            updatedProfile.statusText,
+            updatedProfile.activity,
+            updatedProfile.permChannelId,
+            updatedProfile.tempChannelId,
+            updatedProfile.controlPanelImageUrl,
             updatedProfile.updatedAt,
             updatedProfile.createdAt,
           ],
         );
       }
 
-      // Parallel update to JSON for backward compatibility
-      const jsonProfiles =
-        (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-      jsonProfiles[botId] = updatedProfile;
-      await DatabaseService.set("subscriptions", "botProfiles", jsonProfiles);
+      const backupToJson =
+        this.mainController.config?.backupProfilesToJson !== false;
+      if (backupToJson) {
+        const jsonProfiles =
+          (await DatabaseService.get("subscriptions", "botProfiles")) || {};
+        jsonProfiles[botId] = updatedProfile;
+        await DatabaseService.set("subscriptions", "botProfiles", jsonProfiles);
+      }
 
       logger.info(`Bot profile updated for ${botId}`, "BotProfileManager");
 
@@ -316,6 +315,15 @@ export class BotProfileManager {
     return await this.updateBotProfile(botId, { permChannelId });
   }
 
+  async clearBotProfileFields(botId, fields = []) {
+    if (!Array.isArray(fields) || fields.length === 0) {
+      return await this.getBotProfile(botId);
+    }
+
+    const clearPatch = Object.fromEntries(fields.map((field) => [field, null]));
+    return await this.updateBotProfile(botId, clearPatch);
+  }
+
   /**
    * Send profile update command to sub-controller
    * @private
@@ -344,6 +352,37 @@ export class BotProfileManager {
    */
   async shutdown() {
     logger.info("Bot Profile Manager shutdown complete", "BotProfileManager");
+  }
+
+  _buildUpdatedProfile(botId, currentProfile, profileData = {}) {
+    const now = new Date().toISOString();
+    const baseProfile = {
+      botId,
+      name: currentProfile?.name || "Music Bot",
+      avatarUrl: currentProfile?.avatarUrl ?? null,
+      bannerUrl: currentProfile?.bannerUrl ?? null,
+      statusText: currentProfile?.statusText ?? null,
+      activity: currentProfile?.activity ?? null,
+      permChannelId: currentProfile?.permChannelId ?? null,
+      tempChannelId: currentProfile?.tempChannelId ?? null,
+      controlPanelImageUrl: currentProfile?.controlPanelImageUrl ?? null,
+      createdAt: currentProfile?.createdAt || now,
+      updatedAt: now,
+    };
+
+    for (const [field, value] of Object.entries(profileData || {})) {
+      if (value === undefined) {
+        continue;
+      }
+
+      baseProfile[field] = value;
+    }
+
+    if (!baseProfile.name || baseProfile.name.trim?.() === "") {
+      baseProfile.name = currentProfile?.name || "Music Bot";
+    }
+
+    return baseProfile;
   }
 }
 

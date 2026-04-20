@@ -235,7 +235,7 @@ export default async function (interaction, client) {
           );
 
           // 5. Initialize Profile components
-          await mainController.botProfileManager.updateBotProfile(botId, {
+          await mainController.profileService.patchProfile(botId, {
             name: `Music Bot ${botId.slice(-4)}`,
             activity: "DevRoots Studio",
           });

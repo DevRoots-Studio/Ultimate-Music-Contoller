@@ -164,14 +164,19 @@ export class BotManager {
   }
 
   /**
-   * Persist bot profile changes to the database (SQL + JSON dual-write via BotProfileManager).
-   * Use this from MusicBot/commands when updating profile data (e.g. tempChannelId) so SQL stays in sync.
+   * Persist bot profile changes through the main controller profile service.
    * @param {string} botId - Bot client ID
    * @param {Object} profilePatch - Partial profile data (e.g. { tempChannelId: value })
    * @returns {Promise<void>}
    */
   async persistBotProfile(botId, profilePatch) {
     try {
+      const profileService = this.subController?.mainController?.profileService;
+      if (profileService) {
+        await profileService.patchProfile(botId, profilePatch);
+        return;
+      }
+
       const botProfileManager =
         this.subController?.mainController?.botProfileManager;
       if (botProfileManager) {
