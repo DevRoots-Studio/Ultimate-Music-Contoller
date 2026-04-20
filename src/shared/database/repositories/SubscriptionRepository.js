@@ -1,6 +1,11 @@
 import SQLiteService from "../SQLiteService.js";
+import BotRepository from "./BotRepository.js";
 
 export class SubscriptionRepository {
+  constructor() {
+    this.botRepository = new BotRepository();
+  }
+
   createContainer({
     id,
     ownerId,
@@ -12,6 +17,33 @@ export class SubscriptionRepository {
     status,
     prefix,
   }) {
+    if (this._isV2Schema()) {
+      return SQLiteService.run(
+        `INSERT INTO subscriptions (
+          id,
+          owner_user_id,
+          home_guild_id,
+          max_bots,
+          starts_at,
+          ends_at,
+          status,
+          prefix,
+          created_at,
+          updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
+        [
+          id,
+          ownerId,
+          serverId,
+          maxBots,
+          startDate,
+          endDate,
+          this._statusForWrite(status),
+          prefix,
+        ],
+      );
+    }
+
     return SQLiteService.run(
       `INSERT INTO subscriptions (
         id,
@@ -38,37 +70,67 @@ export class SubscriptionRepository {
 
   findById(subscriptionId) {
     return (
-      SQLiteService.get("SELECT * FROM subscriptions WHERE id = ?", [
-        subscriptionId,
-      ]) || null
+      SQLiteService.get(
+        `${this._subscriptionSelect("s")}
+         FROM subscriptions s
+         WHERE s.id = ?`,
+        [subscriptionId],
+      ) || null
     );
   }
 
   findByBotId(botId) {
+    if (!this._isV2Schema()) {
+      return (
+        SQLiteService.get(
+          `${this._subscriptionSelect("s")}
+           FROM subscriptions s
+           JOIN bots b ON b.subscription_id = s.id
+           WHERE b.bot_id = ?`,
+          [botId],
+        ) || null
+      );
+    }
+
     return (
       SQLiteService.get(
-        `SELECT s.* FROM subscriptions s
+        `${this._subscriptionSelect("s")}
+         FROM subscriptions s
          JOIN bots b ON b.subscription_id = s.id
-         WHERE b.bot_id = ?`,
-        [botId],
+         WHERE b.discord_client_id = ?
+            OR b.id = ?`,
+        [botId, botId],
       ) || null
     );
   }
 
   listBotsBySubscriptionId(subscriptionId) {
-    return SQLiteService.all("SELECT * FROM bots WHERE subscription_id = ?", [
-      subscriptionId,
-    ]);
+    return this.botRepository.listBySubscriptionId(subscriptionId);
   }
 
   hasAdmin(subscriptionId, userId) {
     return !!SQLiteService.get(
-      "SELECT 1 FROM subscription_admins WHERE subscription_id = ? AND user_id = ?",
+      `SELECT 1
+       FROM subscription_admins
+       WHERE subscription_id = ?
+         AND user_id = ?`,
       [subscriptionId, userId],
     );
   }
 
   upsertAdmin(subscriptionId, userId, addedBy) {
+    if (this._isV2Schema()) {
+      return SQLiteService.run(
+        `INSERT OR REPLACE INTO subscription_admins (
+          subscription_id,
+          user_id,
+          added_at,
+          added_by_user_id
+        ) VALUES (?, ?, datetime('now'), ?)`,
+        [subscriptionId, userId, addedBy],
+      );
+    }
+
     return SQLiteService.run(
       `INSERT OR REPLACE INTO subscription_admins (
         subscription_id,
@@ -88,8 +150,18 @@ export class SubscriptionRepository {
   }
 
   listByServerId(serverId) {
+    if (this._isV2Schema()) {
+      return SQLiteService.all(
+        `${this._subscriptionSelect("s")}
+         FROM subscriptions s
+         WHERE s.home_guild_id = ?`,
+        [serverId],
+      );
+    }
+
     return SQLiteService.all(
-      `SELECT DISTINCT s.* FROM subscriptions s
+      `${this._subscriptionSelect("s")}
+       FROM subscriptions s
        LEFT JOIN bots b ON b.subscription_id = s.id
        WHERE s.server_id = ? OR b.server_id = ?`,
       [serverId, serverId],
@@ -97,6 +169,19 @@ export class SubscriptionRepository {
   }
 
   upsertBotAssignment({ subscriptionId, botId, serverId = null }) {
+    if (this._isV2Schema()) {
+      const stableBotId = this.botRepository.createOrAttachBot({
+        subscriptionId,
+        botId,
+        desiredState: "running",
+      });
+
+      return {
+        changes: 1,
+        stableBotId,
+      };
+    }
+
     return SQLiteService.run(
       `INSERT INTO bots (
         bot_id,
@@ -114,12 +199,26 @@ export class SubscriptionRepository {
   }
 
   deleteBotById(botId) {
-    return SQLiteService.run("DELETE FROM bots WHERE bot_id = ?", [botId]);
+    return this.botRepository.deleteByIdentity(botId);
   }
 
   listByOwnerOrAdmin(userId) {
+    if (this._isV2Schema()) {
+      return SQLiteService.all(
+        `${this._subscriptionSelect("s")}
+         FROM subscriptions s
+         LEFT JOIN subscription_admins a
+           ON a.subscription_id = s.id
+          AND a.user_id = ?
+         WHERE s.owner_user_id = ?
+            OR (a.subscription_id IS NOT NULL AND a.user_id = ?)`,
+        [userId, userId, userId],
+      );
+    }
+
     return SQLiteService.all(
-      `SELECT DISTINCT s.* FROM subscriptions s
+      `${this._subscriptionSelect("s")}
+       FROM subscriptions s
        LEFT JOIN subscription_admins a
          ON a.subscription_id = s.id
         AND a.user_id = ?
@@ -130,6 +229,17 @@ export class SubscriptionRepository {
   }
 
   updateEndDateAndStatus(subscriptionId, endDate, status) {
+    if (this._isV2Schema()) {
+      return SQLiteService.run(
+        `UPDATE subscriptions
+         SET ends_at = ?,
+             status = ?,
+             updated_at = datetime('now')
+         WHERE id = ?`,
+        [endDate, this._statusForWrite(status), subscriptionId],
+      );
+    }
+
     return SQLiteService.run(
       `UPDATE subscriptions
        SET end_date = ?,
@@ -161,13 +271,33 @@ export class SubscriptionRepository {
   }
 
   listBotIds(subscriptionId) {
-    return SQLiteService.all(
-      "SELECT bot_id FROM bots WHERE subscription_id = ?",
-      [subscriptionId],
-    );
+    return this.listBotsBySubscriptionId(subscriptionId).map((bot) => ({
+      bot_id: bot.bot_id,
+    }));
   }
 
   listActiveBots(activeStatus) {
+    if (this._isV2Schema()) {
+      return SQLiteService.all(
+        `SELECT
+          b.discord_client_id AS botId,
+          b.id AS botRecordId,
+          b.subscription_id AS subscriptionId,
+          s.home_guild_id AS serverId,
+          s.ends_at AS endDate,
+          s.prefix AS prefix,
+          s.owner_user_id AS ownerId,
+          b.slot_index AS slotIndex,
+          b.desired_state AS desiredState
+         FROM bots b
+         JOIN subscriptions s ON b.subscription_id = s.id
+         WHERE s.status = ?
+           AND s.ends_at > datetime('now')
+           AND b.desired_state != 'retired'`,
+        [this._statusForWrite(activeStatus)],
+      );
+    }
+
     return SQLiteService.all(
       `SELECT
         b.bot_id as botId,
@@ -185,8 +315,18 @@ export class SubscriptionRepository {
   }
 
   listActiveSubscriptions(activeStatus) {
+    if (this._isV2Schema()) {
+      return SQLiteService.all(
+        `${this._subscriptionSelect()}
+         FROM subscriptions
+         WHERE status = ?
+           AND ends_at > datetime('now')`,
+        [this._statusForWrite(activeStatus)],
+      );
+    }
+
     return SQLiteService.all(
-      `SELECT *
+      `${this._subscriptionSelect()}
        FROM subscriptions
        WHERE status = ?
          AND end_date > datetime('now')`,
@@ -195,8 +335,18 @@ export class SubscriptionRepository {
   }
 
   listExpiringSubscriptions(activeStatus, days) {
+    if (this._isV2Schema()) {
+      return SQLiteService.all(
+        `${this._subscriptionSelect()}
+         FROM subscriptions
+         WHERE status = ?
+           AND ends_at BETWEEN datetime('now') AND datetime('now', '+' || ? || ' days')`,
+        [this._statusForWrite(activeStatus), days],
+      );
+    }
+
     return SQLiteService.all(
-      `SELECT *
+      `${this._subscriptionSelect()}
        FROM subscriptions
        WHERE status = ?
          AND end_date BETWEEN datetime('now') AND datetime('now', '+' || ? || ' days')`,
@@ -205,8 +355,18 @@ export class SubscriptionRepository {
   }
 
   listExpiredSubscriptions(expiredStatus) {
+    if (this._isV2Schema()) {
+      return SQLiteService.all(
+        `${this._subscriptionSelect()}
+         FROM subscriptions
+         WHERE status = ?
+            OR ends_at <= datetime('now')`,
+        [this._statusForWrite(expiredStatus)],
+      );
+    }
+
     return SQLiteService.all(
-      `SELECT *
+      `${this._subscriptionSelect()}
        FROM subscriptions
        WHERE status = ?
           OR end_date <= datetime('now')`,
@@ -220,11 +380,22 @@ export class SubscriptionRepository {
        SET status = ?,
            updated_at = datetime('now')
        WHERE id = ?`,
-      [status, subscriptionId],
+      [this._statusForWrite(status), subscriptionId],
     );
   }
 
   freeze(subscriptionId, status, freezeStartedAt) {
+    if (this._isV2Schema()) {
+      return SQLiteService.run(
+        `UPDATE subscriptions
+         SET status = ?,
+             freeze_started_at = ?,
+             updated_at = datetime('now')
+         WHERE id = ?`,
+        [this._statusForWrite(status), freezeStartedAt, subscriptionId],
+      );
+    }
+
     return SQLiteService.run(
       `UPDATE subscriptions
        SET status = ?,
@@ -236,6 +407,19 @@ export class SubscriptionRepository {
   }
 
   unfreeze(subscriptionId, endDate, status) {
+    if (this._isV2Schema()) {
+      return SQLiteService.run(
+        `UPDATE subscriptions
+         SET ends_at = ?,
+             status = ?,
+             freeze_used = 1,
+             freeze_started_at = NULL,
+             updated_at = datetime('now')
+         WHERE id = ?`,
+        [endDate, this._statusForWrite(status), subscriptionId],
+      );
+    }
+
     return SQLiteService.run(
       `UPDATE subscriptions
        SET end_date = ?,
@@ -255,8 +439,52 @@ export class SubscriptionRepository {
            cancelled_at = ?,
            updated_at = datetime('now')
        WHERE id = ?`,
-      [status, cancelledAt, subscriptionId],
+      [this._statusForWrite(status), cancelledAt, subscriptionId],
     );
+  }
+
+  _isV2Schema() {
+    if (!SQLiteService.initialized || !SQLiteService.tableExists("subscriptions")) {
+      return false;
+    }
+
+    return SQLiteService.getTableSchema("subscriptions").some(
+      (column) => column.name === "owner_user_id",
+    );
+  }
+
+  _subscriptionSelect(alias = "subscriptions") {
+    const tableAlias = alias || "subscriptions";
+    if (!this._isV2Schema()) {
+      return `SELECT ${tableAlias}.*`;
+    }
+
+    return `SELECT
+      ${tableAlias}.id,
+      ${tableAlias}.owner_user_id AS owner_id,
+      ${tableAlias}.home_guild_id AS server_id,
+      ${tableAlias}.max_bots,
+      ${tableAlias}.starts_at AS start_date,
+      ${tableAlias}.ends_at AS end_date,
+      NULL AS duration,
+      CASE
+        WHEN ${tableAlias}.status = 'frozen' THEN 'suspended'
+        ELSE ${tableAlias}.status
+      END AS status,
+      ${tableAlias}.prefix,
+      ${tableAlias}.freeze_used,
+      ${tableAlias}.freeze_started_at,
+      ${tableAlias}.cancelled_at,
+      ${tableAlias}.created_at,
+      ${tableAlias}.updated_at`;
+  }
+
+  _statusForWrite(status) {
+    if (!this._isV2Schema()) {
+      return status;
+    }
+
+    return status === "suspended" ? "frozen" : status;
   }
 }
 
