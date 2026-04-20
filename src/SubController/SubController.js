@@ -66,8 +66,27 @@ export class SubController {
 
       const activeBots =
         await this.mainController.subscriptionManager.getActiveBots();
+      const startableBots = [];
 
-      if (activeBots.length === 0) {
+      for (const bot of activeBots) {
+        try {
+          await this.mainController.subscriptionService.ensureStartable(
+            bot.botId,
+            {
+              source: "startup_restore",
+              serverId: bot.serverId,
+            },
+          );
+          startableBots.push(bot);
+        } catch (error) {
+          logger.warn(
+            `Skipping bot ${bot.botId} during restore: ${error.message}`,
+            "SubController",
+          );
+        }
+      }
+
+      if (startableBots.length === 0) {
         logger.info("No active bots to restore", "SubController");
         return;
       }
@@ -82,16 +101,25 @@ export class SubController {
       // Choose startup strategy based on mode
       switch (mode) {
         case "sequential":
-          count = await this._restoreBotsSequential(activeBots, Config.STARTUP);
+          count = await this._restoreBotsSequential(
+            startableBots,
+            Config.STARTUP,
+          );
           break;
 
         case "batched":
-          count = await this._restoreBotsBatched(activeBots, Config.STARTUP);
+          count = await this._restoreBotsBatched(
+            startableBots,
+            Config.STARTUP,
+          );
           break;
 
         case "parallel":
         default:
-          count = await this._restoreBotsParallel(activeBots, Config.STARTUP);
+          count = await this._restoreBotsParallel(
+            startableBots,
+            Config.STARTUP,
+          );
           break;
       }
 

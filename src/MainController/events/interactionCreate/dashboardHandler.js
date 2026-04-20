@@ -420,11 +420,19 @@ async function handleBotAction(interaction, mainController, botId, action) {
     if (!allowed) throw new Error("Not your bot");
 
     const serverId = sub.server_id || sub.serverId;
+    const startContext = {
+      actorUserId: interaction.user.id,
+      source:
+        action === "RESTART" ? "dashboard_restart" : "dashboard_start",
+      serverId,
+    };
+
     if (action === "START") {
       await mainController.subControllerManager.startBotInServer(
         botId,
         serverId,
         sub,
+        startContext,
       );
       await mainController.auditManager.log({
         category: "start_working",
@@ -452,6 +460,10 @@ async function handleBotAction(interaction, mainController, botId, action) {
         "The stop command has been successfully dispatched.",
       );
     } else if (action === "RESTART") {
+      await mainController.subscriptionService.ensureStartable(
+        botId,
+        startContext,
+      );
       await mainController.subControllerManager.stopBotInServer(botId);
       // Short delay for stop
       await new Promise((r) => setTimeout(r, 1000));
@@ -459,6 +471,7 @@ async function handleBotAction(interaction, mainController, botId, action) {
         botId,
         serverId,
         sub,
+        { ...startContext, skipGuard: true },
       );
       await mainController.auditManager.log({
         category: "start_working",

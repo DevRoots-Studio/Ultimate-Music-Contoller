@@ -50,7 +50,18 @@ export class SubControllerManager {
    * @param {string} serverId (Unused in local mode, but kept for signature compatibility)
    * @param {object} subscriptionData
    */
-  async startBotInServer(botId, serverId, subscriptionData) {
+  async startBotInServer(botId, serverId, subscriptionData, context = {}) {
+    if (
+      !context.skipGuard &&
+      this.mainController.subscriptionService?.ensureStartable
+    ) {
+      await this.mainController.subscriptionService.ensureStartable(botId, {
+        actorUserId: context.actorUserId || null,
+        source: context.source || "subcontroller_start",
+        serverId,
+      });
+    }
+
     // Direct call
     return await this.localSubController.startBot(botId, subscriptionData);
   }

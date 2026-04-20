@@ -18,6 +18,7 @@ import SQLiteService from "../shared/database/SQLiteService.js";
 import TokenStockService from "./services/TokenStockService.js";
 import NotificationService from "./services/NotificationService.js";
 import LicenseService from "./services/LicenseService.js";
+import SubscriptionService from "./services/SubscriptionService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
 import LegacySecretSanitizer from "../shared/security/LegacySecretSanitizer.js";
 
@@ -33,6 +34,7 @@ export class MainController {
     this.tokenStockService = null;
     this.notificationService = null;
     this.licenseService = null;
+    this.subscriptionService = null;
 
     // Managers
     this.subscriptionManager = null;
@@ -181,6 +183,10 @@ export class MainController {
     // Subscription Manager (Needed for bot startup)
     this.subscriptionManager = new SubscriptionManager(this);
     await this.subscriptionManager.initialize();
+
+    // Subscription Service (Needed for guarded bot startup/restore)
+    this.subscriptionService = new SubscriptionService(this);
+    await this.subscriptionService.initialize();
 
     // SubController Manager (Must be last - triggers bot restoration)
     this.subControllerManager = new SubControllerManager(this);
