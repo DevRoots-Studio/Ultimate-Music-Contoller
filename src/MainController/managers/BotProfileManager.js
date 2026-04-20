@@ -4,13 +4,13 @@
  * Updated for SQLite and Multi-Bot system
  */
 
-import DatabaseService from "../../shared/database/DatabaseService.js";
-import SQLiteService from "../../shared/database/SQLiteService.js";
 import logger from "../../shared/utils/logger.js";
+import ProfileRepository from "../../shared/database/repositories/ProfileRepository.js";
 
 export class BotProfileManager {
   constructor(mainController) {
     this.mainController = mainController;
+    this.profileRepository = new ProfileRepository();
   }
 
   /**
@@ -22,43 +22,13 @@ export class BotProfileManager {
   }
 
   /**
-   * Get bot profile. SQL (bot_profiles) is the single source of truth.
-   * JSON fallback is legacy only when SQL has no row (e.g. migration period).
+   * Get bot profile from SQLite.
    * @param {string} botId - Bot client ID
    * @returns {Promise<Object|null>} Bot profile or null
    */
   async getBotProfile(botId) {
     try {
-      if (SQLiteService.initialized) {
-        const profile = SQLiteService.get(
-          "SELECT * FROM bot_profiles WHERE bot_id = ?",
-          [botId],
-        );
-        if (profile) {
-          return {
-            botId: profile.bot_id,
-            name: profile.name,
-            avatarUrl: profile.avatar_url,
-            bannerUrl: profile.banner_url,
-            statusText: profile.status_text,
-            activity: profile.activity,
-            permChannelId: profile.perm_channel_id,
-            tempChannelId: profile.temp_channel_id,
-            controlPanelImageUrl: profile.control_panel_image_url,
-            createdAt: profile.created_at,
-            updatedAt: profile.updated_at,
-          };
-        }
-        // SQL is source of truth; optional legacy fallback below (TODO: remove when migration complete)
-      }
-
-      const useJsonFallback =
-        this.mainController.config?.useJsonProfileFallback !== false;
-      if (!useJsonFallback) return null;
-
-      const profiles =
-        (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-      return profiles[botId] || null;
+      return this.profileRepository.getByBotId(botId);
     } catch (error) {
       logger.error(
         `Failed to get bot profile for ${botId}`,
@@ -84,47 +54,7 @@ export class BotProfileManager {
         profileData,
       );
 
-      if (SQLiteService.initialized) {
-        SQLiteService.run(
-          `INSERT INTO bot_profiles (
-            bot_id, name, avatar_url, banner_url, status_text, 
-            activity, perm_channel_id, temp_channel_id, 
-            control_panel_image_url, updated_at, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(bot_id) DO UPDATE SET
-            name = excluded.name,
-            avatar_url = excluded.avatar_url,
-            banner_url = excluded.banner_url,
-            status_text = excluded.status_text,
-            activity = excluded.activity,
-            perm_channel_id = excluded.perm_channel_id,
-            temp_channel_id = excluded.temp_channel_id,
-            control_panel_image_url = excluded.control_panel_image_url,
-            updated_at = excluded.updated_at`,
-          [
-            botId,
-            updatedProfile.name,
-            updatedProfile.avatarUrl,
-            updatedProfile.bannerUrl,
-            updatedProfile.statusText,
-            updatedProfile.activity,
-            updatedProfile.permChannelId,
-            updatedProfile.tempChannelId,
-            updatedProfile.controlPanelImageUrl,
-            updatedProfile.updatedAt,
-            updatedProfile.createdAt,
-          ],
-        );
-      }
-
-      const backupToJson =
-        this.mainController.config?.backupProfilesToJson !== false;
-      if (backupToJson) {
-        const jsonProfiles =
-          (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-        jsonProfiles[botId] = updatedProfile;
-        await DatabaseService.set("subscriptions", "botProfiles", jsonProfiles);
-      }
+      this.profileRepository.upsert(updatedProfile);
 
       logger.info(`Bot profile updated for ${botId}`, "BotProfileManager");
 
@@ -223,18 +153,7 @@ export class BotProfileManager {
    */
   async deleteBotProfile(botId) {
     try {
-      if (SQLiteService.initialized) {
-        SQLiteService.run("DELETE FROM bot_profiles WHERE bot_id = ?", [botId]);
-      }
-
-      const backupToJson =
-        this.mainController.config?.backupProfilesToJson !== false;
-      if (backupToJson) {
-        const profiles =
-          (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-        delete profiles[botId];
-        await DatabaseService.set("subscriptions", "botProfiles", profiles);
-      }
+      this.profileRepository.deleteByBotId(botId);
 
       logger.info(`Bot profile deleted for ${botId}`, "BotProfileManager");
     } catch (error) {
@@ -249,38 +168,12 @@ export class BotProfileManager {
    */
   async clearAllTempChannels() {
     try {
-      if (SQLiteService.initialized) {
-        const result = SQLiteService.run(
-          "UPDATE bot_profiles SET temp_channel_id = NULL WHERE temp_channel_id IS NOT NULL",
+      const result = this.profileRepository.clearAllTempChannels();
+      if (result?.changes > 0) {
+        logger.info(
+          `Cleared temp_channel_id for ${result.changes} bot profile(s)`,
+          "BotProfileManager",
         );
-        if (result?.changes > 0) {
-          logger.info(
-            `Cleared temp_channel_id for ${result.changes} bot profile(s)`,
-            "BotProfileManager",
-          );
-        }
-      }
-
-      const backupToJson =
-        this.mainController.config?.backupProfilesToJson !== false;
-      if (backupToJson) {
-        const jsonProfiles =
-          (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-        let cleared = 0;
-        for (const botId of Object.keys(jsonProfiles)) {
-          if (jsonProfiles[botId].tempChannelId != null) {
-            jsonProfiles[botId].tempChannelId = null;
-            jsonProfiles[botId].updatedAt = new Date().toISOString();
-            cleared++;
-          }
-        }
-        if (cleared > 0) {
-          await DatabaseService.set("subscriptions", "botProfiles", jsonProfiles);
-          logger.info(
-            `Cleared tempChannelId in JSON for ${cleared} bot profile(s)`,
-            "BotProfileManager",
-          );
-        }
       }
     } catch (error) {
       logger.error(

@@ -149,7 +149,7 @@ export default {
       await selectedBot.ensureGuildVoiceReadyForJoin(message.guild);
       await selectedBot.distube.voices.join(targetChannel);
 
-      // Save to database (SQL + JSON via BotProfileManager when available)
+      // Save to the profile service so runtime state and SQL stay aligned
       try {
         if (
           typeof selectedBot.config.manager?.persistBotProfile === "function"
@@ -158,18 +158,6 @@ export default {
             selectedBot.config.botId,
             { tempChannelId: userChannelId },
           );
-        } else {
-          const DatabaseService = (
-            await import("../../shared/database/DatabaseService.js")
-          ).default;
-          const profiles =
-            (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-          if (profiles[selectedBot.config.botId]) {
-            profiles[selectedBot.config.botId].tempChannelId = userChannelId;
-            profiles[selectedBot.config.botId].updatedAt =
-              new Date().toISOString();
-            await DatabaseService.set("subscriptions", "botProfiles", profiles);
-          }
         }
       } catch (dbError) {
         console.error("Error saving tempChannelId to database:", dbError);

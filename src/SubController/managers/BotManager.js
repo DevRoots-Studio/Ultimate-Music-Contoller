@@ -6,9 +6,9 @@
 
 import logger from "../../shared/utils/logger.js";
 import MusicBot from "../../MusicBot/MusicBot.js";
-import DatabaseService from "../../shared/database/DatabaseService.js";
 import SQLiteService from "../../shared/database/SQLiteService.js";
 import SecretManager from "../../shared/security/SecretManager.js";
+import ProfileRepository from "../../shared/database/repositories/ProfileRepository.js";
 
 export class BotManager {
   constructor(subController) {
@@ -16,6 +16,7 @@ export class BotManager {
     this.bots = new Map(); // botId -> MusicBot instance
     this.botErrors = new Map(); // botId -> Error message
     this.isInitialized = false;
+    this.profileRepository = new ProfileRepository();
   }
 
   /**
@@ -290,9 +291,7 @@ export class BotManager {
         );
       }
 
-      const profiles =
-        (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-      return profiles[botId] || {};
+      return this.profileRepository.getByBotId(botId) || {};
     } catch (error) {
       return {};
     }
