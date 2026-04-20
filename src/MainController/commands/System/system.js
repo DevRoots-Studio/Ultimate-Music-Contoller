@@ -750,6 +750,31 @@ export const data = new SlashCommandBuilder()
         subcommand
           .setName("stats")
           .setDescription("Show live system statistics"),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("reset")
+          .setDescription("Execute a scoped operational reset with a backup")
+          .addStringOption((option) =>
+            option
+              .setName("scope")
+              .setDescription("Reset scope")
+              .setRequired(true)
+              .addChoices(
+                { name: "All", value: "all" },
+                { name: "Subscriptions", value: "subscriptions" },
+                { name: "Tokens", value: "tokens" },
+                { name: "Licenses", value: "licenses" },
+                { name: "Notifications", value: "notifications" },
+                { name: "Audit", value: "audit" },
+              ),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("confirm")
+              .setDescription("Type RESET <scope> to confirm")
+              .setRequired(true),
+          ),
       ),
   );
 
@@ -757,17 +782,7 @@ export async function run({ interaction, client }) {
   const mainController = client.mainController;
   const group = interaction.options.getSubcommandGroup();
   const subcommand = interaction.options.getSubcommand();
-  const capabilityByGroup = {
-    subscription: CAPABILITIES.SYSTEM_SUBSCRIPTION_MANAGE,
-    license: CAPABILITIES.SYSTEM_LICENSE_MANAGE,
-    token: CAPABILITIES.SYSTEM_TOKEN_MANAGE,
-    bot: CAPABILITIES.SYSTEM_BOT_MANAGE,
-    profile: CAPABILITIES.SYSTEM_PROFILE_MANAGE,
-    audit: CAPABILITIES.SYSTEM_AUDIT_READ,
-    notifications: CAPABILITIES.SYSTEM_NOTIFICATIONS_MANAGE,
-    system: CAPABILITIES.SYSTEM_SETTINGS_MANAGE,
-  };
-  const requiredCapability = capabilityByGroup[group];
+  const requiredCapability = getRequiredCapability(group, subcommand);
 
   if (
     !(await mainController.authorizationService.requireSystemCapability(
@@ -1499,45 +1514,98 @@ async function handleNotificationsCommand(
 }
 
 async function handleSystemCommand(interaction, mainController, subcommand) {
-  if (subcommand !== "stats") {
-    return;
+  if (subcommand === "stats") {
+    const stats = await mainController.systemControlService.getLiveStats();
+    const tokenStates =
+      stats.tokens.stateCounts.length === 0
+        ? "No token rows found."
+        : stats.tokens.stateCounts
+            .map((row) => `• \`${row.status}\`: ${row.count}`)
+            .join("\n");
+    const integrity =
+      stats.tokens.integrity.issues.length === 0
+        ? "No integrity violations detected."
+        : stats.tokens.integrity.issues
+            .map((issue) => `• \`${issue.type}\`: ${issue.count}`)
+            .join("\n");
+
+    return interaction.editReply({
+      components: [
+        buildContainer(
+          Colors.Blurple,
+          "Live System Stats",
+          `### Subscriptions\n` +
+            `**Active:** \`${stats.subscriptions.active}\`\n` +
+            `**Expired:** \`${stats.subscriptions.expired}\`\n\n` +
+            `### Bots\n` +
+            `**Tracked:** \`${stats.bots.total}\`\n` +
+            `**Online:** \`${stats.bots.online}\`\n` +
+            `**Offline:** \`${stats.bots.offline}\`\n\n` +
+            `### Tokens\n` +
+            `**Total:** \`${stats.tokens.stock.total}\`\n` +
+            `**Available:** \`${stats.tokens.stock.available}\`\n` +
+            `**Assigned:** \`${stats.tokens.stock.used}\`\n\n` +
+            `### Token States\n${tokenStates}\n\n### Integrity\n${integrity}`,
+        ),
+      ],
+      flags: MessageFlags.IsComponentsV2,
+    });
   }
 
-  const stats = await mainController.systemControlService.getLiveStats();
-  const tokenStates =
-    stats.tokens.stateCounts.length === 0
-      ? "No token rows found."
-      : stats.tokens.stateCounts
-          .map((row) => `• \`${row.status}\`: ${row.count}`)
-          .join("\n");
-  const integrity =
-    stats.tokens.integrity.issues.length === 0
-      ? "No integrity violations detected."
-      : stats.tokens.integrity.issues
-          .map((issue) => `• \`${issue.type}\`: ${issue.count}`)
-          .join("\n");
+  if (subcommand === "reset") {
+    const scope = interaction.options.getString("scope", true);
+    const confirm = interaction.options.getString("confirm", true);
+    const expectedConfirmation = `RESET ${scope}`;
+    if (confirm !== expectedConfirmation) {
+      throw new Error(
+        `Confirmation mismatch. Type \`${expectedConfirmation}\` exactly.`,
+      );
+    }
 
-  return interaction.editReply({
-    components: [
-      buildContainer(
-        Colors.Blurple,
-        "Live System Stats",
-        `### Subscriptions\n` +
-          `**Active:** \`${stats.subscriptions.active}\`\n` +
-          `**Expired:** \`${stats.subscriptions.expired}\`\n\n` +
-          `### Bots\n` +
-          `**Tracked:** \`${stats.bots.total}\`\n` +
-          `**Online:** \`${stats.bots.online}\`\n` +
-          `**Offline:** \`${stats.bots.offline}\`\n\n` +
-          `### Tokens\n` +
-          `**Total:** \`${stats.tokens.stock.total}\`\n` +
-          `**Available:** \`${stats.tokens.stock.available}\`\n` +
-          `**Assigned:** \`${stats.tokens.stock.used}\`\n\n` +
-          `### Token States\n${tokenStates}\n\n### Integrity\n${integrity}`,
-      ),
-    ],
-    flags: MessageFlags.IsComponentsV2,
-  });
+    const result = await mainController.systemControlService.resetScope({
+      scope,
+      actorUserId: interaction.user.id,
+    });
+    const changes =
+      result.changes.length === 0
+        ? "No rows changed."
+        : result.changes
+            .map((entry) => `• \`${entry.name}\`: ${entry.count}`)
+            .join("\n");
+
+    return interaction.editReply({
+      components: [
+        buildContainer(
+          Colors.Orange,
+          "System Reset Executed",
+          `**Scope:** \`${result.scope}\`\n` +
+            `**Stopped Bots:** \`${result.stoppedBots}\`\n` +
+            `**Backup:** \`${result.backupPath}\`\n\n` +
+            `### Changes\n${changes}`,
+        ),
+      ],
+      flags: MessageFlags.IsComponentsV2,
+    });
+  }
+}
+
+function getRequiredCapability(group, subcommand) {
+  if (group === "system" && subcommand === "reset") {
+    return CAPABILITIES.SYSTEM_RESET_EXECUTE;
+  }
+
+  const capabilityByGroup = {
+    subscription: CAPABILITIES.SYSTEM_SUBSCRIPTION_MANAGE,
+    license: CAPABILITIES.SYSTEM_LICENSE_MANAGE,
+    token: CAPABILITIES.SYSTEM_TOKEN_MANAGE,
+    bot: CAPABILITIES.SYSTEM_BOT_MANAGE,
+    profile: CAPABILITIES.SYSTEM_PROFILE_MANAGE,
+    audit: CAPABILITIES.SYSTEM_AUDIT_READ,
+    notifications: CAPABILITIES.SYSTEM_NOTIFICATIONS_MANAGE,
+    system: CAPABILITIES.SYSTEM_SETTINGS_MANAGE,
+  };
+
+  return capabilityByGroup[group];
 }
 
 function replySubscription(interaction, title, subscription) {
