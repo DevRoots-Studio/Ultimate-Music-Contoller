@@ -54,6 +54,14 @@ export default async function (interaction, client) {
       const botId = customId.replace("dash_restart_", "");
       await handleBotAction(interaction, mainController, botId, "RESTART");
     }
+    if (customId.startsWith("dash_add_bot_")) {
+      const subId = customId.replace("dash_add_bot_", "");
+      await handleAddBotToSubscription(interaction, mainController, subId);
+    }
+    if (customId.startsWith("dash_remove_bot_")) {
+      const botId = customId.replace("dash_remove_bot_", "");
+      await handleRemoveBotFromSubscription(interaction, mainController, botId);
+    }
     if (customId.startsWith("dash_profile_edit_")) {
       const botId = customId.replace("dash_profile_edit_", "");
       await showEditModal(interaction, mainController, botId);
@@ -249,6 +257,18 @@ async function showSubscriptionView(interaction, mainController, subId) {
         .setEmoji("🎫"),
     );
     container.addActionRowComponents(row);
+
+    if (botCount < maxBots) {
+      container.addActionRowComponents(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`dash_add_bot_${sub.id}`)
+            .setLabel("Add Bot")
+            .setStyle(ButtonStyle.Success)
+            .setEmoji("➕"),
+        ),
+      );
+    }
   }
 
   await interaction.editReply({
@@ -269,6 +289,8 @@ async function showBotControls(interaction, mainController, botId) {
   }
 
   const profile = await mainController.botProfileManager.getBotProfile(botId);
+  const botCount = (sub.bots || []).length || (sub.botId ? 1 : 0);
+  const maxBots = sub.max_bots ?? sub.maxBots ?? 1;
 
   const container = new ContainerBuilder()
     .setAccentColor(Colors.Green)
@@ -398,6 +420,29 @@ Use the buttons below to control this bot.
     container.addActionRowComponents(actionRow3);
   }
 
+  if (canFreezeUnfreeze && (botCount < maxBots || botCount > 1)) {
+    const scalingRow = new ActionRowBuilder();
+    if (botCount < maxBots) {
+      scalingRow.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`dash_add_bot_${sub.id}`)
+          .setLabel("Add Bot")
+          .setStyle(ButtonStyle.Success)
+          .setEmoji("➕"),
+      );
+    }
+    if (botCount > 1) {
+      scalingRow.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`dash_remove_bot_${botId}`)
+          .setLabel("Remove This Bot")
+          .setStyle(ButtonStyle.Danger)
+          .setEmoji("🗑️"),
+      );
+    }
+    container.addActionRowComponents(scalingRow);
+  }
+
   container.addActionRowComponents(actionRow2);
 
   await interaction.editReply({
@@ -486,6 +531,80 @@ async function handleBotAction(interaction, mainController, botId, action) {
         "The restart command (Stop -> Start) has been dispatched.",
       );
     }
+  } catch (error) {
+    await interaction.editReply(`❌ Error: ${error.message}`);
+  }
+}
+
+async function handleAddBotToSubscription(interaction, mainController, subId) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    const sub = await mainController.subscriptionManager.getSubscription(subId);
+    if (!sub) throw new Error("Subscription not found");
+
+    const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
+      sub.id,
+      interaction.user.id,
+    );
+    if (!allowed) throw new Error("Not your subscription");
+
+    const assignedBots = await mainController.subscriptionBotService.provisionBots(
+      {
+        subscriptionId: sub.id,
+        quantity: 1,
+        actorUserId: interaction.user.id,
+        ownerId: sub.owner_id || sub.ownerId,
+        serverId: sub.server_id || sub.serverId,
+        auditAction: "Bot Added to Subscription",
+      },
+    );
+
+    await sendActionDone(
+      interaction,
+      "Bot Added",
+      `Provisioned bot \`${assignedBots[0]}\` into subscription \`${sub.id}\`.`,
+    );
+  } catch (error) {
+    await interaction.editReply(`❌ Error: ${error.message}`);
+  }
+}
+
+async function handleRemoveBotFromSubscription(
+  interaction,
+  mainController,
+  botId,
+) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    const sub = await mainController.subscriptionManager.getSubscription(botId);
+    if (!sub) throw new Error("Subscription not found");
+
+    const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
+      sub.id,
+      interaction.user.id,
+    );
+    if (!allowed) throw new Error("Not your subscription");
+
+    const botCount = (sub.bots || []).length || (sub.botId ? 1 : 0);
+    if (botCount <= 1) {
+      throw new Error("You cannot remove the last bot from a subscription.");
+    }
+
+    await mainController.subscriptionBotService.deprovisionBots({
+      subscriptionId: sub.id,
+      botIds: [botId],
+      actorUserId: interaction.user.id,
+      serverId: sub.server_id || sub.serverId,
+      auditAction: "Bot Removed from Subscription",
+    });
+
+    await sendActionDone(
+      interaction,
+      "Bot Removed",
+      `Removed bot \`${botId}\` from subscription \`${sub.id}\`.`,
+    );
   } catch (error) {
     await interaction.editReply(`❌ Error: ${error.message}`);
   }
