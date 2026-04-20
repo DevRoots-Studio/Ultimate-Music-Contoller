@@ -28,6 +28,208 @@ export const data = new SlashCommandBuilder()
               .setDescription("The page to view")
               .setMinValue(1),
           ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("start")
+          .setDescription("Start a managed bot instance")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID to start")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("stop")
+          .setDescription("Stop a managed bot instance")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID to stop")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("restart")
+          .setDescription("Restart a managed bot instance")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID to restart")
+              .setRequired(true),
+          ),
+      ),
+  )
+  .addSubcommandGroup((group) =>
+    group
+      .setName("subscriptions")
+      .setDescription("Manage subscription lifecycle and ownership")
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("create")
+          .setDescription("Create a subscription container")
+          .addStringOption((option) =>
+            option
+              .setName("owner_id")
+              .setDescription("Owner user ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("server_id")
+              .setDescription("Server ID for the subscription")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("duration")
+              .setDescription("Subscription duration (for example 30d or 1mo)")
+              .setRequired(true),
+          )
+          .addIntegerOption((option) =>
+            option
+              .setName("max_bots")
+              .setDescription("Maximum bot capacity")
+              .setMinValue(1),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("prefix")
+              .setDescription("Optional bot command prefix")
+              .setMaxLength(10),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("delete")
+          .setDescription("Delete a subscription and deprovision its bots")
+          .addStringOption((option) =>
+            option
+              .setName("target")
+              .setDescription("Subscription ID or bot ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("extend")
+          .setDescription("Extend a subscription")
+          .addStringOption((option) =>
+            option
+              .setName("target")
+              .setDescription("Subscription ID or bot ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("duration")
+              .setDescription("Duration to add")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("reduce")
+          .setDescription("Reduce subscription remaining time")
+          .addStringOption((option) =>
+            option
+              .setName("target")
+              .setDescription("Subscription ID or bot ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("duration")
+              .setDescription("Duration to subtract")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("freeze")
+          .setDescription("Freeze a subscription")
+          .addStringOption((option) =>
+            option
+              .setName("target")
+              .setDescription("Subscription ID or bot ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("unfreeze")
+          .setDescription("Unfreeze a subscription")
+          .addStringOption((option) =>
+            option
+              .setName("target")
+              .setDescription("Subscription ID or bot ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("cancel")
+          .setDescription("Cancel a subscription")
+          .addStringOption((option) =>
+            option
+              .setName("target")
+              .setDescription("Subscription ID or bot ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("restore")
+          .setDescription("Restore a cancelled or expired subscription")
+          .addStringOption((option) =>
+            option
+              .setName("target")
+              .setDescription("Subscription ID or bot ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("duration")
+              .setDescription("Duration to apply when restoring an expired subscription"),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("set_max_bots")
+          .setDescription("Set the bot capacity for a subscription")
+          .addStringOption((option) =>
+            option
+              .setName("target")
+              .setDescription("Subscription ID or bot ID")
+              .setRequired(true),
+          )
+          .addIntegerOption((option) =>
+            option
+              .setName("value")
+              .setDescription("New maximum number of bots")
+              .setMinValue(1)
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("transfer")
+          .setDescription("Transfer a subscription to a new owner")
+          .addStringOption((option) =>
+            option
+              .setName("target")
+              .setDescription("Subscription ID or bot ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("owner_id")
+              .setDescription("New owner user ID")
+              .setRequired(true),
+          ),
       ),
   )
   .addSubcommandGroup((group) =>
@@ -76,6 +278,13 @@ export async function run({ interaction, client }) {
 
   if (group === "bots" && subcommand === "list") {
     await handleListBots(interaction, mainController);
+  } else if (
+    group === "bots" &&
+    ["start", "stop", "restart"].includes(subcommand)
+  ) {
+    await handleBotLifecycle(interaction, mainController, subcommand);
+  } else if (group === "subscriptions") {
+    await handleSubscriptionAdmin(interaction, mainController, subcommand);
   } else if (group === "system" && subcommand === "migrate") {
     await handleMigration(interaction, mainController);
   } else if (group === "system" && subcommand === "stats") {
@@ -164,6 +373,204 @@ async function handleRamadan(interaction, mainController) {
     );
   } catch (error) {
     logger.error("Ramadan command failed", "ControllerCommand", error);
+    await interaction.editReply(`❌ Failed: ${error.message}`);
+  }
+}
+
+async function handleBotLifecycle(interaction, mainController, action) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    const botId = interaction.options.getString("bot_id", true);
+    const subscription =
+      await mainController.subscriptionManager.getSubscription(botId);
+
+    if (!subscription) {
+      throw new Error("Subscription not found for the requested bot.");
+    }
+
+    const serverId = subscription.server_id || subscription.serverId;
+    const lifecycleContext = {
+      actorUserId: interaction.user.id,
+      source: `controller_${action}`,
+      serverId,
+    };
+
+    if (action === "start") {
+      await mainController.subControllerManager.startBotInServer(
+        botId,
+        serverId,
+        subscription,
+        lifecycleContext,
+      );
+    } else if (action === "stop") {
+      await mainController.subControllerManager.stopBotInServer(botId);
+    } else if (action === "restart") {
+      await mainController.subscriptionService.ensureStartable(
+        botId,
+        lifecycleContext,
+      );
+      await mainController.subControllerManager.stopBotInServer(botId);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await mainController.subControllerManager.startBotInServer(
+        botId,
+        serverId,
+        subscription,
+        { ...lifecycleContext, skipGuard: true },
+      );
+    } else {
+      throw new Error(`Unsupported bot lifecycle action: ${action}`);
+    }
+
+    await mainController.auditManager?.log({
+      category: "start_working",
+      action: `Controller Bot ${action}`,
+      userId: interaction.user.id,
+      botId,
+      serverId,
+      details: {
+        source: "controller_command",
+        action,
+        subscriptionId: subscription.id,
+      },
+    });
+
+    await interaction.editReply(
+      `✅ Bot \`${botId}\` ${action === "restart" ? "restart" : action} command dispatched.`,
+    );
+  } catch (error) {
+    logger.error(
+      `Failed bot lifecycle action: ${action}`,
+      "ControllerCommand",
+      error,
+    );
+    await interaction.editReply(`❌ Failed: ${error.message}`);
+  }
+}
+
+async function handleSubscriptionAdmin(interaction, mainController, subcommand) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    if (subcommand === "create") {
+      const ownerId = interaction.options.getString("owner_id", true);
+      const serverId = interaction.options.getString("server_id", true);
+      const duration = interaction.options.getString("duration", true);
+      const maxBots = interaction.options.getInteger("max_bots") || 1;
+      const prefix = interaction.options.getString("prefix") || "";
+
+      const subscription =
+        await mainController.subscriptionManager.createSubscriptionContainer(
+          ownerId,
+          serverId,
+          duration,
+          maxBots,
+          prefix,
+        );
+
+      return interaction.editReply(
+        `✅ Subscription \`${subscription.id}\` created for <@${ownerId}> with capacity \`${maxBots}\`.`,
+      );
+    }
+
+    const target = interaction.options.getString("target", true);
+    const subscription =
+      await mainController.subscriptionManager.getSubscription(target);
+
+    if (!subscription) {
+      throw new Error("Subscription not found for the given target.");
+    }
+
+    if (subcommand === "delete") {
+      const bots =
+        subscription.bots || (subscription.botId ? [{ bot_id: subscription.botId }] : []);
+      for (const bot of bots) {
+        await mainController.subControllerManager.stopBotInServer(
+          bot.bot_id || bot.botId,
+        );
+      }
+      await mainController.subscriptionManager.deleteSubscription(subscription.id);
+      return interaction.editReply(
+        `✅ Subscription \`${subscription.id}\` deleted and associated bots stopped.`,
+      );
+    }
+
+    if (subcommand === "extend") {
+      const duration = interaction.options.getString("duration", true);
+      await mainController.subscriptionManager.extendSubscription(
+        subscription.id,
+        duration,
+      );
+      return interaction.editReply(
+        `✅ Subscription \`${subscription.id}\` extended by \`${duration}\`.`,
+      );
+    }
+
+    if (subcommand === "reduce") {
+      const duration = interaction.options.getString("duration", true);
+      await mainController.subscriptionManager.reduceSubscription(
+        subscription.id,
+        duration,
+      );
+      return interaction.editReply(
+        `✅ Subscription \`${subscription.id}\` reduced by \`${duration}\`.`,
+      );
+    }
+
+    if (subcommand === "freeze") {
+      await mainController.subscriptionManager.freezeSubscription(subscription.id);
+      return interaction.editReply(`✅ Subscription \`${subscription.id}\` frozen.`);
+    }
+
+    if (subcommand === "unfreeze") {
+      await mainController.subscriptionManager.unfreezeSubscription(subscription.id);
+      return interaction.editReply(`✅ Subscription \`${subscription.id}\` unfrozen.`);
+    }
+
+    if (subcommand === "cancel") {
+      await mainController.subscriptionManager.cancelSubscription(subscription.id);
+      return interaction.editReply(`✅ Subscription \`${subscription.id}\` cancelled.`);
+    }
+
+    if (subcommand === "restore") {
+      const duration = interaction.options.getString("duration");
+      await mainController.subscriptionManager.restoreSubscription(
+        subscription.id,
+        duration,
+      );
+      return interaction.editReply(`✅ Subscription \`${subscription.id}\` restored.`);
+    }
+
+    if (subcommand === "set_max_bots") {
+      const value = interaction.options.getInteger("value", true);
+      await mainController.subscriptionManager.updateSubscriptionMaxBots(
+        subscription.id,
+        value,
+      );
+      return interaction.editReply(
+        `✅ Subscription \`${subscription.id}\` max bot capacity set to \`${value}\`.`,
+      );
+    }
+
+    if (subcommand === "transfer") {
+      const ownerId = interaction.options.getString("owner_id", true);
+      await mainController.subscriptionManager.transferSubscriptionOwnership(
+        subscription.id,
+        ownerId,
+        interaction.user.id,
+      );
+      return interaction.editReply(
+        `✅ Subscription \`${subscription.id}\` transferred to <@${ownerId}>.`,
+      );
+    }
+
+    throw new Error(`Unsupported subscription action: ${subcommand}`);
+  } catch (error) {
+    logger.error(
+      `Failed subscription admin action: ${subcommand}`,
+      "ControllerCommand",
+      error,
+    );
     await interaction.editReply(`❌ Failed: ${error.message}`);
   }
 }

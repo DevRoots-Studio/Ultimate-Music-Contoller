@@ -16,6 +16,7 @@ import {
   parseDuration,
 } from "../../shared/utils/helpers.js";
 import { SUBSCRIPTION_STATUS } from "../../shared/utils/constants.js";
+import moment from "moment";
 
 export class SubscriptionManager {
   constructor(mainController) {
@@ -625,6 +626,68 @@ export class SubscriptionManager {
     });
   }
 
+  async reduceSubscription(idOrBotId, reductionDuration) {
+    try {
+      const sub = await this.getSubscription(idOrBotId);
+      if (!sub) throw new Error("Subscription not found");
+
+      const { value, unit } = parseDuration(reductionDuration);
+      const currentEndDate = new Date(sub.end_date || sub.endDate);
+      const reducedEndDate = moment(currentEndDate).subtract(value, unit).toDate();
+      const now = new Date();
+      const nextEndDate =
+        reducedEndDate.getTime() <= now.getTime() ? now : reducedEndDate;
+      const nextStatus =
+        nextEndDate.getTime() <= now.getTime()
+          ? SUBSCRIPTION_STATUS.EXPIRED
+          : SUBSCRIPTION_STATUS.ACTIVE;
+
+      if (SQLiteService.initialized && sub.id.startsWith("sub_")) {
+        this.subscriptionRepository.updateEndDateAndStatus(
+          sub.id,
+          nextEndDate.toISOString(),
+          nextStatus,
+        );
+      }
+
+      if (nextStatus === SUBSCRIPTION_STATUS.EXPIRED) {
+        const bots = sub.bots || (sub.botId ? [{ bot_id: sub.botId }] : []);
+        for (const bot of bots) {
+          await this.mainController.subControllerManager.stopBotInServer(
+            bot.bot_id || bot.botId,
+          );
+        }
+      }
+
+      await this.mainController.auditManager?.log({
+        category: "high",
+        action: "Subscription Reduced",
+        userId: sub.owner_id || sub.ownerId,
+        serverId: sub.server_id || sub.serverId,
+        details: {
+          subscriptionId: sub.id,
+          reductionDuration,
+          previousEndDate: currentEndDate.toISOString(),
+          newEndDate: nextEndDate.toISOString(),
+          newStatus: nextStatus,
+        },
+      });
+
+      logger.success(
+        `Subscription reduced: ${sub.id} - New expiry: ${nextEndDate.toISOString()}`,
+        "SubscriptionManager",
+      );
+      return this.getSubscription(sub.id);
+    } catch (error) {
+      logger.error(
+        "Failed to reduce subscription",
+        "SubscriptionManager",
+        error,
+      );
+      throw error;
+    }
+  }
+
   async transferSubscriptionOwnership(subscriptionId, newOwnerId, actorUserId) {
     if (!SQLiteService.initialized) {
       throw new Error("SQLite not initialized.");
@@ -1002,6 +1065,80 @@ export class SubscriptionManager {
     } catch (error) {
       logger.error(
         "Failed to cancel subscription",
+        "SubscriptionManager",
+        error,
+      );
+      throw error;
+    }
+  }
+
+  async restoreSubscription(idOrBotId, durationString = null) {
+    try {
+      const sub = await this.getSubscription(idOrBotId);
+      if (!sub) throw new Error("Subscription not found");
+
+      const currentStatus = String(sub.status || "").toLowerCase();
+      if (
+        currentStatus !== SUBSCRIPTION_STATUS.CANCELLED &&
+        currentStatus !== SUBSCRIPTION_STATUS.EXPIRED
+      ) {
+        throw new Error(
+          `Only cancelled or expired subscriptions can be restored (current: ${currentStatus}).`,
+        );
+      }
+
+      const now = new Date();
+      const currentEndDate = new Date(sub.end_date || sub.endDate);
+      let restoredEndDate = currentEndDate;
+
+      if (currentEndDate.getTime() <= now.getTime()) {
+        if (!durationString) {
+          throw new Error(
+            "A duration is required to restore an expired subscription.",
+          );
+        }
+        restoredEndDate = calculateEndDate(durationString, now);
+      }
+
+      if (SQLiteService.initialized) {
+        this.subscriptionRepository.restore(
+          sub.id,
+          restoredEndDate.toISOString(),
+          SUBSCRIPTION_STATUS.ACTIVE,
+        );
+      }
+
+      const restored = await this.getSubscription(sub.id);
+      const bots = restored?.bots || (restored?.botId ? [{ bot_id: restored.botId }] : []);
+      for (const bot of bots) {
+        const botId = bot.bot_id || bot.botId;
+        const serverId =
+          bot.server_id || bot.serverId || restored.server_id || restored.serverId;
+        await this.mainController.subControllerManager.startBotInServer(
+          botId,
+          serverId,
+          restored,
+        );
+      }
+
+      await this.mainController.auditManager?.log({
+        category: "high",
+        action: "Subscription Restored",
+        userId: sub.owner_id || sub.ownerId,
+        serverId: sub.server_id || sub.serverId,
+        details: {
+          subscriptionId: sub.id,
+          previousStatus: currentStatus,
+          durationApplied: durationString,
+          newEndDate: restoredEndDate.toISOString(),
+        },
+      });
+
+      logger.success(`Subscription restored: ${sub.id}`, "SubscriptionManager");
+      return restored;
+    } catch (error) {
+      logger.error(
+        "Failed to restore subscription",
         "SubscriptionManager",
         error,
       );

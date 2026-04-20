@@ -463,6 +463,32 @@ export class SubscriptionRepository {
     );
   }
 
+  restore(subscriptionId, endDate, status) {
+    if (this._isV2Schema()) {
+      return SQLiteService.run(
+        `UPDATE subscriptions
+         SET ends_at = ?,
+             status = ?,
+             cancelled_at = NULL,
+             freeze_started_at = NULL,
+             updated_at = datetime('now')
+         WHERE id = ?`,
+        [endDate, this._statusForWrite(status), subscriptionId],
+      );
+    }
+
+    return SQLiteService.run(
+      `UPDATE subscriptions
+       SET end_date = ?,
+           status = ?,
+           cancelled_at = NULL,
+           freeze_started_at = NULL,
+           updated_at = datetime('now')
+       WHERE id = ?`,
+      [endDate, status, subscriptionId],
+    );
+  }
+
   _isV2Schema() {
     if (!SQLiteService.initialized || !SQLiteService.tableExists("subscriptions")) {
       return false;
