@@ -23,6 +23,7 @@ import IntegrityService from "./services/IntegrityService.js";
 import ProfileService from "./services/ProfileService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
 import LegacySecretSanitizer from "../shared/security/LegacySecretSanitizer.js";
+import SystemSettingsRepository from "../shared/database/repositories/SystemSettingsRepository.js";
 
 export class MainController {
   constructor() {
@@ -30,6 +31,7 @@ export class MainController {
     this.isInitialized = false;
     this.isShuttingDown = false;
     this.config = Config;
+    this.systemSettingsRepository = new SystemSettingsRepository();
 
     // Services
     this.sqliteService = SQLiteService;
@@ -71,6 +73,12 @@ export class MainController {
 
       // Remove legacy persisted secrets now that env-backed bootstrap is required
       await LegacySecretSanitizer.scrubControllerToken();
+
+      this.systemSettingsRepository.bootstrapFromLegacy({
+        ownerIds: Config.PERMISSIONS.OWNER_IDS,
+        embedColor: Config.DISCORD.EMBED_COLORS.DEFAULT,
+        ramadanModeEnabled: Config.FEATURES.RAMADAN_MODE_ENABLED,
+      });
 
       // Load configuration from database
       await this._loadConfiguration();
@@ -148,10 +156,22 @@ export class MainController {
       logger.debug("Loading configuration from database...", "MainController");
 
       // Load other config as needed
-      const embedColor = await DatabaseService.get("config", "color");
+      const embedColor = this.systemSettingsRepository.getString(
+        "ui.embed_color",
+      );
       if (embedColor) {
         Config.DISCORD.EMBED_COLORS.DEFAULT = embedColor;
       }
+
+      Config.PERMISSIONS.OWNER_IDS = this.systemSettingsRepository.getStringArray(
+        "system.owner_ids",
+        Config.PERMISSIONS.OWNER_IDS,
+      );
+      Config.FEATURES.RAMADAN_MODE_ENABLED =
+        this.systemSettingsRepository.getBoolean(
+          "feature.ramadan_mode_enabled",
+          Config.FEATURES.RAMADAN_MODE_ENABLED,
+        );
     } catch (error) {
       logger.warn(
         "Failed to load some configuration, using defaults",
@@ -393,7 +413,10 @@ export class MainController {
    * @returns {Promise<boolean>} True if user is an owner
    */
   async isOwner(userId) {
-    const owners = (await DatabaseService.get("config", "owners")) || [];
+    const owners = this.systemSettingsRepository.getStringArray(
+      "system.owner_ids",
+      [],
+    );
     return owners.includes(userId);
   }
 

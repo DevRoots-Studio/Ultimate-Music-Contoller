@@ -146,21 +146,16 @@ async function handleRamadan(interaction, mainController) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   try {
-    const SQLiteService = (
-      await import("../../../shared/database/SQLiteService.js")
-    ).default;
     const enableOpt = interaction.options.getBoolean("enable");
+    const systemSettings = mainController.systemSettingsRepository;
 
     if (enableOpt !== null) {
-      if (!SQLiteService.initialized) {
+      if (!mainController.sqliteService.initialized) {
         return interaction.editReply(
           "❌ SQLite is not initialized. Ramadan mode is stored in the database.",
         );
       }
-      SQLiteService.setConfig(
-        "ramadan_mode_enabled",
-        enableOpt ? "true" : "false",
-      );
+      systemSettings.setBoolean("feature.ramadan_mode_enabled", enableOpt);
       const botManager =
         mainController.subControllerManager?.localSubController?.botManager;
       if (botManager) {
@@ -176,12 +171,12 @@ async function handleRamadan(interaction, mainController) {
       return;
     }
 
-    let current = false;
-    if (SQLiteService.initialized) {
-      current = SQLiteService.getConfig("ramadan_mode_enabled") === "true";
-    }
+    const current = systemSettings.getBoolean(
+      "feature.ramadan_mode_enabled",
+      false,
+    );
     await interaction.editReply(
-      `🕋 **Ramadan mode** is currently **${current ? "enabled" : "disabled"}**. Use \`/controller system ramadan enable: true/false\` to change.${!SQLiteService.initialized ? " (Database not in use; enable SQLite to toggle.)" : ""}`,
+      `🕋 **Ramadan mode** is currently **${current ? "enabled" : "disabled"}**. Use \`/controller system ramadan enable: true/false\` to change.${!mainController.sqliteService.initialized ? " (Database not in use; enable SQLite to toggle.)" : ""}`,
     );
   } catch (error) {
     logger.error("Ramadan command failed", "ControllerCommand", error);

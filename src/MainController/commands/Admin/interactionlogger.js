@@ -6,26 +6,30 @@ import {
   TextDisplayBuilder,
   Colors,
 } from "discord.js";
-import SQLiteService from "../../../shared/database/SQLiteService.js";
 
-function getSettings() {
-  if (!SQLiteService.initialized) return null;
-  const raw = SQLiteService.getConfig("interactionsLogger");
-  if (!raw) {
-    return {
-      enabled: false,
-      logType: {
-        button: { enabled: false, channelId: "" },
-        selectMenu: { enabled: false, channelId: "" },
-        modal: { enabled: false, channelId: "" },
-        contextMenu: { enabled: false, channelId: "" },
-        command: { enabled: false, channelId: "" },
-        infraction: { enabled: false, channelId: "" },
-      },
-      noLogCustomIds: ["confess_button", "confess_modal"],
-    };
-  }
-  return JSON.parse(raw);
+function buildDefaultSettings() {
+  return {
+    enabled: false,
+    logType: {
+      button: { enabled: false, channelId: "" },
+      selectMenu: { enabled: false, channelId: "" },
+      modal: { enabled: false, channelId: "" },
+      contextMenu: { enabled: false, channelId: "" },
+      command: { enabled: false, channelId: "" },
+      infraction: { enabled: false, channelId: "" },
+    },
+    noLogCustomIds: ["confess_button", "confess_modal"],
+  };
+}
+
+function getSettings(mainController) {
+  if (!mainController.sqliteService.initialized) return null;
+  return (
+    mainController.systemSettingsRepository.getJson(
+      "interaction_logger.settings",
+      null,
+    ) || buildDefaultSettings()
+  );
 }
 
 export const data = new SlashCommandBuilder()
@@ -78,7 +82,7 @@ export async function run({ interaction, client }) {
     const channel = interaction.options.getChannel("channel");
     const status = interaction.options.getBoolean("status");
 
-    let configData = getSettings();
+    let configData = getSettings(mainController);
 
     // Guard case for DB issue
     if (!configData) {
@@ -147,7 +151,10 @@ export async function run({ interaction, client }) {
     }
 
     if (updated) {
-      SQLiteService.setConfig("interactionsLogger", JSON.stringify(configData));
+      mainController.systemSettingsRepository.setJson(
+        "interaction_logger.settings",
+        configData,
+      );
       const container = new ContainerBuilder()
         .setAccentColor(Colors.Green)
         .addTextDisplayComponents(

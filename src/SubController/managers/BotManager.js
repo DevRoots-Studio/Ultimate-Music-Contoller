@@ -9,6 +9,7 @@ import MusicBot from "../../MusicBot/MusicBot.js";
 import SQLiteService from "../../shared/database/SQLiteService.js";
 import SecretManager from "../../shared/security/SecretManager.js";
 import ProfileRepository from "../../shared/database/repositories/ProfileRepository.js";
+import SystemSettingsRepository from "../../shared/database/repositories/SystemSettingsRepository.js";
 
 export class BotManager {
   constructor(subController) {
@@ -17,6 +18,7 @@ export class BotManager {
     this.botErrors = new Map(); // botId -> Error message
     this.isInitialized = false;
     this.profileRepository = new ProfileRepository();
+    this.systemSettingsRepository = new SystemSettingsRepository();
   }
 
   /**
@@ -311,8 +313,10 @@ export class BotManager {
    */
   async _getRamadanModeEnabled() {
     if (SQLiteService.initialized) {
-      const val = SQLiteService.getConfig("ramadan_mode_enabled");
-      return val === "true";
+      return this.systemSettingsRepository.getBoolean(
+        "feature.ramadan_mode_enabled",
+        false,
+      );
     }
     try {
       const Config = (await import("../../config/config.js")).default;

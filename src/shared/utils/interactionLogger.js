@@ -5,32 +5,45 @@ import {
   TextDisplayBuilder,
   MessageFlags,
 } from "discord.js";
-import SQLiteService from "../database/SQLiteService.js";
 import logger from "./logger.js";
+import SQLiteService from "../database/SQLiteService.js";
+import SystemSettingsRepository from "../database/repositories/SystemSettingsRepository.js";
+
+const systemSettingsRepository = new SystemSettingsRepository();
+
+function buildDefaultSettings() {
+  return {
+    enabled: true,
+    logType: {
+      button: { enabled: true, channelId: "" },
+      selectMenu: { enabled: true, channelId: "" },
+      modal: { enabled: true, channelId: "" },
+      contextMenu: { enabled: true, channelId: "" },
+      command: { enabled: true, channelId: "" },
+      infraction: { enabled: true, channelId: "" },
+    },
+    noLogCustomIds: ["confess_button", "confess_modal"],
+  };
+}
 
 /**
- * Ensures the 'interactionsLogger' configuration exists in SQLite.
+ * Ensures the interaction logger configuration exists in system_settings.
  */
 function getSettings() {
   if (!SQLiteService.initialized) return null;
-  const raw = SQLiteService.getConfig("interactionsLogger");
-  if (!raw) {
-    const defaultSettings = { 
-      enabled: true, 
-      logType: { 
-        button: { enabled: true, channelId: "" },
-        selectMenu: { enabled: true, channelId: "" },
-        modal: { enabled: true, channelId: "" },
-        contextMenu: { enabled: true, channelId: "" },
-        command: { enabled: true, channelId: "" },
-        infraction: { enabled: true, channelId: "" }
-      }, 
-      noLogCustomIds: ["confess_button", "confess_modal"] 
-    };
-    SQLiteService.setConfig("interactionsLogger", JSON.stringify(defaultSettings));
+  const stored = systemSettingsRepository.getJson(
+    "interaction_logger.settings",
+    null,
+  );
+  if (!stored) {
+    const defaultSettings = buildDefaultSettings();
+    systemSettingsRepository.setJson(
+      "interaction_logger.settings",
+      defaultSettings,
+    );
     return defaultSettings;
   }
-  return JSON.parse(raw);
+  return stored;
 }
 
 /**
