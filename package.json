@@ -8,7 +8,11 @@
     "dev": "nodemon .",
     "start": "node .",
     "dev:mem": "nodemon --max-old-space-size=1024 .",
-    "start:mem": "node --max-old-space-size=1024 ."
+    "start:mem": "node --max-old-space-size=1024 .",
+    "db:export-snapshots": "node scripts/db/export-legacy-snapshots.js",
+    "db:reconcile": "node scripts/db/reconcile-legacy-data.js",
+    "db:backfill-v2": "node scripts/db/backfill-v2-schema.js",
+    "db:cutover-v2": "node scripts/db/cutover-v2-schema.js"
   },
   "type": "module",
   "keywords": [],
