@@ -530,6 +530,57 @@ export const data = new SlashCommandBuilder()
               .setDescription("Bot ID")
               .setRequired(true),
           ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("move")
+          .setDescription("Move a bot into another subscription")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("subscription_id")
+              .setDescription("Target subscription ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("replace")
+          .setDescription("Replace a bot identity with another bot ID")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Current bot ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("replacement_bot_id")
+              .setDescription("Replacement bot ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("swap-identities")
+          .setDescription("Swap two bot identities")
+          .addStringOption((option) =>
+            option
+              .setName("first_bot_id")
+              .setDescription("First bot ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("second_bot_id")
+              .setDescription("Second bot ID")
+              .setRequired(true),
+          ),
       ),
   );
 
@@ -1022,6 +1073,54 @@ async function handleBotCommand(interaction, mainController, subcommand) {
       force: true,
     });
     return replyBot(interaction, "Bot Force Killed", inspection);
+  }
+
+  if (subcommand === "move") {
+    const targetSubscriptionId = interaction.options.getString(
+      "subscription_id",
+      true,
+    );
+    const inspection = await mainController.botControlService.moveBot({
+      botId,
+      targetSubscriptionId,
+      actorUserId: interaction.user.id,
+    });
+    return replyBot(interaction, "Bot Moved", inspection);
+  }
+
+  if (subcommand === "replace") {
+    const replacementBotId = interaction.options.getString(
+      "replacement_bot_id",
+      true,
+    );
+    const inspection =
+      await mainController.botControlService.replaceBotIdentity({
+        botId,
+        replacementBotId,
+        actorUserId: interaction.user.id,
+      });
+    return replyBot(interaction, "Bot Identity Replaced", inspection);
+  }
+
+  if (subcommand === "swap-identities") {
+    const firstBotId = interaction.options.getString("first_bot_id", true);
+    const secondBotId = interaction.options.getString("second_bot_id", true);
+    const result = await mainController.botControlService.swapBotIdentities({
+      firstBotId,
+      secondBotId,
+      actorUserId: interaction.user.id,
+    });
+
+    return interaction.editReply({
+      components: [
+        buildContainer(
+          Colors.Green,
+          "Bot Identities Swapped",
+          `${formatBotSummary(result.first)}\n\n${formatBotSummary(result.second)}`,
+        ),
+      ],
+      flags: MessageFlags.IsComponentsV2,
+    });
   }
 }
 

@@ -85,6 +85,261 @@ class BotControlService {
     };
   }
 
+  async moveBot({
+    botId,
+    targetSubscriptionId,
+    actorUserId,
+  }) {
+    const currentSubscription =
+      await this.mainController.subscriptionManager.getSubscription(botId);
+    if (!currentSubscription) {
+      throw new Error("Bot subscription not found.");
+    }
+
+    const targetSubscription =
+      await this.mainController.subscriptionManager.getSubscription(
+        targetSubscriptionId,
+      );
+    if (!targetSubscription) {
+      throw new Error("Target subscription not found.");
+    }
+
+    if (currentSubscription.id === targetSubscription.id) {
+      return this.inspectBot(botId);
+    }
+
+    const targetState =
+      await this.mainController.subscriptionManager.checkSubscription(
+        targetSubscription.id,
+      );
+    if (!targetState.valid) {
+      throw new Error(
+        `Cannot move bot into a subscription that is ${targetState.reason}.`,
+      );
+    }
+
+    const targetBotCount =
+      (targetSubscription.bots || []).length || (targetSubscription.botId ? 1 : 0);
+    const targetMaxBots =
+      targetSubscription.max_bots ?? targetSubscription.maxBots ?? 1;
+    if (targetBotCount >= targetMaxBots) {
+      throw new Error("Target subscription is already at maximum bot capacity.");
+    }
+
+    const wasRunning = this._isBotRunning(botId);
+    const currentToken = this.tokenRepository.findByAssignedBotId(botId) || null;
+
+    if (wasRunning) {
+      await this.mainController.subControllerManager.stopBotInServer(botId);
+    }
+
+    this.mainController.subscriptionManager.subscriptionRepository.upsertBotAssignment({
+      subscriptionId: targetSubscription.id,
+      botId,
+      serverId: targetSubscription.server_id || targetSubscription.serverId || null,
+    });
+
+    if (currentToken?.id) {
+      this.tokenRepository.assignTokenToBot({
+        tokenIdOrClientId: currentToken.id,
+        botId,
+        subscriptionId: targetSubscription.id,
+      });
+    }
+
+    if (wasRunning) {
+      const refreshedSubscription =
+        await this.mainController.subscriptionManager.getSubscription(botId);
+      await this.mainController.subControllerManager.startBotInServer(
+        botId,
+        refreshedSubscription.server_id || refreshedSubscription.serverId || null,
+        refreshedSubscription,
+        {
+          actorUserId,
+          source: "system_bot_move",
+        },
+      );
+    }
+
+    await this._audit("System Bot Moved", actorUserId, {
+      botId,
+      previousSubscriptionId: currentSubscription.id,
+      targetSubscriptionId: targetSubscription.id,
+    });
+
+    return this.inspectBot(botId);
+  }
+
+  async replaceBotIdentity({
+    botId,
+    replacementBotId,
+    actorUserId,
+  }) {
+    if (botId === replacementBotId) {
+      throw new Error("Replacement bot ID must be different.");
+    }
+
+    const subscription =
+      await this.mainController.subscriptionManager.getSubscription(botId);
+    if (!subscription) {
+      throw new Error("Bot subscription not found.");
+    }
+
+    const wasRunning = this._isBotRunning(botId);
+    if (wasRunning) {
+      await this.mainController.subControllerManager.stopBotInServer(botId);
+    }
+
+    await this.mainController.tokenManager.migrateBotData(
+      botId,
+      replacementBotId,
+    );
+
+    const migratedSubscription =
+      await this.mainController.subscriptionManager.getSubscription(
+        replacementBotId,
+      );
+    if (wasRunning && migratedSubscription) {
+      await this.mainController.subscriptionService.ensureStartable(
+        replacementBotId,
+        {
+          actorUserId,
+          source: "system_bot_replace_identity",
+          serverId:
+            migratedSubscription.server_id || migratedSubscription.serverId || null,
+        },
+      );
+      await this.mainController.subControllerManager.startBotInServer(
+        replacementBotId,
+        migratedSubscription.server_id || migratedSubscription.serverId || null,
+        migratedSubscription,
+        {
+          actorUserId,
+          source: "system_bot_replace_identity",
+          skipGuard: true,
+        },
+      );
+    }
+
+    await this._audit("System Bot Identity Replaced", actorUserId, {
+      previousBotId: botId,
+      replacementBotId,
+      subscriptionId: migratedSubscription?.id || subscription.id,
+    });
+
+    return this.inspectBot(replacementBotId);
+  }
+
+  async swapBotIdentities({
+    firstBotId,
+    secondBotId,
+    actorUserId,
+  }) {
+    if (firstBotId === secondBotId) {
+      throw new Error("Choose two different bot IDs to swap.");
+    }
+
+    const firstSubscription =
+      await this.mainController.subscriptionManager.getSubscription(firstBotId);
+    const secondSubscription =
+      await this.mainController.subscriptionManager.getSubscription(secondBotId);
+    if (!firstSubscription || !secondSubscription) {
+      throw new Error("Both bots must belong to subscriptions.");
+    }
+
+    const firstWasRunning = this._isBotRunning(firstBotId);
+    const secondWasRunning = this._isBotRunning(secondBotId);
+
+    if (firstWasRunning) {
+      await this.mainController.subControllerManager.stopBotInServer(firstBotId);
+    }
+    if (secondWasRunning) {
+      await this.mainController.subControllerManager.stopBotInServer(secondBotId);
+    }
+
+    const temporaryBotId = `swap_tmp_${Date.now()}`;
+    await this.mainController.tokenManager.migrateBotData(
+      firstBotId,
+      temporaryBotId,
+    );
+    await this.mainController.tokenManager.migrateBotData(
+      secondBotId,
+      firstBotId,
+    );
+    await this.mainController.tokenManager.migrateBotData(
+      temporaryBotId,
+      secondBotId,
+    );
+
+    if (firstWasRunning) {
+      const migratedFirstSubscription =
+        await this.mainController.subscriptionManager.getSubscription(firstBotId);
+      await this.mainController.subscriptionService.ensureStartable(
+        firstBotId,
+        {
+          actorUserId,
+          source: "system_bot_swap_identity",
+          serverId:
+            migratedFirstSubscription.server_id ||
+            migratedFirstSubscription.serverId ||
+            null,
+        },
+      );
+      await this.mainController.subControllerManager.startBotInServer(
+        firstBotId,
+        migratedFirstSubscription.server_id ||
+          migratedFirstSubscription.serverId ||
+          null,
+        migratedFirstSubscription,
+        {
+          actorUserId,
+          source: "system_bot_swap_identity",
+          skipGuard: true,
+        },
+      );
+    }
+
+    if (secondWasRunning) {
+      const migratedSecondSubscription =
+        await this.mainController.subscriptionManager.getSubscription(
+          secondBotId,
+        );
+      await this.mainController.subscriptionService.ensureStartable(
+        secondBotId,
+        {
+          actorUserId,
+          source: "system_bot_swap_identity",
+          serverId:
+            migratedSecondSubscription.server_id ||
+            migratedSecondSubscription.serverId ||
+            null,
+        },
+      );
+      await this.mainController.subControllerManager.startBotInServer(
+        secondBotId,
+        migratedSecondSubscription.server_id ||
+          migratedSecondSubscription.serverId ||
+          null,
+        migratedSecondSubscription,
+        {
+          actorUserId,
+          source: "system_bot_swap_identity",
+          skipGuard: true,
+        },
+      );
+    }
+
+    await this._audit("System Bot Identities Swapped", actorUserId, {
+      firstBotId,
+      secondBotId,
+    });
+
+    return {
+      first: await this.inspectBot(firstBotId),
+      second: await this.inspectBot(secondBotId),
+    };
+  }
+
   async startBot({ botId, actorUserId, force = false }) {
     const subscription =
       await this.mainController.subscriptionManager.getSubscription(botId);
@@ -204,6 +459,14 @@ class BotControlService {
       userId: actorUserId,
       details,
     });
+  }
+
+  _isBotRunning(botId) {
+    return Boolean(
+      this.mainController.subControllerManager?.localSubController?.botManager?.isBotRunning?.(
+        botId,
+      ),
+    );
   }
 }
 
