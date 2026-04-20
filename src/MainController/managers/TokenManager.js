@@ -4,7 +4,6 @@
  * Updated for Multi-Bot Subscription System and SQLite Stock Management
  */
 
-import DatabaseService from "../../shared/database/DatabaseService.js";
 import SQLiteService from "../../shared/database/SQLiteService.js";
 import SecretManager from "../../shared/security/SecretManager.js";
 import logger from "../../shared/utils/logger.js";
@@ -22,7 +21,6 @@ export class TokenManager {
   async initialize() {
     logger.info("Initializing Token Manager...", "TokenManager");
     await this._ensureEncryptedStorage();
-    await this._importAndScrubLegacyJsonTokens();
     await this.mainController.integrityService?.repairTokenStateDrift();
     logger.success("Token Manager initialized", "TokenManager");
   }
@@ -292,40 +290,6 @@ export class TokenManager {
         });
       }
 
-      // JSON Migration (Backward Compatibility)
-      const subscriptions =
-        (await DatabaseService.get("subscriptions", "list")) || [];
-      const subIndex = subscriptions.findIndex((s) => s.botId === oldBotId);
-      if (subIndex !== -1) {
-        const oldSub = subscriptions[subIndex];
-        const newSubIndex = subscriptions.findIndex(
-          (s) => s.botId === newBotId,
-        );
-        const migratedSub = {
-          ...oldSub,
-          botId: newBotId,
-          updatedAt: new Date().toISOString(),
-        };
-        if (newSubIndex !== -1) {
-          subscriptions[newSubIndex] = {
-            ...migratedSub,
-            id: subscriptions[newSubIndex].id,
-          };
-          subscriptions.splice(subIndex, 1);
-        } else {
-          subscriptions[subIndex] = migratedSub;
-        }
-        await DatabaseService.set("subscriptions", "list", subscriptions);
-      }
-
-      const profiles =
-        (await DatabaseService.get("subscriptions", "botProfiles")) || {};
-      if (profiles[oldBotId]) {
-        profiles[newBotId] = { ...profiles[oldBotId], botId: newBotId };
-        delete profiles[oldBotId];
-        await DatabaseService.set("subscriptions", "botProfiles", profiles);
-      }
-
       if (newToken) {
         await this.setToken(newBotId, newToken);
       }
@@ -448,70 +412,6 @@ export class TokenManager {
     }
   }
 
-  async _importAndScrubLegacyJsonTokens() {
-    const legacyTokens = (await DatabaseService.get("tokens", "list")) || [];
-    if (!Array.isArray(legacyTokens) || legacyTokens.length === 0) {
-      return;
-    }
-
-    let importedCount = 0;
-    let scrubRequired = false;
-
-    for (const legacyToken of legacyTokens) {
-      if (
-        typeof legacyToken?.token !== "string" ||
-        legacyToken.token.trim() === ""
-      ) {
-        continue;
-      }
-
-      scrubRequired = true;
-
-      const botId = legacyToken.botId || legacyToken.clientId;
-      const clientId = this._extractClientId(legacyToken.token, botId);
-      const subscriptionId = botId
-        ? await this._getSubscriptionIdForBot(botId)
-        : null;
-      const payload = this._buildEncryptedTokenPayload(legacyToken.token);
-
-      this.tokenRepository.upsertLegacyImportedToken({
-        clientId,
-        payload,
-        isUsed: botId ? 1 : 0,
-        status: botId ? "assigned" : "available",
-        botId: botId || null,
-        subscriptionId,
-        notes: legacyToken.serverId || null,
-      });
-      importedCount++;
-    }
-
-    if (scrubRequired) {
-      await DatabaseService.set("tokens", "list", []);
-      logger.warn(
-        `Imported and scrubbed ${importedCount} legacy JSON token records`,
-        "TokenManager",
-      );
-    }
-  }
-
-  _extractClientId(token, fallbackClientId = null) {
-    try {
-      const [encodedClientId] = String(token).split(".");
-      const clientId = Buffer.from(encodedClientId, "base64").toString();
-      if (/^\d+$/.test(clientId)) {
-        return clientId;
-      }
-    } catch {
-      // Fall through to fallback below.
-    }
-
-    if (fallbackClientId && /^\d+$/.test(String(fallbackClientId))) {
-      return String(fallbackClientId);
-    }
-
-    throw new Error("Unable to resolve client ID for legacy token import");
-  }
 }
 
 export default TokenManager;
