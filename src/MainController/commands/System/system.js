@@ -687,22 +687,87 @@ export const data = new SlashCommandBuilder()
               .setRequired(true),
           ),
       ),
+  )
+  .addSubcommandGroup((group) =>
+    group
+      .setName("audit")
+      .setDescription("Inspect audit logs")
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("recent")
+          .setDescription("Show recent audit log entries")
+          .addIntegerOption((option) =>
+            option
+              .setName("limit")
+              .setDescription("Number of entries")
+              .setMinValue(1)
+              .setMaxValue(25),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("category")
+              .setDescription("Optional category filter"),
+          ),
+      ),
+  )
+  .addSubcommandGroup((group) =>
+    group
+      .setName("notifications")
+      .setDescription("Inspect and manage persisted notifications")
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("list")
+          .setDescription("Show recent notifications")
+          .addIntegerOption((option) =>
+            option
+              .setName("limit")
+              .setDescription("Number of entries")
+              .setMinValue(1)
+              .setMaxValue(25),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("type")
+              .setDescription("Optional notification type filter"),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("clear")
+          .setDescription("Clear persisted notifications")
+          .addStringOption((option) =>
+            option
+              .setName("type")
+              .setDescription("Optional notification type filter"),
+          ),
+      ),
+  )
+  .addSubcommandGroup((group) =>
+    group
+      .setName("system")
+      .setDescription("Inspect live system state")
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("stats")
+          .setDescription("Show live system statistics"),
+      ),
   );
 
 export async function run({ interaction, client }) {
   const mainController = client.mainController;
   const group = interaction.options.getSubcommandGroup();
   const subcommand = interaction.options.getSubcommand();
-  const requiredCapability =
-    group === "subscription"
-      ? CAPABILITIES.SYSTEM_SUBSCRIPTION_MANAGE
-      : group === "license"
-        ? CAPABILITIES.SYSTEM_LICENSE_MANAGE
-        : group === "token"
-          ? CAPABILITIES.SYSTEM_TOKEN_MANAGE
-          : group === "bot"
-            ? CAPABILITIES.SYSTEM_BOT_MANAGE
-            : CAPABILITIES.SYSTEM_PROFILE_MANAGE;
+  const capabilityByGroup = {
+    subscription: CAPABILITIES.SYSTEM_SUBSCRIPTION_MANAGE,
+    license: CAPABILITIES.SYSTEM_LICENSE_MANAGE,
+    token: CAPABILITIES.SYSTEM_TOKEN_MANAGE,
+    bot: CAPABILITIES.SYSTEM_BOT_MANAGE,
+    profile: CAPABILITIES.SYSTEM_PROFILE_MANAGE,
+    audit: CAPABILITIES.SYSTEM_AUDIT_READ,
+    notifications: CAPABILITIES.SYSTEM_NOTIFICATIONS_MANAGE,
+    system: CAPABILITIES.SYSTEM_SETTINGS_MANAGE,
+  };
+  const requiredCapability = capabilityByGroup[group];
 
   if (
     !(await mainController.authorizationService.requireSystemCapability(
@@ -744,6 +809,21 @@ export async function run({ interaction, client }) {
 
     if (group === "profile") {
       await handleProfileCommand(interaction, mainController, subcommand);
+      return;
+    }
+
+    if (group === "audit") {
+      await handleAuditCommand(interaction, mainController, subcommand);
+      return;
+    }
+
+    if (group === "notifications") {
+      await handleNotificationsCommand(interaction, mainController, subcommand);
+      return;
+    }
+
+    if (group === "system") {
+      await handleSystemCommand(interaction, mainController, subcommand);
       return;
     }
 
@@ -1337,6 +1417,127 @@ async function handleProfileCommand(interaction, mainController, subcommand) {
     );
     return replyProfile(interaction, "Profile Fields Cleared", inspection);
   }
+}
+
+async function handleAuditCommand(interaction, mainController, subcommand) {
+  if (subcommand !== "recent") {
+    return;
+  }
+
+  const limit = interaction.options.getInteger("limit") || 10;
+  const category = interaction.options.getString("category");
+  const entries = await mainController.systemControlService.listAuditLogs({
+    limit,
+    category,
+  });
+  const content =
+    entries.length === 0
+      ? "No audit entries found."
+      : entries
+          .map((entry) => {
+            const target =
+              entry.target_id ||
+              entry.bot_id ||
+              entry.subscription_id ||
+              entry.license_code ||
+              "system";
+            return `• \`${entry.timestamp}\` \`${entry.status}\` ${entry.action} → \`${target}\``;
+          })
+          .join("\n");
+
+  return interaction.editReply({
+    components: [
+      buildContainer(Colors.Blurple, "Recent Audit Logs", content),
+    ],
+    flags: MessageFlags.IsComponentsV2,
+  });
+}
+
+async function handleNotificationsCommand(
+  interaction,
+  mainController,
+  subcommand,
+) {
+  if (subcommand === "list") {
+    const limit = interaction.options.getInteger("limit") || 10;
+    const type = interaction.options.getString("type");
+    const entries =
+      await mainController.systemControlService.listNotifications({
+        limit,
+        type,
+      });
+    const content =
+      entries.length === 0
+        ? "No notifications found."
+        : entries
+            .map((entry) => {
+              const target = entry.bot_id || entry.subscription_id || entry.user_id;
+              return `• \`${entry.created_at}\` \`${entry.type}\` status=\`${entry.status || "sent"}\` target=\`${target || "system"}\``;
+            })
+            .join("\n");
+
+    return interaction.editReply({
+      components: [
+        buildContainer(Colors.Blurple, "Recent Notifications", content),
+      ],
+      flags: MessageFlags.IsComponentsV2,
+    });
+  }
+
+  if (subcommand === "clear") {
+    const type = interaction.options.getString("type");
+    const cleared = await mainController.systemControlService.clearNotifications(
+      {
+        type,
+        actorUserId: interaction.user.id,
+      },
+    );
+    return interaction.editReply(
+      `✅ Cleared \`${cleared}\` notification row(s)${type ? ` for type \`${type}\`` : ""}.`,
+    );
+  }
+}
+
+async function handleSystemCommand(interaction, mainController, subcommand) {
+  if (subcommand !== "stats") {
+    return;
+  }
+
+  const stats = await mainController.systemControlService.getLiveStats();
+  const tokenStates =
+    stats.tokens.stateCounts.length === 0
+      ? "No token rows found."
+      : stats.tokens.stateCounts
+          .map((row) => `• \`${row.status}\`: ${row.count}`)
+          .join("\n");
+  const integrity =
+    stats.tokens.integrity.issues.length === 0
+      ? "No integrity violations detected."
+      : stats.tokens.integrity.issues
+          .map((issue) => `• \`${issue.type}\`: ${issue.count}`)
+          .join("\n");
+
+  return interaction.editReply({
+    components: [
+      buildContainer(
+        Colors.Blurple,
+        "Live System Stats",
+        `### Subscriptions\n` +
+          `**Active:** \`${stats.subscriptions.active}\`\n` +
+          `**Expired:** \`${stats.subscriptions.expired}\`\n\n` +
+          `### Bots\n` +
+          `**Tracked:** \`${stats.bots.total}\`\n` +
+          `**Online:** \`${stats.bots.online}\`\n` +
+          `**Offline:** \`${stats.bots.offline}\`\n\n` +
+          `### Tokens\n` +
+          `**Total:** \`${stats.tokens.stock.total}\`\n` +
+          `**Available:** \`${stats.tokens.stock.available}\`\n` +
+          `**Assigned:** \`${stats.tokens.stock.used}\`\n\n` +
+          `### Token States\n${tokenStates}\n\n### Integrity\n${integrity}`,
+      ),
+    ],
+    flags: MessageFlags.IsComponentsV2,
+  });
 }
 
 function replySubscription(interaction, title, subscription) {

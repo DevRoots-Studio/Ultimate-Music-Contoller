@@ -24,6 +24,7 @@ import SubscriptionBotService from "./services/SubscriptionBotService.js";
 import AuthorizationService from "./services/AuthorizationService.js";
 import TokenLifecycleService from "./services/TokenLifecycleService.js";
 import BotControlService from "./services/BotControlService.js";
+import SystemControlService from "./services/SystemControlService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
 import SystemSettingsRepository from "../shared/database/repositories/SystemSettingsRepository.js";
 
@@ -47,6 +48,7 @@ export class MainController {
     this.authorizationService = null;
     this.tokenLifecycleService = null;
     this.botControlService = null;
+    this.systemControlService = null;
 
     // Managers
     this.subscriptionManager = null;
@@ -261,6 +263,10 @@ export class MainController {
     // Bot runtime control surface
     this.botControlService = new BotControlService(this);
     await this.botControlService.initialize();
+
+    // System observability surface
+    this.systemControlService = new SystemControlService(this);
+    await this.systemControlService.initialize();
 
     logger.success("All services initialized", "MainController");
   }
