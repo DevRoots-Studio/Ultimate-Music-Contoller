@@ -37,7 +37,7 @@ export const data = new SlashCommandBuilder()
       .addSubcommand((subcommand) =>
         subcommand
           .setName("migrate")
-          .setDescription("Migrate data from legacy JSON to new SQLite system"),
+          .setDescription("Legacy migration command retired in SQLite-only mode"),
       )
       .addSubcommand((subcommand) =>
         subcommand
@@ -88,25 +88,9 @@ export async function run({ interaction, client }) {
 async function handleMigration(interaction, mainController) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-  try {
-    const MigrationService = (
-      await import("../../services/MigrationService.js")
-    ).default;
-    const migrationService = new MigrationService(mainController);
-
-    await interaction.editReply(
-      "⏳ Starting full data migration (JSON -> SQLite)... This may take a moment.",
-    );
-
-    const result = await migrationService.runMigration();
-
-    await interaction.editReply(
-      "✅ **Data Migration Successful!**\nAll subscriptions, bots, profiles, tokens, and license codes have been imported into the SQLite database.\n\nJSON data remains intact as backup.",
-    );
-  } catch (error) {
-    logger.error("Data migration command failed", "ControllerCommand", error);
-    await interaction.editReply(`❌ **Migration Failed:** ${error.message}`);
-  }
+  await interaction.editReply(
+    "ℹ️ Legacy JSON migration has been retired. This system now runs on SQLite only, and the old JSON import path has been removed.",
+  );
 }
 
 async function handleSystemStats(interaction, mainController) {
