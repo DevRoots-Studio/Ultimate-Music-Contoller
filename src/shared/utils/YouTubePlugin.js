@@ -141,6 +141,9 @@ class YoutubePlugin extends ExtractorPlugin {
           `Resolved stream URL for ${videoId} via yt-dlp format ${info.format_id ?? "unknown"}.`,
           SEARCH_LOG_MODULE,
         );
+        // Add retry capability by caching the original URL
+        song._streamUrlBackup = info.url;
+        song._lastStreamUrlTime = Date.now();
         return info.url;
       }
     } catch (error) {
@@ -172,6 +175,9 @@ class YoutubePlugin extends ExtractorPlugin {
             `Resolved stream URL for ${videoId} via ${attempt.label} using itag ${format.itag}.`,
             SEARCH_LOG_MODULE,
           );
+          // Add retry capability by caching the original URL
+          song._streamUrlBackup = streamUrl;
+          song._lastStreamUrlTime = Date.now();
           return streamUrl;
         }
 
@@ -189,6 +195,81 @@ class YoutubePlugin extends ExtractorPlugin {
     }
 
     throw lastError || new DisTubeError("No suitable audio format found");
+  }
+
+  /**
+   * Refresh stream URL if it's about to expire (cached URLs have ~5-15 min lifetime)
+   * @param {Song} song - The song to refresh the URL for
+   * @returns {string|null} - New URL or null if refresh failed
+   */
+  async refreshStreamURL(song) {
+    if (!song || !song.url) return null;
+
+    try {
+      const check = isYoutubeUrl(song.url);
+      const videoId = check.videoId;
+      if (!videoId) return null;
+
+      // Try yt-dlp first as it's usually more reliable
+      try {
+        const info = await ytDlpJson(song.url, {
+          dumpSingleJson: true,
+          noWarnings: true,
+          preferFreeFormats: true,
+          skipDownload: true,
+          simulate: true,
+          format: "ba/ba*",
+        });
+
+        if (typeof info?.url === "string" && info.url.startsWith("http")) {
+          logger.debug(
+            `[Stream Refresh] Successfully refreshed URL for ${videoId} via yt-dlp`,
+            SEARCH_LOG_MODULE,
+          );
+          song._streamUrlBackup = info.url;
+          song._lastStreamUrlTime = Date.now();
+          return info.url;
+        }
+      } catch (error) {
+        logger.debug(
+          `[Stream Refresh] yt-dlp refresh failed for ${videoId}: ${error.message}`,
+          SEARCH_LOG_MODULE,
+        );
+      }
+
+      // Fallback to youtubei.js
+      for (const attempt of STREAMING_ATTEMPTS) {
+        try {
+          const info = await this.yt.getBasicInfo(videoId, attempt.options);
+          const format = info.chooseFormat({ type: "audio", quality: "best" });
+
+          if (!format) continue;
+
+          const streamUrl = await format.decipher(this.yt.session.player);
+          if (typeof streamUrl === "string" && streamUrl.startsWith("http")) {
+            logger.debug(
+              `[Stream Refresh] Successfully refreshed URL for ${videoId} via ${attempt.label}`,
+              SEARCH_LOG_MODULE,
+            );
+            song._streamUrlBackup = streamUrl;
+            song._lastStreamUrlTime = Date.now();
+            return streamUrl;
+          }
+        } catch (error) {
+          logger.debug(
+            `[Stream Refresh] Attempt ${attempt.label} failed for ${videoId}: ${error.message}`,
+            SEARCH_LOG_MODULE,
+          );
+        }
+      }
+    } catch (error) {
+      logger.error(
+        `[Stream Refresh] Critical error refreshing stream URL: ${error.message}`,
+        SEARCH_LOG_MODULE,
+      );
+    }
+
+    return null;
   }
 
   async searchSong(query, options) {
