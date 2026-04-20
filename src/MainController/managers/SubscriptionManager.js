@@ -593,7 +593,70 @@ export class SubscriptionManager {
   async updateSubscriptionMaxBots(subscriptionId, maxBots) {
     if (!SQLiteService.initialized) return;
 
-    this.subscriptionRepository.updateMaxBots(subscriptionId, maxBots);
+    const nextMaxBots = Number(maxBots);
+    if (!Number.isInteger(nextMaxBots) || nextMaxBots <= 0) {
+      throw new Error("maxBots must be a positive integer.");
+    }
+
+    const sub = await this.getSubscription(subscriptionId);
+    if (!sub) {
+      throw new Error("Subscription not found.");
+    }
+
+    const currentBotCount = (sub.bots || []).length || (sub.botId ? 1 : 0);
+    if (nextMaxBots < currentBotCount) {
+      throw new Error(
+        `Cannot reduce max bots below the current bot count (${currentBotCount}).`,
+      );
+    }
+
+    this.subscriptionRepository.updateMaxBots(subscriptionId, nextMaxBots);
+
+    await this.mainController.auditManager?.log({
+      category: "high",
+      action: "Subscription Max Bots Updated",
+      userId: sub.owner_id || sub.ownerId,
+      serverId: sub.server_id || sub.serverId,
+      details: {
+        subscriptionId,
+        previousMaxBots: sub.max_bots ?? sub.maxBots ?? 1,
+        newMaxBots: nextMaxBots,
+      },
+    });
+  }
+
+  async transferSubscriptionOwnership(subscriptionId, newOwnerId, actorUserId) {
+    if (!SQLiteService.initialized) {
+      throw new Error("SQLite not initialized.");
+    }
+
+    const sub = await this.getSubscription(subscriptionId);
+    if (!sub) {
+      throw new Error("Subscription not found.");
+    }
+
+    const normalizedOwnerId = String(newOwnerId || "").trim();
+    if (!normalizedOwnerId) {
+      throw new Error("New owner ID cannot be empty.");
+    }
+
+    if ((sub.owner_id || sub.ownerId) === normalizedOwnerId) {
+      throw new Error("That user already owns this subscription.");
+    }
+
+    this.subscriptionRepository.updateOwner(subscriptionId, normalizedOwnerId);
+
+    await this.mainController.auditManager?.log({
+      category: "high",
+      action: "Subscription Ownership Transferred",
+      userId: actorUserId || normalizedOwnerId,
+      serverId: sub.server_id || sub.serverId,
+      details: {
+        subscriptionId,
+        previousOwnerId: sub.owner_id || sub.ownerId,
+        newOwnerId: normalizedOwnerId,
+      },
+    });
   }
 
   /**

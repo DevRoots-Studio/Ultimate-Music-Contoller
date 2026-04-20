@@ -270,6 +270,26 @@ export class SubscriptionRepository {
     );
   }
 
+  updateOwner(subscriptionId, ownerId) {
+    if (this._isV2Schema()) {
+      return SQLiteService.run(
+        `UPDATE subscriptions
+         SET owner_user_id = ?,
+             updated_at = datetime('now')
+         WHERE id = ?`,
+        [ownerId, subscriptionId],
+      );
+    }
+
+    return SQLiteService.run(
+      `UPDATE subscriptions
+       SET owner_id = ?,
+           updated_at = datetime('now')
+       WHERE id = ?`,
+      [ownerId, subscriptionId],
+    );
+  }
+
   listBotIds(subscriptionId) {
     return this.listBotsBySubscriptionId(subscriptionId).map((bot) => ({
       bot_id: bot.bot_id,
