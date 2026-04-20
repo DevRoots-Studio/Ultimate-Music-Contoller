@@ -7,7 +7,6 @@
 import { Client, GatewayIntentBits, ActivityType } from "discord.js";
 import logger from "../shared/utils/logger.js";
 import Config from "../config/config.js";
-import DatabaseService from "../shared/database/DatabaseService.js";
 import SubscriptionManager from "./managers/SubscriptionManager.js";
 import SubControllerManager from "./managers/SubControllerManager.js";
 import LicenseManager from "./managers/LicenseManager.js";
@@ -64,9 +63,6 @@ export class MainController {
   async initialize() {
     try {
       logger.custom("🚀", "Initializing Main Controller...", "MainController");
-
-      // Initialize database service
-      await DatabaseService.initialize();
 
       // Initialize SQLite service (new)
       await this.sqliteService.initialize("main.db");
@@ -487,9 +483,6 @@ export class MainController {
       if (this.notificationService) {
         await this.notificationService.shutdown();
       }
-
-      // Close database connections
-      await DatabaseService.close();
 
       // Clear presence interval
       if (this.presenceInterval) {

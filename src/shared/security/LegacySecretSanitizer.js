@@ -1,15 +1,36 @@
-import DatabaseService from "../database/DatabaseService.js";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import logger from "../utils/logger.js";
 
-class LegacySecretSanitizer {
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export class LegacySecretSanitizer {
+  constructor(options = {}) {
+    this.legacyConfigPath =
+      options.legacyConfigPath ||
+      path.resolve(__dirname, "../../../database/data/config.json");
+  }
+
   async scrubControllerToken() {
     try {
-      const persistedToken = await DatabaseService.get("config", "token");
+      if (!fs.existsSync(this.legacyConfigPath)) {
+        return false;
+      }
+
+      const rawConfig = fs.readFileSync(this.legacyConfigPath, "utf8");
+      const config = JSON.parse(rawConfig);
+      const persistedToken = config?.token;
       if (typeof persistedToken !== "string" || persistedToken.trim() === "") {
         return false;
       }
 
-      await DatabaseService.set("config", "token", "");
+      fs.writeFileSync(
+        this.legacyConfigPath,
+        `${JSON.stringify({ ...config, token: "" }, null, 2)}\n`,
+        "utf8",
+      );
       logger.warn(
         "Removed persisted controller token from legacy JSON config storage",
         "LegacySecretSanitizer",
