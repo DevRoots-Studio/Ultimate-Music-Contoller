@@ -31,3 +31,5 @@ old version
 database/sqlite/main.db-wal
 Ultimate Music Contoller ReMake.rar
 AnotherVersionFromAnotherBot.js
+.env
+database/data
