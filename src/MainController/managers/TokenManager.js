@@ -361,10 +361,20 @@ export class TokenManager {
     const columns = new Set(
       SQLiteService.getTableSchema("tokens").map((column) => column.name),
     );
+    const hasLegacyEncryptedColumns =
+      columns.has("encrypted_token") &&
+      columns.has("token_key_version") &&
+      columns.has("token_fingerprint");
+    const hasV2EncryptedColumns =
+      columns.has("secret_ciphertext") &&
+      columns.has("secret_iv") &&
+      columns.has("secret_auth_tag") &&
+      columns.has("key_version") &&
+      columns.has("secret_fingerprint");
+
     if (
-      !columns.has("encrypted_token") ||
-      !columns.has("token_key_version") ||
-      !columns.has("token_fingerprint")
+      !hasLegacyEncryptedColumns &&
+      !hasV2EncryptedColumns
     ) {
       throw new Error(
         "Encrypted token storage migration is missing from the current database",

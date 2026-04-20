@@ -10,6 +10,7 @@ import SQLiteService from "../../shared/database/SQLiteService.js";
 import SecretManager from "../../shared/security/SecretManager.js";
 import ProfileRepository from "../../shared/database/repositories/ProfileRepository.js";
 import SystemSettingsRepository from "../../shared/database/repositories/SystemSettingsRepository.js";
+import TokenRepository from "../../shared/database/repositories/TokenRepository.js";
 
 export class BotManager {
   constructor(subController) {
@@ -18,6 +19,7 @@ export class BotManager {
     this.botErrors = new Map(); // botId -> Error message
     this.isInitialized = false;
     this.profileRepository = new ProfileRepository();
+    this.tokenRepository = new TokenRepository();
     this.systemSettingsRepository = new SystemSettingsRepository();
   }
 
@@ -260,12 +262,7 @@ export class BotManager {
         return null;
       }
 
-      const tokenRow = SQLiteService.get(
-        `SELECT encrypted_token, token_key_version
-         FROM tokens
-         WHERE used_by_bot_id = ?`,
-        [botId],
-      );
+      const tokenRow = this.tokenRepository.findByAssignedBotId(botId);
 
       if (!tokenRow?.encrypted_token || !tokenRow?.token_key_version) {
         return null;

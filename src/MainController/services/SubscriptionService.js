@@ -1,4 +1,5 @@
 import SQLiteService from "../../shared/database/SQLiteService.js";
+import TokenRepository from "../../shared/database/repositories/TokenRepository.js";
 import logger from "../../shared/utils/logger.js";
 import { SUBSCRIPTION_STATUS } from "../../shared/utils/constants.js";
 import { isExpired } from "../../shared/utils/helpers.js";
@@ -8,6 +9,7 @@ const BLOCKED_TOKEN_STATES = new Set(["broken", "disabled", "revoked"]);
 class SubscriptionService {
   constructor(mainController) {
     this.mainController = mainController;
+    this.tokenRepository = new TokenRepository();
   }
 
   async initialize() {
@@ -47,12 +49,7 @@ class SubscriptionService {
       return { subscription, token: null };
     }
 
-    const token = SQLiteService.get(
-      `SELECT id, client_id, status, is_valid
-       FROM tokens
-       WHERE used_by_bot_id = ?`,
-      [idOrBotId],
-    );
+    const token = this.tokenRepository.findByAssignedBotId(idOrBotId);
     if (!token) {
       throw new Error("Assigned token is missing.");
     }
