@@ -582,6 +582,80 @@ export const data = new SlashCommandBuilder()
               .setRequired(true),
           ),
       ),
+  )
+  .addSubcommandGroup((group) =>
+    group
+      .setName("profile")
+      .setDescription("Manage bot profiles")
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("inspect")
+          .setDescription("Inspect a bot profile")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("update")
+          .setDescription("Update profile fields for a bot")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option.setName("name").setDescription("Display name"),
+          )
+          .addStringOption((option) =>
+            option.setName("avatar_url").setDescription("Avatar URL"),
+          )
+          .addStringOption((option) =>
+            option.setName("banner_url").setDescription("Banner URL"),
+          )
+          .addStringOption((option) =>
+            option.setName("status_text").setDescription("Status text"),
+          )
+          .addStringOption((option) =>
+            option.setName("activity").setDescription("Activity text"),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("perm_channel_id")
+              .setDescription("Permanent voice channel ID"),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("temp_channel_id")
+              .setDescription("Temporary voice channel ID"),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("control_panel_image_url")
+              .setDescription("Control panel image URL"),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("clear")
+          .setDescription("Clear profile fields to NULL")
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Bot ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("fields")
+              .setDescription("Comma-separated fields to clear")
+              .setRequired(true),
+          ),
+      ),
   );
 
 export async function run({ interaction, client }) {
@@ -595,7 +669,9 @@ export async function run({ interaction, client }) {
         ? CAPABILITIES.SYSTEM_LICENSE_MANAGE
         : group === "token"
           ? CAPABILITIES.SYSTEM_TOKEN_MANAGE
-          : CAPABILITIES.SYSTEM_BOT_MANAGE;
+          : group === "bot"
+            ? CAPABILITIES.SYSTEM_BOT_MANAGE
+            : CAPABILITIES.SYSTEM_PROFILE_MANAGE;
 
   if (
     !(await mainController.authorizationService.requireSystemCapability(
@@ -626,6 +702,11 @@ export async function run({ interaction, client }) {
 
     if (group === "bot") {
       await handleBotCommand(interaction, mainController, subcommand);
+      return;
+    }
+
+    if (group === "profile") {
+      await handleProfileCommand(interaction, mainController, subcommand);
       return;
     }
 
@@ -1124,6 +1205,74 @@ async function handleBotCommand(interaction, mainController, subcommand) {
   }
 }
 
+async function handleProfileCommand(interaction, mainController, subcommand) {
+  const botId = interaction.options.getString("bot_id", true);
+
+  if (subcommand === "inspect") {
+    const inspection = await mainController.profileService.inspectManagedProfile(
+      botId,
+    );
+    return replyProfile(interaction, "Profile Inspection", inspection);
+  }
+
+  if (subcommand === "update") {
+    const inspection = await mainController.profileService.updateManagedProfile({
+      botId,
+      actorUserId: interaction.user.id,
+      patch: {
+        name: interaction.options.getString("name") ?? undefined,
+        avatarUrl: interaction.options.getString("avatar_url") ?? undefined,
+        bannerUrl: interaction.options.getString("banner_url") ?? undefined,
+        statusText: interaction.options.getString("status_text") ?? undefined,
+        activity: interaction.options.getString("activity") ?? undefined,
+        permChannelId:
+          interaction.options.getString("perm_channel_id") ?? undefined,
+        tempChannelId:
+          interaction.options.getString("temp_channel_id") ?? undefined,
+        controlPanelImageUrl:
+          interaction.options.getString("control_panel_image_url") ?? undefined,
+      },
+    });
+    return replyProfile(interaction, "Profile Updated", inspection);
+  }
+
+  if (subcommand === "clear") {
+    const fields = interaction.options
+      .getString("fields", true)
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+
+    const fieldMap = {
+      name: "name",
+      avatar_url: "avatarUrl",
+      banner_url: "bannerUrl",
+      status_text: "statusText",
+      activity: "activity",
+      perm_channel_id: "permChannelId",
+      temp_channel_id: "tempChannelId",
+      control_panel_image_url: "controlPanelImageUrl",
+    };
+
+    const normalizedFields = fields.map((field) => {
+      if (!fieldMap[field]) {
+        throw new Error(`Unsupported profile field: ${field}`);
+      }
+
+      return fieldMap[field];
+    });
+
+    const inspection = await mainController.profileService.clearManagedProfileFields(
+      {
+        botId,
+        fields: normalizedFields,
+        actorUserId: interaction.user.id,
+      },
+    );
+    return replyProfile(interaction, "Profile Fields Cleared", inspection);
+  }
+}
+
 function replySubscription(interaction, title, subscription) {
   return interaction.editReply({
     components: [
@@ -1167,6 +1316,15 @@ function replyToken(interaction, title, token) {
 function replyBot(interaction, title, inspection) {
   return interaction.editReply({
     components: [buildContainer(Colors.Green, title, formatBotSummary(inspection))],
+    flags: MessageFlags.IsComponentsV2,
+  });
+}
+
+function replyProfile(interaction, title, inspection) {
+  return interaction.editReply({
+    components: [
+      buildContainer(Colors.Green, title, formatProfileSummary(inspection)),
+    ],
     flags: MessageFlags.IsComponentsV2,
   });
 }
@@ -1237,5 +1395,24 @@ function formatBotSummary(inspection) {
     `**Profile Name:** ${profile?.name || "None"}\n` +
     `**Permanent Channel:** \`${profile?.permChannelId || "none"}\`\n` +
     `**Temporary Channel:** \`${profile?.tempChannelId || "none"}\``
+  );
+}
+
+function formatProfileSummary(inspection) {
+  const subscription = inspection.subscription || null;
+  const profile = inspection.profile || null;
+  return (
+    `**Bot ID:** \`${inspection.botId}\`\n` +
+    `**Subscription:** \`${subscription?.id || "unknown"}\`\n` +
+    `**Owner:** <@${subscription?.owner_id || "unknown"}>\n` +
+    `**Guild:** \`${subscription?.server_id || "unknown"}\`\n` +
+    `**Name:** ${profile?.name || "None"}\n` +
+    `**Avatar URL:** ${profile?.avatarUrl || "None"}\n` +
+    `**Banner URL:** ${profile?.bannerUrl || "None"}\n` +
+    `**Status Text:** ${profile?.statusText || "None"}\n` +
+    `**Activity:** ${profile?.activity || "None"}\n` +
+    `**Permanent Channel:** \`${profile?.permChannelId || "none"}\`\n` +
+    `**Temporary Channel:** \`${profile?.tempChannelId || "none"}\`\n` +
+    `**Control Panel Image:** ${profile?.controlPanelImageUrl || "None"}`
   );
 }
