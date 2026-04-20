@@ -53,6 +53,7 @@ export class LicenseManager {
     note = "",
     createdBy = "System",
     maxBotsPerUse = 1,
+    expiresAt = null,
   ) {
     try {
       parseDuration(duration);
@@ -65,6 +66,7 @@ export class LicenseManager {
         note,
         status: CODE_STATUS.ACTIVE,
         createdBy,
+        expiresAt,
       });
 
       // Audit Log
@@ -72,7 +74,7 @@ export class LicenseManager {
         category: "code_generates",
         action: "License Code Generated",
         userId: createdBy,
-        details: { code, duration, maxUses, maxBotsPerUse },
+        details: { code, duration, maxUses, maxBotsPerUse, expiresAt },
       });
 
       if (this.mainController.notificationService) {
@@ -83,6 +85,7 @@ export class LicenseManager {
             maxUses,
             maxBotsPerUse,
             note,
+            expiresAt,
           })
           .catch((err) =>
             logger.debug(
@@ -115,6 +118,13 @@ export class LicenseManager {
         throw new Error("This license code has been disabled.");
       if (license.status === CODE_STATUS.EXPIRED)
         throw new Error("This license code has expired.");
+      if (
+        license.expiresAt &&
+        Number.isFinite(new Date(license.expiresAt).getTime()) &&
+        new Date(license.expiresAt).getTime() <= Date.now()
+      ) {
+        throw new Error("This license code has expired.");
+      }
       if (license.usedCount >= license.maxUses)
         throw new Error("This license code has reached its usage limit.");
 

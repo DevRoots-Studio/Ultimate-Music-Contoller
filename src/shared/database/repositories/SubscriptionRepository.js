@@ -118,6 +118,38 @@ export class SubscriptionRepository {
     );
   }
 
+  listAdmins(subscriptionId) {
+    if (!SQLiteService.initialized) {
+      return [];
+    }
+
+    if (this._isV2Schema()) {
+      return SQLiteService.all(
+        `SELECT
+          subscription_id,
+          user_id,
+          added_by_user_id AS added_by,
+          added_at
+         FROM subscription_admins
+         WHERE subscription_id = ?
+         ORDER BY added_at ASC, user_id ASC`,
+        [subscriptionId],
+      );
+    }
+
+    return SQLiteService.all(
+      `SELECT
+        subscription_id,
+        user_id,
+        added_by,
+        added_at
+       FROM subscription_admins
+       WHERE subscription_id = ?
+       ORDER BY added_at ASC, user_id ASC`,
+      [subscriptionId],
+    );
+  }
+
   upsertAdmin(subscriptionId, userId, addedBy) {
     if (this._isV2Schema()) {
       return SQLiteService.run(

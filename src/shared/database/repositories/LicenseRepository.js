@@ -9,6 +9,7 @@ export class LicenseRepository {
     note,
     status,
     createdBy,
+    expiresAt = null,
   }) {
     if (this._isV2Schema()) {
       SQLiteService.run(
@@ -22,8 +23,9 @@ export class LicenseRepository {
           status,
           created_at,
           updated_at,
-          created_by_user_id
-        ) VALUES (?, ?, ?, ?, 0, ?, ?, datetime('now'), datetime('now'), ?)`,
+          created_by_user_id,
+          expires_at
+        ) VALUES (?, ?, ?, ?, 0, ?, ?, datetime('now'), datetime('now'), ?, ?)`,
         [
           code,
           duration,
@@ -32,31 +34,54 @@ export class LicenseRepository {
           note,
           this._statusForWrite(status),
           createdBy,
+          expiresAt,
         ],
       );
 
       return this.findByCode(code);
     }
 
+    const hasExpiresAt = this._hasColumn("license_codes", "expires_at");
+    const insertColumns = hasExpiresAt
+      ? `code,
+         duration,
+         max_uses,
+         max_bots_per_use,
+         used_count,
+         note,
+         status,
+         created_at,
+         created_by,
+         expires_at`
+      : `code,
+         duration,
+         max_uses,
+         max_bots_per_use,
+         used_count,
+         note,
+         status,
+         created_at,
+         created_by`;
+    const placeholders = hasExpiresAt
+      ? "?, ?, ?, ?, 0, ?, ?, datetime('now'), ?, ?"
+      : "?, ?, ?, ?, 0, ?, ?, datetime('now'), ?";
+    const params = hasExpiresAt
+      ? [code, duration, maxUses, maxBotsPerUse, note, status, createdBy, expiresAt]
+      : [code, duration, maxUses, maxBotsPerUse, note, status, createdBy];
+
     SQLiteService.run(
-      `INSERT INTO license_codes (
-        code,
-        duration,
-        max_uses,
-        max_bots_per_use,
-        used_count,
-        note,
-        status,
-        created_at,
-        created_by
-      ) VALUES (?, ?, ?, ?, 0, ?, ?, datetime('now'), ?)`,
-      [code, duration, maxUses, maxBotsPerUse, note, status, createdBy],
+      `INSERT INTO license_codes (${insertColumns})
+       VALUES (${placeholders})`,
+      params,
     );
 
     return this.findByCode(code);
   }
 
   findByCode(code) {
+    const expiresExpr = this._hasColumn("license_codes", "expires_at")
+      ? "expires_at"
+      : "NULL AS expires_at";
     const row = this._isV2Schema()
       ? SQLiteService.get(
           `SELECT
@@ -68,7 +93,8 @@ export class LicenseRepository {
             note,
             ${this._statusReadExpr("license_codes")} AS status,
             created_at,
-            created_by_user_id AS created_by
+            created_by_user_id AS created_by,
+            expires_at
            FROM license_codes
            WHERE code = ?`,
           [code],
@@ -83,7 +109,8 @@ export class LicenseRepository {
             note,
             status,
             created_at,
-            created_by
+            created_by,
+            ${expiresExpr}
            FROM license_codes
            WHERE code = ?`,
           [code],
@@ -284,6 +311,9 @@ export class LicenseRepository {
   }
 
   listAll() {
+    const expiresExpr = this._hasColumn("license_codes", "expires_at")
+      ? "expires_at"
+      : "NULL AS expires_at";
     const rows = this._isV2Schema()
       ? SQLiteService.all(
           `SELECT
@@ -295,7 +325,8 @@ export class LicenseRepository {
             note,
             ${this._statusReadExpr("license_codes")} AS status,
             created_at,
-            created_by_user_id AS created_by
+            created_by_user_id AS created_by,
+            expires_at
            FROM license_codes
            ORDER BY created_at DESC`,
         )
@@ -309,12 +340,61 @@ export class LicenseRepository {
             note,
             status,
             created_at,
-            created_by
+            created_by,
+            ${expiresExpr}
            FROM license_codes
            ORDER BY created_at DESC`,
         );
 
     return rows.map((row) => this._mapCode(row));
+  }
+
+  listUsageByCode(code, limit = 25) {
+    const normalizedLimit = Math.max(1, Math.min(Number(limit) || 25, 50));
+
+    if (this._isV2Schema()) {
+      return SQLiteService.all(
+        `SELECT
+          id,
+          code,
+          redeemed_by_user_id,
+          beneficiary_user_id,
+          subscription_id,
+          operation,
+          duration_spec AS duration,
+          previous_ends_at,
+          new_ends_at,
+          previous_max_bots,
+          new_max_bots,
+          created_at
+         FROM license_usage
+         WHERE code = ?
+         ORDER BY created_at DESC, id DESC
+         LIMIT ?`,
+        [code, normalizedLimit],
+      );
+    }
+
+    return SQLiteService.all(
+      `SELECT
+        id,
+        code,
+        actor_user_id AS redeemed_by_user_id,
+        COALESCE(beneficiary_user_id, user_id) AS beneficiary_user_id,
+        subscription_id,
+        operation,
+        time_extension_minutes AS duration,
+        NULL AS previous_ends_at,
+        NULL AS new_ends_at,
+        NULL AS previous_max_bots,
+        NULL AS new_max_bots,
+        redeemed_at AS created_at
+       FROM license_usage
+       WHERE code = ?
+       ORDER BY redeemed_at DESC, id DESC
+       LIMIT ?`,
+      [code, normalizedLimit],
+    );
   }
 
   listUsageHistoryByUser(userId, limit = 15) {
@@ -401,6 +481,7 @@ export class LicenseRepository {
       status: row.status,
       createdAt: row.created_at,
       createdBy: row.created_by,
+      expiresAt: row.expires_at || null,
     };
   }
 
@@ -445,6 +526,16 @@ export class LicenseRepository {
     }
 
     return "create_subscription";
+  }
+
+  _hasColumn(tableName, columnName) {
+    if (!SQLiteService.initialized || !SQLiteService.tableExists(tableName)) {
+      return false;
+    }
+
+    return SQLiteService.getTableSchema(tableName).some(
+      (column) => column.name === columnName,
+    );
   }
 }
 

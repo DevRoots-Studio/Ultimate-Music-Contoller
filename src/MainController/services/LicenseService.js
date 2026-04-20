@@ -143,6 +143,96 @@ class LicenseService {
       },
     });
   }
+
+  async createManagedCode({
+    duration,
+    maxUses = 1,
+    maxBots = 1,
+    note = "",
+    expiresAt = null,
+    actorUserId,
+  }) {
+    const normalizedExpiresAt = this._normalizeOptionalDate(expiresAt);
+    return this.mainController.licenseManager.createLicense(
+      duration,
+      maxUses,
+      note,
+      actorUserId,
+      maxBots,
+      normalizedExpiresAt,
+    );
+  }
+
+  async disableManagedCode({ code, actorUserId }) {
+    const license = this.mainController.licenseManager.licenseRepository.findByCode(
+      code,
+    );
+    if (!license) {
+      throw new Error("License code not found.");
+    }
+
+    await this.mainController.licenseManager.disableLicense(code);
+    await this.mainController.auditManager?.log({
+      category: "high",
+      action: "License Code Disabled",
+      userId: actorUserId,
+      details: { code },
+    });
+    return this.mainController.licenseManager.licenseRepository.findByCode(code);
+  }
+
+  async deleteManagedCode({ code, actorUserId }) {
+    const license = this.mainController.licenseManager.licenseRepository.findByCode(
+      code,
+    );
+    if (!license) {
+      throw new Error("License code not found.");
+    }
+
+    await this.mainController.licenseManager.deleteLicense(code);
+    await this.mainController.auditManager?.log({
+      category: "high",
+      action: "License Code Deleted",
+      userId: actorUserId,
+      details: { code },
+    });
+    return license;
+  }
+
+  async inspectCode(code) {
+    const license = this.mainController.licenseManager.licenseRepository.findByCode(
+      code,
+    );
+    if (!license) {
+      throw new Error("License code not found.");
+    }
+
+    return license;
+  }
+
+  async getUsageByCode(code, limit = 25) {
+    const license = await this.inspectCode(code);
+    return {
+      license,
+      usage: this.mainController.licenseManager.licenseRepository.listUsageByCode(
+        code,
+        limit,
+      ),
+    };
+  }
+
+  _normalizeOptionalDate(value) {
+    if (value == null || value === "") {
+      return null;
+    }
+
+    const parsed = new Date(value);
+    if (!Number.isFinite(parsed.getTime())) {
+      throw new Error("Invalid expires_at value. Use an ISO-8601 timestamp.");
+    }
+
+    return parsed.toISOString();
+  }
 }
 
 export default LicenseService;
