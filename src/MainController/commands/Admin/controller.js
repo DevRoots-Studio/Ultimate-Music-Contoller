@@ -10,6 +10,7 @@ import {
 } from "discord.js";
 import logger from "../../../shared/utils/logger.js";
 import { formatTimeRemaining } from "../../../shared/utils/helpers.js";
+import { CAPABILITIES } from "../../services/AuthorizationService.js";
 
 export const data = new SlashCommandBuilder()
   .setName("controller")
@@ -318,13 +319,18 @@ export const data = new SlashCommandBuilder()
 
 export async function run({ interaction, client }) {
   const mainController = client.mainController;
+  const capability = resolveControllerCapability(
+    interaction.options.getSubcommandGroup(),
+    interaction.options.getSubcommand(),
+  );
 
-  // Check permissions (Owner Only)
-  if (!(await mainController.isOwner(interaction.user.id))) {
-    return interaction.reply({
-      content: "❌ You do not have permission to use this command.",
-      flags: MessageFlags.Ephemeral,
-    });
+  if (
+    !(await mainController.authorizationService.requireSystemCapability(
+      interaction,
+      capability,
+    ))
+  ) {
+    return;
   }
 
   const subcommand = interaction.options.getSubcommand();
@@ -352,6 +358,26 @@ export async function run({ interaction, client }) {
   } else if (group === "system" && subcommand === "ramadan") {
     await handleRamadan(interaction, mainController);
   }
+}
+
+function resolveControllerCapability(group, subcommand) {
+  if (group === "bots") {
+    return CAPABILITIES.SYSTEM_BOT_MANAGE;
+  }
+
+  if (group === "subscriptions") {
+    return CAPABILITIES.SYSTEM_SUBSCRIPTION_MANAGE;
+  }
+
+  if (group === "system" && subcommand === "notifications") {
+    return CAPABILITIES.SYSTEM_NOTIFICATIONS_MANAGE;
+  }
+
+  if (group === "system" && ["audit", "stats", "integrity"].includes(subcommand)) {
+    return CAPABILITIES.SYSTEM_AUDIT_READ;
+  }
+
+  return CAPABILITIES.SYSTEM_SETTINGS_MANAGE;
 }
 
 async function handleMigration(interaction, mainController) {

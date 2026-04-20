@@ -17,6 +17,7 @@ import {
   ChannelType,
   SeparatorBuilder,
 } from "discord.js";
+import { CAPABILITIES } from "../../services/AuthorizationService.js";
 
 export default async function (interaction, client) {
   if (
@@ -75,6 +76,16 @@ export default async function (interaction, client) {
       await showTokenModal(interaction, mainController, botId);
     }
     if (customId.startsWith("confirm_migrate_")) {
+      const actor =
+        await mainController.authorizationService.requireSystemCapability(
+          interaction,
+          CAPABILITIES.SYSTEM_TOKEN_MANAGE,
+          "❌ Only system owners can migrate bot identities.",
+        );
+      if (!actor) {
+        return;
+      }
+
       const parts = customId.split("_");
       // Format: confirm_migrate_oldId_newId_base64Token
       const oldId = parts[2];
@@ -211,9 +222,13 @@ async function showSubscriptionView(interaction, mainController, subId) {
   const frozen =
     (sub.status || "").toLowerCase() === "suspended" &&
     (sub.freeze_started_at || sub.freezeStartedAt);
-  const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
-    sub.id,
-    interaction.user.id,
+  const actor = await mainController.authorizationService.resolveInteractionActor(
+    interaction,
+    { subscriptionId: sub.id },
+  );
+  const canManageSubscription = mainController.authorizationService.hasCapability(
+    actor,
+    CAPABILITIES.SUBSCRIPTION_MANAGE,
   );
 
   const container = new ContainerBuilder()
@@ -230,7 +245,7 @@ async function showSubscriptionView(interaction, mainController, subId) {
     )
     .addSeparatorComponents(new SeparatorBuilder());
 
-  if (allowed) {
+  if (canManageSubscription) {
     const row = new ActionRowBuilder();
     if (frozen) {
       row.addComponents(
@@ -353,8 +368,14 @@ Use the buttons below to control this bot.
     ),
   );
 
-  const ownerIds = mainController.config?.PERMISSIONS?.OWNER_IDS || [];
-  const isSystemOwner = ownerIds.includes(interaction.user.id);
+  const actor = await mainController.authorizationService.resolveInteractionActor(
+    interaction,
+    { subscriptionId: sub.id },
+  );
+  const isSystemOwner = mainController.authorizationService.hasCapability(
+    actor,
+    CAPABILITIES.SYSTEM_TOKEN_MANAGE,
+  );
 
   const actionRow2 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -383,11 +404,10 @@ Use the buttons below to control this bot.
     (sub.status || "").toLowerCase() === "suspended" &&
     (sub.freeze_started_at || sub.freezeStartedAt);
   const canFreezeUnfreeze =
-    (sub.owner_id || sub.ownerId) === interaction.user.id ||
-    (await mainController.subscriptionManager.isOwnerOrAdmin(
-      sub.id,
-      interaction.user.id,
-    ));
+    mainController.authorizationService.hasCapability(
+      actor,
+      CAPABILITIES.SUBSCRIPTION_MANAGE,
+    );
 
   const actionRow3 = new ActionRowBuilder();
   if (canFreezeUnfreeze) {
@@ -458,11 +478,18 @@ async function handleBotAction(interaction, mainController, botId, action) {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (!sub) throw new Error("Subscription not found");
 
-    const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
-      sub.id,
-      interaction.user.id,
-    );
-    if (!allowed) throw new Error("Not your bot");
+    const actor =
+      await mainController.authorizationService.requireSubscriptionCapability(
+        interaction,
+        CAPABILITIES.SUBSCRIPTION_BOT_OPERATE,
+        {
+          subscriptionId: sub.id,
+          denyMessage: "❌ You do not have permission to operate this bot.",
+        },
+      );
+    if (!actor) {
+      return;
+    }
 
     const serverId = sub.server_id || sub.serverId;
     const startContext = {
@@ -543,11 +570,19 @@ async function handleAddBotToSubscription(interaction, mainController, subId) {
     const sub = await mainController.subscriptionManager.getSubscription(subId);
     if (!sub) throw new Error("Subscription not found");
 
-    const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
-      sub.id,
-      interaction.user.id,
-    );
-    if (!allowed) throw new Error("Not your subscription");
+    const actor =
+      await mainController.authorizationService.requireSubscriptionCapability(
+        interaction,
+        CAPABILITIES.SUBSCRIPTION_MANAGE,
+        {
+          subscriptionId: sub.id,
+          denyMessage:
+            "❌ You do not have permission to manage this subscription.",
+        },
+      );
+    if (!actor) {
+      return;
+    }
 
     const assignedBots = await mainController.subscriptionBotService.provisionBots(
       {
@@ -581,11 +616,19 @@ async function handleRemoveBotFromSubscription(
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (!sub) throw new Error("Subscription not found");
 
-    const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
-      sub.id,
-      interaction.user.id,
-    );
-    if (!allowed) throw new Error("Not your subscription");
+    const actor =
+      await mainController.authorizationService.requireSubscriptionCapability(
+        interaction,
+        CAPABILITIES.SUBSCRIPTION_MANAGE,
+        {
+          subscriptionId: sub.id,
+          denyMessage:
+            "❌ You do not have permission to manage this subscription.",
+        },
+      );
+    if (!actor) {
+      return;
+    }
 
     const botCount = (sub.bots || []).length || (sub.botId ? 1 : 0);
     if (botCount <= 1) {
@@ -778,11 +821,19 @@ async function handleEditSubmit(interaction, mainController, botId) {
   try {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (!sub) throw new Error("Subscription not found");
-    const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
-      sub.id,
-      interaction.user.id,
-    );
-    if (!allowed) throw new Error("Not your bot");
+    const actor =
+      await mainController.authorizationService.requireSubscriptionCapability(
+        interaction,
+        CAPABILITIES.SUBSCRIPTION_PROFILE_MANAGE,
+        {
+          subscriptionId: sub.id,
+          denyMessage:
+            "❌ You do not have permission to edit this bot profile.",
+        },
+      );
+    if (!actor) {
+      return;
+    }
 
     const name = interaction.fields.getTextInputValue("name");
     const avatarUrl = interaction.fields.getTextInputValue("avatarUrl");
@@ -836,11 +887,19 @@ async function handleEditSettingsSubmit(interaction, mainController, botId) {
   try {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (!sub) throw new Error("Subscription not found");
-    const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
-      sub.id,
-      interaction.user.id,
-    );
-    if (!allowed) throw new Error("Not your bot");
+    const actor =
+      await mainController.authorizationService.requireSubscriptionCapability(
+        interaction,
+        CAPABILITIES.SUBSCRIPTION_PROFILE_MANAGE,
+        {
+          subscriptionId: sub.id,
+          denyMessage:
+            "❌ You do not have permission to edit these bot settings.",
+        },
+      );
+    if (!actor) {
+      return;
+    }
 
     let permChannelId = null;
     try {
@@ -942,11 +1001,15 @@ async function handleUpdateTokenSubmit(interaction, mainController, botId) {
   try {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
     if (!sub) throw new Error("Subscription not found");
-    const allowed = await mainController.subscriptionManager.isOwnerOrAdmin(
-      sub.id,
-      interaction.user.id,
-    );
-    if (!allowed) throw new Error("Not your bot");
+    const actor =
+      await mainController.authorizationService.requireSystemCapability(
+        interaction,
+        CAPABILITIES.SYSTEM_TOKEN_MANAGE,
+        "❌ Only system owners can replace bot tokens.",
+      );
+    if (!actor) {
+      return;
+    }
 
     const token = interaction.fields.getTextInputValue("token");
     const newBotId = interaction.fields.getTextInputValue("newBotId");

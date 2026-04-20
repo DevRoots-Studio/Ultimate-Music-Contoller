@@ -1,4 +1,5 @@
 import { SlashCommandBuilder, MessageFlags } from "discord.js";
+import { CAPABILITIES } from "../../services/AuthorizationService.js";
 
 export const data = new SlashCommandBuilder()
   .setName("subscription")
@@ -157,22 +158,16 @@ export async function run({ interaction, client }) {
       );
     }
 
-    const ownerId = sub.owner_id || sub.ownerId;
-    const isSystemOwner = await mainController.isOwner(interaction.user.id);
-    const isOwnerOrAdmin =
-      isSystemOwner ||
-      ownerId === interaction.user.id ||
-      (await mainController.subscriptionManager.isOwnerOrAdmin(
-        sub.id,
-        interaction.user.id,
-      ));
-    if (!isOwnerOrAdmin) {
-      return interaction.editReply(
-        "❌ You do not have permission to manage this subscription.",
-      );
-    }
-
     if (subcommand === "freeze") {
+      if (
+        !(await mainController.authorizationService.requireSubscriptionCapability(
+          interaction,
+          CAPABILITIES.SUBSCRIPTION_MANAGE,
+          { subscriptionId: sub.id },
+        ))
+      ) {
+        return;
+      }
       await mainController.subscriptionManager.freezeSubscription(sub.id);
       return interaction.editReply(
         "🧊 Subscription has been frozen. Bots have been stopped and time is paused.",
@@ -180,6 +175,15 @@ export async function run({ interaction, client }) {
     }
 
     if (subcommand === "extend") {
+      if (
+        !(await mainController.authorizationService.requireSubscriptionCapability(
+          interaction,
+          CAPABILITIES.SUBSCRIPTION_MANAGE,
+          { subscriptionId: sub.id },
+        ))
+      ) {
+        return;
+      }
       const duration = interaction.options.getString("duration");
       await mainController.subscriptionManager.extendSubscription(
         sub.id,
@@ -191,6 +195,15 @@ export async function run({ interaction, client }) {
     }
 
     if (subcommand === "unfreeze") {
+      if (
+        !(await mainController.authorizationService.requireSubscriptionCapability(
+          interaction,
+          CAPABILITIES.SUBSCRIPTION_MANAGE,
+          { subscriptionId: sub.id },
+        ))
+      ) {
+        return;
+      }
       await mainController.subscriptionManager.unfreezeSubscription(sub.id);
       return interaction.editReply(
         "🔓 Subscription has been unfrozen. Time has resumed and bots are restarting.",
@@ -198,6 +211,15 @@ export async function run({ interaction, client }) {
     }
 
     if (subcommand === "cancel") {
+      if (
+        !(await mainController.authorizationService.requireSubscriptionCapability(
+          interaction,
+          CAPABILITIES.SUBSCRIPTION_MANAGE,
+          { subscriptionId: sub.id },
+        ))
+      ) {
+        return;
+      }
       await mainController.subscriptionManager.cancelSubscription(sub.id);
       return interaction.editReply(
         "🚫 Subscription has been cancelled. Bots have been stopped, but history is preserved.",
@@ -205,6 +227,15 @@ export async function run({ interaction, client }) {
     }
 
     if (subcommand === "max_bots") {
+      if (
+        !(await mainController.authorizationService.requireSubscriptionCapability(
+          interaction,
+          CAPABILITIES.SUBSCRIPTION_MANAGE,
+          { subscriptionId: sub.id },
+        ))
+      ) {
+        return;
+      }
       const value = interaction.options.getInteger("value");
       await mainController.subscriptionManager.updateSubscriptionMaxBots(
         sub.id,
@@ -216,10 +247,19 @@ export async function run({ interaction, client }) {
     }
 
     if (subcommand === "transfer_owner") {
-      if (ownerId !== interaction.user.id && !isSystemOwner) {
-        return interaction.editReply(
-          "❌ Only the subscription owner or a system owner can transfer ownership.",
-        );
+      if (
+        !(await mainController.authorizationService.requireSubscriptionCapability(
+          interaction,
+          CAPABILITIES.SUBSCRIPTION_MANAGE,
+          {
+            subscriptionId: sub.id,
+            requireOwner: true,
+            denyMessage:
+              "❌ Only the subscription owner or a system owner can transfer ownership.",
+          },
+        ))
+      ) {
+        return;
       }
       const user = interaction.options.getUser("user");
       await mainController.subscriptionManager.transferSubscriptionOwnership(
@@ -233,10 +273,19 @@ export async function run({ interaction, client }) {
     }
 
     if (subcommand === "admin_add") {
-      if (ownerId !== interaction.user.id && !isSystemOwner) {
-        return interaction.editReply(
-          "❌ Only the subscription owner can add admins.",
-        );
+      if (
+        !(await mainController.authorizationService.requireSubscriptionCapability(
+          interaction,
+          CAPABILITIES.SUBSCRIPTION_MANAGE,
+          {
+            subscriptionId: sub.id,
+            requireOwner: true,
+            denyMessage:
+              "❌ Only the subscription owner can add admins.",
+          },
+        ))
+      ) {
+        return;
       }
       const user = interaction.options.getUser("user");
       await mainController.subscriptionManager.addAdmin(
@@ -250,10 +299,19 @@ export async function run({ interaction, client }) {
     }
 
     if (subcommand === "admin_remove") {
-      if (ownerId !== interaction.user.id && !isSystemOwner) {
-        return interaction.editReply(
-          "❌ Only the subscription owner can remove admins.",
-        );
+      if (
+        !(await mainController.authorizationService.requireSubscriptionCapability(
+          interaction,
+          CAPABILITIES.SUBSCRIPTION_MANAGE,
+          {
+            subscriptionId: sub.id,
+            requireOwner: true,
+            denyMessage:
+              "❌ Only the subscription owner can remove admins.",
+          },
+        ))
+      ) {
+        return;
       }
       const user = interaction.options.getUser("user");
       await mainController.subscriptionManager.removeAdmin(sub.id, user.id);

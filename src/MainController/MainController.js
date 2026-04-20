@@ -21,6 +21,7 @@ import SubscriptionService from "./services/SubscriptionService.js";
 import IntegrityService from "./services/IntegrityService.js";
 import ProfileService from "./services/ProfileService.js";
 import SubscriptionBotService from "./services/SubscriptionBotService.js";
+import AuthorizationService from "./services/AuthorizationService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
 import SystemSettingsRepository from "../shared/database/repositories/SystemSettingsRepository.js";
 
@@ -41,6 +42,7 @@ export class MainController {
     this.integrityService = null;
     this.profileService = null;
     this.subscriptionBotService = null;
+    this.authorizationService = null;
 
     // Managers
     this.subscriptionManager = null;
@@ -232,6 +234,10 @@ export class MainController {
     this.notificationService = new NotificationService(this);
     await this.notificationService.initialize(this.client);
 
+    // Authorization service
+    this.authorizationService = new AuthorizationService(this);
+    await this.authorizationService.initialize();
+
     // License Service
     this.licenseService = new LicenseService(this);
     await this.licenseService.initialize();
@@ -411,10 +417,15 @@ export class MainController {
    * @returns {Promise<boolean>} True if user is an owner
    */
   async isOwner(userId) {
-    const owners = this.systemSettingsRepository.getStringArray(
-      "system.owner_ids",
-      [],
-    );
+    if (this.authorizationService) {
+      const actor = await this.authorizationService.resolveActorContext({
+        userId,
+      });
+      return actor.isSystemOwner;
+    }
+
+    const owners =
+      this.systemSettingsRepository.getStringArray("system.owner_ids", []);
     return owners.includes(userId);
   }
 

@@ -13,6 +13,7 @@ import {
   GatewayIntentBits,
 } from "discord.js";
 import TokenRepository from "../../../shared/database/repositories/TokenRepository.js";
+import { CAPABILITIES } from "../../services/AuthorizationService.js";
 
 export const data = new SlashCommandBuilder()
   .setName("tokens")
@@ -96,12 +97,13 @@ export async function run({ interaction, client }) {
   const mainController = client.mainController;
   const tokenRepository = new TokenRepository();
 
-  // Check permissions
-  if (!(await mainController.isOwner(interaction.user.id))) {
-    return interaction.reply({
-      content: "❌ You do not have permission to use this command.",
-      flags: MessageFlags.Ephemeral,
-    });
+  if (
+    !(await mainController.authorizationService.requireSystemCapability(
+      interaction,
+      CAPABILITIES.SYSTEM_TOKEN_MANAGE,
+    ))
+  ) {
+    return;
   }
 
   const subcommand = interaction.options.getSubcommand();

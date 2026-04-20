@@ -5,6 +5,7 @@ import {
   TextDisplayBuilder,
   Colors,
 } from "discord.js";
+import { CAPABILITIES } from "../../services/AuthorizationService.js";
 
 export const data = new SlashCommandBuilder()
   .setName("show-codes")
@@ -31,11 +32,13 @@ export const data = new SlashCommandBuilder()
 export async function run({ interaction, client }) {
   const mainController = client.mainController;
 
-  if (!(await mainController.isOwner(interaction.user.id))) {
-    return interaction.reply({
-      content: "❌ You do not have permission to use this command.",
-      flags: MessageFlags.Ephemeral,
-    });
+  if (
+    !(await mainController.authorizationService.requireSystemCapability(
+      interaction,
+      CAPABILITIES.SYSTEM_LICENSE_MANAGE,
+    ))
+  ) {
+    return;
   }
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
