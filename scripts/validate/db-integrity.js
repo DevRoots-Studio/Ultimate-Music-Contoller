@@ -1,7 +1,10 @@
+import path from "path";
 import SQLiteService from "../../src/shared/database/SQLiteService.js";
 import IntegrityService from "../../src/MainController/services/IntegrityService.js";
 
-const dbName = process.env.SQLITE_DB_NAME || "main.db";
+const dbName = process.env.SQLITE_DB_PATH
+  ? path.basename(process.env.SQLITE_DB_PATH)
+  : process.env.SQLITE_DB_NAME || "main.db";
 
 async function main() {
   await SQLiteService.initialize(dbName);

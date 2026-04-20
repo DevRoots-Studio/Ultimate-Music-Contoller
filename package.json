@@ -14,7 +14,8 @@
     "dev:mem": "nodemon --max-old-space-size=1024 .",
     "start:mem": "node --max-old-space-size=1024 .",
     "db:backfill-v2": "node scripts/db/backfill-v2-schema.js",
-    "db:cutover-v2": "node scripts/db/cutover-v2-schema.js"
+    "db:cutover-v2": "node scripts/db/cutover-v2-schema.js",
+    "db:finalize-live-schema": "node scripts/db/finalize-live-schema.js"
   },
   "type": "module",
   "keywords": [],

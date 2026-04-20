@@ -34,3 +34,4 @@ AnotherVersionFromAnotherBot.js
 .env
 database/data
 database/sqlite
+database/backups
