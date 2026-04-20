@@ -1,6 +1,6 @@
 export default {
   name: "stop",
-  aliases: ["leave", "dc", "disconnect", "توقف", "انهي", "مسح"],
+  aliases: ["dc", "disconnect", "توقف", "انهي", "مسح"],
   description: "Stop the music and clear the queue",
   scope: "voice",
   execute: async (message, args, bot) => {

@@ -1,6 +1,6 @@
 export default {
   name: "shuffle",
-  aliases: ["mix", "عشوائي", "shuffle"],
+  aliases: ["mix", "عشوائي"],
   description: "Shuffle the queue",
   execute: async (message, args, bot) => {
     if (args.length > 0) return;

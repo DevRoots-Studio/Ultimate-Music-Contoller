@@ -1,6 +1,6 @@
 export default {
   name: "leave",
-  aliases: ["leave", "اطلع"],
+  aliases: ["اطلع"],
   description: "Make the bot leave and return to its permanent channel",
   scope: "global",
   execute: async (message, args, bot) => {

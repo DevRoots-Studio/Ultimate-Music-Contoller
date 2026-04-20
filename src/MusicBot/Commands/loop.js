@@ -3,7 +3,7 @@ export default {
   aliases: ["repeat", "lp", "تكرار", "عيد", "كرر"],
   description: "Toggle loop mode",
   execute: async (message, args, bot) => {
-    if (args.length > 0) return;
+    if (args.length > 1) return;
 
     const queue = bot.distube.getQueue(message);
     if (!queue) return await message.reply("❌ | There is nothing playing!");

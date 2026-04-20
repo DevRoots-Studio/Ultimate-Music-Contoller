@@ -1,6 +1,6 @@
 export default {
   name: "pause",
-  aliases: ["وقف", "stop"],
+  aliases: ["وقف"],
   description: "Pause the current song",
   execute: async (message, args, bot) => {
     if (args.length > 0) return;
