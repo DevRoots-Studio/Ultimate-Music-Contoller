@@ -139,11 +139,101 @@ export class TokenManager {
         addedBy,
         notes,
       });
+      await this._auditTokenAction("Token Added To Stock", addedBy, {
+        clientId,
+        notes,
+        nextState: "available",
+      });
 
       logger.success(`Token ${clientId} added to stock pool`, "TokenManager");
     } catch (error) {
       logger.error(
         `Failed to add token ${clientId} to stock`,
+        "TokenManager",
+        error,
+      );
+      throw error;
+    }
+  }
+
+  async replaceStockToken(clientId, token, actorUserId) {
+    if (!SQLiteService.initialized) {
+      throw new Error("SQLiteService not initialized. Cannot manage stock.");
+    }
+
+    try {
+      const existing = this.tokenRepository.findByClientId(clientId);
+      if (!existing) {
+        throw new Error(`Token ${clientId} was not found in stock.`);
+      }
+
+      const payload = this._buildEncryptedTokenPayload(token);
+      this.tokenRepository.replaceEncryptedPayloadById(existing.id, payload);
+      this.tokenRepository.markValidatedById(existing.id);
+      await this._auditTokenAction("Token Secret Replaced", actorUserId, {
+        clientId,
+        previousState: existing.status,
+        nextState: existing.status,
+      });
+
+      logger.success(`Token ${clientId} secret replaced`, "TokenManager");
+      return this.tokenRepository.findByClientId(clientId);
+    } catch (error) {
+      logger.error(
+        `Failed to replace token secret for ${clientId}`,
+        "TokenManager",
+        error,
+      );
+      throw error;
+    }
+  }
+
+  async setTokenState(clientId, requestedState, actorUserId) {
+    if (!SQLiteService.initialized) {
+      throw new Error("SQLiteService not initialized. Cannot manage stock.");
+    }
+
+    try {
+      const existing = this.tokenRepository.findByClientId(clientId);
+      if (!existing) {
+        throw new Error(`Token ${clientId} was not found in stock.`);
+      }
+
+      const normalizedRequested = String(requestedState || "").toLowerCase();
+      const isAssigned =
+        existing.is_used === 1 || Boolean(existing.used_by_bot_id);
+      let nextState = normalizedRequested;
+
+      if (normalizedRequested === "active") {
+        nextState = isAssigned ? "assigned" : "available";
+      }
+
+      if (!["available", "assigned", "broken", "disabled"].includes(nextState)) {
+        throw new Error(`Unsupported token state: ${requestedState}`);
+      }
+
+      if (isAssigned && ["broken", "disabled", "available"].includes(nextState)) {
+        throw new Error(
+          "Assigned tokens cannot change to the requested state until they are re-bound or released.",
+        );
+      }
+
+      this.tokenRepository.setStateByClientId(clientId, nextState);
+      await this._auditTokenAction("Token State Updated", actorUserId, {
+        clientId,
+        previousState: existing.status,
+        requestedState: normalizedRequested,
+        nextState,
+      });
+
+      logger.success(
+        `Token ${clientId} state updated to ${nextState}`,
+        "TokenManager",
+      );
+      return this.tokenRepository.findByClientId(clientId);
+    } catch (error) {
+      logger.error(
+        `Failed to update token state for ${clientId}`,
         "TokenManager",
         error,
       );
@@ -268,6 +358,18 @@ export class TokenManager {
     return this.mainController.integrityService.runAllChecks();
   }
 
+  async getPoolHealth() {
+    const stock = await this.getStockStatus();
+    const stateCounts = this.tokenRepository.getStatusCounts();
+    const integrity = await this.assertInvariants();
+
+    return {
+      stock,
+      stateCounts,
+      integrity,
+    };
+  }
+
   /**
    * Migrate all data from one bot ID to another (Subscription, Profile, Token)
    * @param {string} oldBotId
@@ -353,6 +455,19 @@ export class TokenManager {
     return this.tokenRepository.findSubscriptionIdByBotId(botId);
   }
 
+  async _auditTokenAction(action, actorUserId, details = {}) {
+    if (!this.mainController.auditManager?.log) {
+      return;
+    }
+
+    await this.mainController.auditManager.log({
+      category: "high",
+      action,
+      userId: actorUserId || null,
+      details,
+    });
+  }
+
   async _ensureEncryptedStorage() {
     if (!SQLiteService.initialized || !SQLiteService.tableExists("tokens")) {
       return;
@@ -372,10 +487,7 @@ export class TokenManager {
       columns.has("key_version") &&
       columns.has("secret_fingerprint");
 
-    if (
-      !hasLegacyEncryptedColumns &&
-      !hasV2EncryptedColumns
-    ) {
+    if (!hasLegacyEncryptedColumns && !hasV2EncryptedColumns) {
       throw new Error(
         "Encrypted token storage migration is missing from the current database",
       );
@@ -399,7 +511,9 @@ export class TokenManager {
 
       const payload = this._buildEncryptedTokenPayload(storedToken);
       const needsEncryptionBackfill =
-        !row.encrypted_token || !row.token_key_version || !row.token_fingerprint;
+        !row.encrypted_token ||
+        !row.token_key_version ||
+        !row.token_fingerprint;
       const needsRotation = row.token_key_version !== currentVersion;
       const needsScrub = row.token !== "[REDACTED]";
 
@@ -421,7 +535,6 @@ export class TokenManager {
       );
     }
   }
-
 }
 
 export default TokenManager;

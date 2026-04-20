@@ -51,6 +51,44 @@ export const data = new SlashCommandBuilder()
       ),
   )
   .addSubcommand((sub) =>
+    sub
+      .setName("replace")
+      .setDescription("Replace the secret for an existing token")
+      .addStringOption((opt) =>
+        opt
+          .setName("client_id")
+          .setDescription("Client ID of the token to replace")
+          .setRequired(true),
+      ),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName("state")
+      .setDescription("Change the lifecycle state of a token")
+      .addStringOption((opt) =>
+        opt
+          .setName("client_id")
+          .setDescription("Client ID of the token to update")
+          .setRequired(true),
+      )
+      .addStringOption((opt) =>
+        opt
+          .setName("value")
+          .setDescription("New token state")
+          .setRequired(true)
+          .addChoices(
+            { name: "Active", value: "active" },
+            { name: "Broken", value: "broken" },
+            { name: "Disabled", value: "disabled" },
+          ),
+      ),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName("health")
+      .setDescription("Show token pool health and integrity issues"),
+  )
+  .addSubcommand((sub) =>
     sub.setName("test").setDescription("Test all tokens in stock pool"),
   );
 
@@ -93,6 +131,32 @@ export async function run({ interaction, client }) {
       new ActionRowBuilder().addComponents(notesInput),
     );
 
+    return await interaction.showModal(modal);
+  }
+
+  if (subcommand === "replace") {
+    const clientId = interaction.options.getString("client_id", true);
+    const token = tokenRepository.findByClientId(clientId);
+
+    if (!token) {
+      return interaction.reply({
+        content: `❌ Token with client ID \`${clientId}\` not found.`,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const modal = new ModalBuilder()
+      .setCustomId(`modal_token_replace_${clientId}`)
+      .setTitle(`Replace Token ${clientId}`);
+
+    const tokenInput = new TextInputBuilder()
+      .setCustomId("token")
+      .setLabel("Discord Bot Token")
+      .setStyle(TextInputStyle.Paragraph)
+      .setPlaceholder("Paste replacement token here...")
+      .setRequired(true);
+
+    modal.addComponents(new ActionRowBuilder().addComponents(tokenInput));
     return await interaction.showModal(modal);
   }
 
@@ -178,6 +242,58 @@ export async function run({ interaction, client }) {
     return await interaction.editReply(
       `✅ Token \`${clientId}\` removed from stock.`,
     );
+  }
+
+  if (subcommand === "state") {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const clientId = interaction.options.getString("client_id", true);
+    const value = interaction.options.getString("value", true);
+
+    const updated = await mainController.tokenManager.setTokenState(
+      clientId,
+      value,
+      interaction.user.id,
+    );
+
+    return await interaction.editReply(
+      `✅ Token \`${clientId}\` state updated to \`${updated.status}\`.`,
+    );
+  }
+
+  if (subcommand === "health") {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const health = await mainController.tokenManager.getPoolHealth();
+    const issueSummary =
+      health.integrity.issues.length === 0
+        ? "No integrity issues detected."
+        : health.integrity.issues
+            .map((issue) => `• \`${issue.type}\`: ${issue.count}`)
+            .join("\n");
+    const stateSummary =
+      health.stateCounts.length === 0
+        ? "No token rows found."
+        : health.stateCounts
+            .map((row) => `• \`${row.status}\`: ${row.count}`)
+            .join("\n");
+
+    const container = new ContainerBuilder()
+      .setAccentColor(
+        health.integrity.issues.length === 0 ? Colors.Green : Colors.Orange,
+      )
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent("## 🩺 Token Pool Health"),
+        new TextDisplayBuilder().setContent(
+          `**Total:** \`${health.stock.total}\`\n` +
+            `**Available:** \`${health.stock.available}\`\n` +
+            `**Assigned:** \`${health.stock.used}\`\n\n` +
+            `### States\n${stateSummary}\n\n### Integrity\n${issueSummary}`,
+        ),
+      );
+
+    return await interaction.editReply({
+      components: [container],
+      flags: MessageFlags.IsComponentsV2,
+    });
   }
 
   if (subcommand === "test") {

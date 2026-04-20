@@ -885,6 +885,34 @@ export class TokenRepository {
     return SQLiteService.run("DELETE FROM tokens WHERE client_id = ?", [clientId]);
   }
 
+  setStateByClientId(clientId, state) {
+    if (this._isV2Schema()) {
+      return SQLiteService.run(
+        `UPDATE tokens
+         SET state = ?,
+             last_validated_at = datetime('now')
+         WHERE client_id = ?`,
+        [state, clientId],
+      );
+    }
+
+    const normalized = String(state || "").toLowerCase();
+    const isActive = normalized === "available" || normalized === "assigned";
+    const isAssigned = normalized === "assigned";
+
+    return SQLiteService.run(
+      `UPDATE tokens
+       SET is_used = ?,
+           is_valid = ?,
+           status = ?,
+           used_by_bot_id = CASE WHEN ? = 1 THEN used_by_bot_id ELSE NULL END,
+           subscription_id = CASE WHEN ? = 1 THEN subscription_id ELSE NULL END,
+           last_validated_at = datetime('now')
+       WHERE client_id = ?`,
+      [isAssigned ? 1 : 0, isActive ? 1 : 0, normalized, isAssigned ? 1 : 0, isAssigned ? 1 : 0, clientId],
+    );
+  }
+
   markBrokenById(id) {
     if (this._isV2Schema()) {
       return SQLiteService.run(
