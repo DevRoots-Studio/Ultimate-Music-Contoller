@@ -6,6 +6,7 @@
 import chalk from "chalk";
 import { LOG_LEVELS } from "./constants.js";
 import Config from "../../config/config.js";
+import RedactionService from "../security/RedactionService.js";
 
 class Logger {
   constructor() {
@@ -57,7 +58,9 @@ class Logger {
    */
   debug(message, module = "") {
     if (this.level <= LOG_LEVELS.DEBUG) {
-      console.log(`${this._formatPrefix("DEBUG", module)} ${message}`);
+      console.log(
+        `${this._formatPrefix("DEBUG", module)} ${this._sanitizeMessage(message)}`,
+      );
     }
   }
 
@@ -66,9 +69,11 @@ class Logger {
    */
   info(message, module = "", error = null) {
     if (this.level <= LOG_LEVELS.INFO) {
-      console.log(`${this._formatPrefix("INFO", module)} ${message}`);
+      console.log(
+        `${this._formatPrefix("INFO", module)} ${this._sanitizeMessage(message)}`,
+      );
       if (error) {
-        console.log(error);
+        this._printError(error, console.log);
       }
     }
   }
@@ -78,9 +83,11 @@ class Logger {
    */
   warn(message, module = "", error = null) {
     if (this.level <= LOG_LEVELS.WARN) {
-      console.warn(`${this._formatPrefix("WARN", module)} ${message}`);
+      console.warn(
+        `${this._formatPrefix("WARN", module)} ${this._sanitizeMessage(message)}`,
+      );
       if (error) {
-        console.warn(error);
+        this._printError(error, console.warn);
       }
     }
   }
@@ -90,9 +97,11 @@ class Logger {
    */
   error(message, module = "", error = null) {
     if (this.level <= LOG_LEVELS.ERROR) {
-      console.error(`${this._formatPrefix("ERROR", module)} ${message}`);
+      console.error(
+        `${this._formatPrefix("ERROR", module)} ${this._sanitizeMessage(message)}`,
+      );
       if (error) {
-        console.error(error);
+        this._printError(error, console.error);
       }
     }
   }
@@ -107,7 +116,7 @@ class Logger {
             module ? ` [${module}]` : "",
           )}`
         : `${this._getTimestamp()} [SUCCESS]${module ? ` [${module}]` : ""}`;
-      console.log(`${prefix} ${message}`);
+      console.log(`${prefix} ${this._sanitizeMessage(message)}`);
     }
   }
 
@@ -121,9 +130,9 @@ class Logger {
             module ? ` [${module}]` : "",
           )}`
         : `${this._getTimestamp()} [FAILURE]${module ? ` [${module}]` : ""}`;
-      console.error(`${prefix} ${message}`);
+      console.error(`${prefix} ${this._sanitizeMessage(message)}`);
       if (error) {
-        console.error(error);
+        this._printError(error, console.error);
       }
     }
   }
@@ -138,7 +147,7 @@ class Logger {
             module ? ` [${module}]` : "",
           )}`
         : `${this._getTimestamp()} ${emoji}${module ? ` [${module}]` : ""}`;
-      console.log(`${prefix} ${message}`);
+      console.log(`${prefix} ${this._sanitizeMessage(message)}`);
     }
   }
 
@@ -149,6 +158,27 @@ class Logger {
     if (LOG_LEVELS[level.toUpperCase()] !== undefined) {
       this.level = LOG_LEVELS[level.toUpperCase()];
     }
+  }
+
+  _sanitizeMessage(message) {
+    return RedactionService.redactString(message);
+  }
+
+  _printError(error, writer) {
+    const sanitized = RedactionService.redactValue(error);
+
+    if (typeof sanitized === "string") {
+      writer(sanitized);
+      return;
+    }
+
+    if (sanitized?.stack) {
+      writer(`${sanitized.name}: ${sanitized.message}`);
+      writer(sanitized.stack);
+      return;
+    }
+
+    writer(JSON.stringify(sanitized, null, 2));
   }
 }
 

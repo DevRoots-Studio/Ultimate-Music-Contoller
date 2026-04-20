@@ -8,6 +8,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import logger from "../utils/logger.js";
+import KeyringProvider from "../security/KeyringProvider.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,8 +43,10 @@ function getSystemPrompt() {
  * @returns {Promise<{ allowed: boolean, reason?: string }>}
  */
 async function callAI(userMessage) {
-  // const apiKey = process.env.DEEPSEEK_API_KEY;
-  const apiKey = "REMOVED";
+  const apiKey = KeyringProvider.getOptionalSecret(
+    "RAMADAN_GUARD_API_KEY",
+    "DEEPSEEK_API_KEY",
+  );
 
   // Official base URL per https://api-docs.deepseek.com/ — use /v1 only for OpenAI-compatible clients
   const baseUrl =

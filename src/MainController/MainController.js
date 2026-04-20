@@ -17,6 +17,7 @@ import AuditManager from "./managers/AuditManager.js";
 import SQLiteService from "../shared/database/SQLiteService.js";
 import TokenStockService from "./services/TokenStockService.js";
 import NotificationService from "./services/NotificationService.js";
+import KeyringProvider from "../shared/security/KeyringProvider.js";
 
 export class MainController {
   constructor() {
@@ -100,9 +101,12 @@ export class MainController {
       await this._initializeServices();
 
       // Login to Discord
-      const token = await DatabaseService.get("config", "token");
+      const token = KeyringProvider.getRequiredSecret(
+        "MAIN_CONTROLLER_TOKEN",
+        "BOT_TOKEN",
+      );
       if (!token) {
-        throw new Error("Bot token not found in configuration");
+        throw new Error("Main controller token is not configured");
       }
 
       await this.client.login(token);
