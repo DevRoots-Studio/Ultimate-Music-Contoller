@@ -11,8 +11,8 @@ export class Config {
   };
 
   static DATABASE = {
-    DRIVER: "json", // Can be changed to 'mongodb', 'postgresql' later
-    BASE_PATH: "./src/database/data",
+    DRIVER: "sqlite",
+    FILE: "./database/sqlite/main.db",
   };
 
   static LOGGING = {
