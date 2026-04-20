@@ -8,10 +8,12 @@ import DatabaseService from "../../shared/database/DatabaseService.js";
 import SQLiteService from "../../shared/database/SQLiteService.js";
 import SecretManager from "../../shared/security/SecretManager.js";
 import logger from "../../shared/utils/logger.js";
+import TokenRepository from "../../shared/database/repositories/TokenRepository.js";
 
 export class TokenManager {
   constructor(mainController) {
     this.mainController = mainController;
+    this.tokenRepository = new TokenRepository();
   }
 
   /**
@@ -32,7 +34,7 @@ export class TokenManager {
    */
   async getToken(botId) {
     try {
-      const entry = this._getTokenRecord("used_by_bot_id = ?", [botId]);
+      const entry = this.tokenRepository.findByAssignedBotId(botId);
       return entry ? this._readStoredToken(entry) : null;
     } catch (error) {
       logger.error(
@@ -50,9 +52,8 @@ export class TokenManager {
    */
   async getTokenByValue(token) {
     try {
-      const entry = SQLiteService.get(
-        "SELECT used_by_bot_id as botId FROM tokens WHERE token_fingerprint = ?",
-        [this._createFingerprint(token)],
+      const entry = this.tokenRepository.findAssignedBotIdByFingerprint(
+        this._createFingerprint(token),
       );
       return entry?.botId || null;
     } catch (error) {
@@ -70,21 +71,9 @@ export class TokenManager {
   async updateToken(botId, token) {
     try {
       const payload = this._buildEncryptedTokenPayload(token);
-      const updated = SQLiteService.run(
-        `UPDATE tokens
-         SET token = '[REDACTED]',
-             encrypted_token = ?,
-             token_key_version = ?,
-             token_fingerprint = ?,
-             encrypted_at = datetime('now'),
-             last_validated_at = datetime('now')
-         WHERE used_by_bot_id = ?`,
-        [
-          payload.encryptedToken,
-          payload.tokenKeyVersion,
-          payload.tokenFingerprint,
-          botId,
-        ],
+      const updated = this.tokenRepository.updateEncryptedTokenForAssignedBot(
+        botId,
+        payload,
       );
 
       if (updated.changes === 0) {
@@ -114,44 +103,12 @@ export class TokenManager {
       const subscriptionId = await this._getSubscriptionIdForBot(botId);
       const payload = this._buildEncryptedTokenPayload(token);
 
-      SQLiteService.run(
-        `INSERT INTO tokens (
-            client_id,
-            token,
-            encrypted_token,
-            token_key_version,
-            token_fingerprint,
-            is_used,
-            is_valid,
-            status,
-            used_by_bot_id,
-            subscription_id,
-            encrypted_at,
-            added_at,
-            added_by
-          )
-         VALUES (?, '[REDACTED]', ?, ?, ?, 1, 1, 'assigned', ?, ?, datetime('now'), datetime('now'), 'SYSTEM')
-         ON CONFLICT(client_id) DO UPDATE SET
-           token = '[REDACTED]',
-           encrypted_token = excluded.encrypted_token,
-           token_key_version = excluded.token_key_version,
-           token_fingerprint = excluded.token_fingerprint,
-           is_used = 1,
-           is_valid = 1,
-           status = 'assigned',
-           used_by_bot_id = excluded.used_by_bot_id,
-           subscription_id = COALESCE(excluded.subscription_id, tokens.subscription_id),
-           encrypted_at = datetime('now'),
-           last_validated_at = datetime('now')`,
-        [
-          botId,
-          payload.encryptedToken,
-          payload.tokenKeyVersion,
-          payload.tokenFingerprint,
-          botId,
-          subscriptionId,
-        ],
-      );
+      this.tokenRepository.upsertAssignedToken({
+        clientId: botId,
+        payload,
+        botId,
+        subscriptionId,
+      });
 
       logger.success(`Token set for bot ${botId}`, "TokenManager");
     } catch (error) {
@@ -178,42 +135,12 @@ export class TokenManager {
 
     try {
       const payload = this._buildEncryptedTokenPayload(token);
-      SQLiteService.run(
-        `INSERT INTO tokens (
-            client_id,
-            token,
-            encrypted_token,
-            token_key_version,
-            token_fingerprint,
-            is_used,
-            is_valid,
-            status,
-            encrypted_at,
-            added_at,
-            added_by,
-            notes
-          )
-         VALUES (?, '[REDACTED]', ?, ?, ?, 0, 1, 'available', datetime('now'), datetime('now'), ?, ?)
-         ON CONFLICT(client_id) DO UPDATE SET 
-           token = '[REDACTED]',
-           encrypted_token = excluded.encrypted_token,
-           token_key_version = excluded.token_key_version,
-           token_fingerprint = excluded.token_fingerprint,
-           is_used = 0,
-           is_valid = 1,
-           status = 'available',
-           notes = excluded.notes,
-           encrypted_at = datetime('now'),
-           last_validated_at = datetime('now')`,
-        [
-          clientId,
-          payload.encryptedToken,
-          payload.tokenKeyVersion,
-          payload.tokenFingerprint,
-          addedBy,
-          notes,
-        ],
-      );
+      this.tokenRepository.upsertAvailableToken({
+        clientId,
+        payload,
+        addedBy,
+        notes,
+      });
 
       logger.success(`Token ${clientId} added to stock pool`, "TokenManager");
     } catch (error) {
@@ -235,13 +162,7 @@ export class TokenManager {
       throw new Error("SQLiteService not initialized.");
     }
 
-    return SQLiteService.get(
-      `SELECT id, client_id, is_used, is_valid, status, used_by_bot_id,
-              subscription_id, added_at, added_by, notes, last_validated_at
-       FROM tokens
-       WHERE status = 'available'
-       LIMIT 1`,
-    );
+    return this.tokenRepository.findAvailableToken();
   }
 
   /**
@@ -266,12 +187,11 @@ export class TokenManager {
         subscriptionId = null;
       }
 
-      const sql =
-        typeof tokenIdOrClientId === "number"
-          ? "UPDATE tokens SET is_used = 1, is_valid = 1, status = 'assigned', used_by_bot_id = ?, subscription_id = COALESCE(?, subscription_id), last_validated_at = datetime('now') WHERE id = ?"
-          : "UPDATE tokens SET is_used = 1, is_valid = 1, status = 'assigned', used_by_bot_id = ?, subscription_id = COALESCE(?, subscription_id), last_validated_at = datetime('now') WHERE client_id = ?";
-
-      SQLiteService.run(sql, [botId, subscriptionId, tokenIdOrClientId]);
+      this.tokenRepository.assignTokenToBot({
+        tokenIdOrClientId,
+        botId,
+        subscriptionId,
+      });
       logger.success(`Token assigned to bot ${botId}`, "TokenManager");
     } catch (error) {
       logger.error(
@@ -293,10 +213,7 @@ export class TokenManager {
     }
 
     try {
-      SQLiteService.run(
-        "UPDATE tokens SET is_used = 0, is_valid = 1, status = 'available', used_by_bot_id = NULL, subscription_id = NULL WHERE used_by_bot_id = ?",
-        [botId],
-      );
+      this.tokenRepository.releaseAssignedToken(botId);
       logger.success(`Token released from bot ${botId}`, "TokenManager");
     } catch (error) {
       logger.error(
@@ -315,9 +232,7 @@ export class TokenManager {
   async getStockStatus() {
     if (!SQLiteService.initialized) return { total: 0, available: 0, used: 0 };
 
-    const stats = SQLiteService.all(
-      "SELECT status, COUNT(*) as count FROM tokens GROUP BY status",
-    );
+    const stats = this.tokenRepository.getStatusCounts();
 
     const result = { total: 0, available: 0, used: 0 };
     stats.forEach((s) => {
@@ -333,11 +248,7 @@ export class TokenManager {
   async getTokensForHealthCheck() {
     if (!SQLiteService.initialized) return [];
 
-    const rows = SQLiteService.all(
-      `SELECT id, client_id, used_by_bot_id, encrypted_token, token_key_version, token
-       FROM tokens
-       WHERE is_valid = 1`,
-    );
+    const rows = this.tokenRepository.listHealthCheckRows();
 
     return rows.map((row) => ({
       id: row.id,
@@ -371,44 +282,13 @@ export class TokenManager {
 
       // SQLite Migration (Phase 1-4)
       if (SQLiteService.initialized) {
-        SQLiteService.transaction(() => {
-          // Update bot ID in bots table
-          SQLiteService.run("UPDATE bots SET bot_id = ? WHERE bot_id = ?", [
-            newBotId,
-            oldBotId,
-          ]);
-
-          // Update bot ID in bot_profiles table
-          SQLiteService.run(
-            "UPDATE bot_profiles SET bot_id = ? WHERE bot_id = ?",
-            [newBotId, oldBotId],
-          );
-
-          // Update used_by_bot_id in tokens table
-          SQLiteService.run(
-            "UPDATE tokens SET used_by_bot_id = ? WHERE used_by_bot_id = ?",
-            [newBotId, oldBotId],
-          );
-
-          if (newToken) {
-            const payload = this._buildEncryptedTokenPayload(newToken);
-            SQLiteService.run(
-              `UPDATE tokens
-               SET token = '[REDACTED]',
-                   encrypted_token = ?,
-                   token_key_version = ?,
-                   token_fingerprint = ?,
-                   encrypted_at = datetime('now'),
-                   last_validated_at = datetime('now')
-               WHERE used_by_bot_id = ?`,
-              [
-                payload.encryptedToken,
-                payload.tokenKeyVersion,
-                payload.tokenFingerprint,
-                newBotId,
-              ],
-            );
-          }
+        const payload = newToken
+          ? this._buildEncryptedTokenPayload(newToken)
+          : null;
+        this.tokenRepository.migrateBotIdentity({
+          oldBotId,
+          newBotId,
+          payload,
         });
       }
 
@@ -465,12 +345,11 @@ export class TokenManager {
       throw new Error("SQLiteService not initialized.");
     }
 
-    return SQLiteService.get(
-      `SELECT id, client_id, token, encrypted_token, token_key_version, token_fingerprint
-       FROM tokens
-       WHERE ${whereClause}`,
-      params,
-    );
+    if (whereClause === "used_by_bot_id = ?" && params?.length === 1) {
+      return this.tokenRepository.findByAssignedBotId(params[0]);
+    }
+
+    throw new Error(`Unsupported token lookup clause: ${whereClause}`);
   }
 
   _readStoredToken(tokenRow) {
@@ -507,11 +386,7 @@ export class TokenManager {
   }
 
   async _getSubscriptionIdForBot(botId) {
-    const row = SQLiteService.get(
-      "SELECT subscription_id FROM bots WHERE bot_id = ?",
-      [botId],
-    );
-    return row?.subscription_id || null;
+    return this.tokenRepository.findSubscriptionIdByBotId(botId);
   }
 
   async _ensureEncryptedStorage() {
@@ -532,10 +407,7 @@ export class TokenManager {
       );
     }
 
-    const rows = SQLiteService.all(
-      `SELECT id, client_id, token, encrypted_token, token_key_version, token_fingerprint
-       FROM tokens`,
-    );
+    const rows = this.tokenRepository.listTokenStorageRows();
     if (rows.length === 0) return;
 
     let scrubbedRows = 0;
@@ -561,21 +433,7 @@ export class TokenManager {
         continue;
       }
 
-      SQLiteService.run(
-        `UPDATE tokens
-         SET token = '[REDACTED]',
-             encrypted_token = ?,
-             token_key_version = ?,
-             token_fingerprint = ?,
-             encrypted_at = datetime('now')
-         WHERE id = ?`,
-        [
-          payload.encryptedToken,
-          payload.tokenKeyVersion,
-          payload.tokenFingerprint,
-          row.id,
-        ],
-      );
+      this.tokenRepository.replaceEncryptedPayloadById(row.id, payload);
 
       if (needsEncryptionBackfill) migratedRows++;
       if (needsRotation) rotatedRows++;
@@ -616,49 +474,15 @@ export class TokenManager {
         : null;
       const payload = this._buildEncryptedTokenPayload(legacyToken.token);
 
-      SQLiteService.run(
-        `INSERT INTO tokens (
-            client_id,
-            token,
-            encrypted_token,
-            token_key_version,
-            token_fingerprint,
-            is_used,
-            is_valid,
-            status,
-            used_by_bot_id,
-            subscription_id,
-            encrypted_at,
-            added_at,
-            added_by,
-            notes
-          )
-         VALUES (?, '[REDACTED]', ?, ?, ?, ?, 1, ?, ?, ?, datetime('now'), datetime('now'), 'LEGACY_JSON_IMPORT', ?)
-         ON CONFLICT(client_id) DO UPDATE SET
-           token = '[REDACTED]',
-           encrypted_token = excluded.encrypted_token,
-           token_key_version = excluded.token_key_version,
-           token_fingerprint = excluded.token_fingerprint,
-           is_used = excluded.is_used,
-           is_valid = 1,
-           status = excluded.status,
-           used_by_bot_id = excluded.used_by_bot_id,
-           subscription_id = COALESCE(excluded.subscription_id, tokens.subscription_id),
-           encrypted_at = datetime('now'),
-           notes = COALESCE(tokens.notes, excluded.notes),
-           last_validated_at = datetime('now')`,
-        [
-          clientId,
-          payload.encryptedToken,
-          payload.tokenKeyVersion,
-          payload.tokenFingerprint,
-          botId ? 1 : 0,
-          botId ? "assigned" : "available",
-          botId || null,
-          subscriptionId,
-          legacyToken.serverId || null,
-        ],
-      );
+      this.tokenRepository.upsertLegacyImportedToken({
+        clientId,
+        payload,
+        isUsed: botId ? 1 : 0,
+        status: botId ? "assigned" : "available",
+        botId: botId || null,
+        subscriptionId,
+        notes: legacyToken.serverId || null,
+      });
       importedCount++;
     }
 
