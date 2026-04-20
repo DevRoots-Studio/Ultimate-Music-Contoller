@@ -107,6 +107,58 @@ export class AuditRepository {
     );
   }
 
+  listRecent(limit = 10, category = null) {
+    const normalizedLimit = Math.max(1, Math.min(Number(limit) || 10, 25));
+    const normalizedCategory = this._normalizeText(category);
+
+    if (!this._isV2Schema()) {
+      let sql = `SELECT
+          timestamp,
+          category,
+          action,
+          status,
+          user_id,
+          guild_id AS server_id,
+          bot_id,
+          details
+        FROM audit_logs`;
+      const params = [];
+
+      if (normalizedCategory) {
+        sql += " WHERE category = ?";
+        params.push(normalizedCategory);
+      }
+
+      sql += " ORDER BY timestamp DESC, id DESC LIMIT ?";
+      params.push(normalizedLimit);
+      return SQLiteService.all(sql, params);
+    }
+
+    let sql = `SELECT
+        created_at AS timestamp,
+        summary,
+        action,
+        status,
+        actor_user_id AS user_id,
+        target_type,
+        target_id,
+        subscription_id,
+        bot_id,
+        license_code,
+        details_json
+      FROM audit_logs`;
+    const params = [];
+
+    if (normalizedCategory) {
+      sql += " WHERE summary LIKE ?";
+      params.push(`${normalizedCategory}:%`);
+    }
+
+    sql += " ORDER BY created_at DESC, id DESC LIMIT ?";
+    params.push(normalizedLimit);
+    return SQLiteService.all(sql, params);
+  }
+
   _isV2Schema() {
     if (!SQLiteService.initialized || !SQLiteService.tableExists("audit_logs")) {
       return false;

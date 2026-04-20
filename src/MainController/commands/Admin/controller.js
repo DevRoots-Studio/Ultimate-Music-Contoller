@@ -248,6 +248,60 @@ export const data = new SlashCommandBuilder()
       )
       .addSubcommand((subcommand) =>
         subcommand
+          .setName("audit")
+          .setDescription("View recent audit log entries")
+          .addIntegerOption((option) =>
+            option
+              .setName("limit")
+              .setDescription("Maximum number of log rows to show")
+              .setMinValue(1)
+              .setMaxValue(25),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("category")
+              .setDescription("Optional audit category filter"),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("integrity")
+          .setDescription("Run integrity diagnostics across relational state"),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("notifications")
+          .setDescription("Inspect or clear persisted notifications")
+          .addStringOption((option) =>
+            option
+              .setName("action")
+              .setDescription("Notification action")
+              .setRequired(true)
+              .addChoices(
+                { name: "List", value: "list" },
+                { name: "Clear", value: "clear" },
+              ),
+          )
+          .addIntegerOption((option) =>
+            option
+              .setName("limit")
+              .setDescription("Maximum number of notifications to show")
+              .setMinValue(1)
+              .setMaxValue(25),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("type")
+              .setDescription("Optional notification type filter"),
+          )
+          .addBooleanOption((option) =>
+            option
+              .setName("confirm")
+              .setDescription("Required when clearing notifications"),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
           .setName("ramadan")
           .setDescription(
             "Enable or disable Ramadan mode (only Islamic content on all music bots)",
@@ -289,6 +343,12 @@ export async function run({ interaction, client }) {
     await handleMigration(interaction, mainController);
   } else if (group === "system" && subcommand === "stats") {
     await handleSystemStats(interaction, mainController);
+  } else if (group === "system" && subcommand === "audit") {
+    await handleAuditLogs(interaction, mainController);
+  } else if (group === "system" && subcommand === "integrity") {
+    await handleIntegrity(interaction, mainController);
+  } else if (group === "system" && subcommand === "notifications") {
+    await handleNotifications(interaction, mainController);
   } else if (group === "system" && subcommand === "ramadan") {
     await handleRamadan(interaction, mainController);
   }
@@ -335,6 +395,162 @@ async function handleSystemStats(interaction, mainController) {
   }
 }
 
+async function handleAuditLogs(interaction, mainController) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    const limit = interaction.options.getInteger("limit") || 10;
+    const category = interaction.options.getString("category");
+    const rows = await mainController.auditManager.listRecentLogs(limit, category);
+
+    if (rows.length === 0) {
+      return interaction.editReply("ℹ️ No audit log entries found.");
+    }
+
+    const content = rows
+      .map((row) => {
+        const timestamp = row.timestamp || row.created_at || "unknown";
+        const target =
+          row.bot_id ||
+          row.target_id ||
+          row.subscription_id ||
+          row.server_id ||
+          row.license_code ||
+          "system";
+        const summary = row.summary || row.action || "Unknown action";
+        const details =
+          formatCompactDetails(row.details_json || row.details) || "no details";
+        return `• \`${timestamp}\` ${summary} | status=\`${row.status || "success"}\` | target=\`${target}\` | ${details}`;
+      })
+      .join("\n");
+
+    const container = new ContainerBuilder().addTextDisplayComponents(
+      new TextDisplayBuilder().setContent("## 📜 Recent Audit Logs"),
+      new TextDisplayBuilder().setContent(content),
+    );
+
+    return interaction.editReply({
+      components: [container],
+      flags: MessageFlags.IsComponentsV2,
+    });
+  } catch (error) {
+    logger.error("Audit log command failed", "ControllerCommand", error);
+    await interaction.editReply(`❌ Failed: ${error.message}`);
+  }
+}
+
+async function handleIntegrity(interaction, mainController) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    const issues = await mainController.integrityService.runAllChecks();
+    const tokenHealth = await mainController.tokenManager.getPoolHealth();
+    const issueSummary =
+      issues.issues.length === 0
+        ? "No integrity violations detected."
+        : issues.issues
+            .map((issue) => `• \`${issue.type}\`: ${issue.count}`)
+            .join("\n");
+    const stateSummary =
+      tokenHealth.stateCounts.length === 0
+        ? "No token rows found."
+        : tokenHealth.stateCounts
+            .map((row) => `• \`${row.status}\`: ${row.count}`)
+            .join("\n");
+
+    const container = new ContainerBuilder().addTextDisplayComponents(
+      new TextDisplayBuilder().setContent("## 🧪 Integrity Diagnostics"),
+      new TextDisplayBuilder().setContent(
+        `### Token Pool\n` +
+          `**Total:** \`${tokenHealth.stock.total}\`\n` +
+          `**Available:** \`${tokenHealth.stock.available}\`\n` +
+          `**Assigned:** \`${tokenHealth.stock.used}\`\n\n` +
+          `### Token States\n${stateSummary}\n\n### Integrity Issues\n${issueSummary}`,
+      ),
+    );
+
+    return interaction.editReply({
+      components: [container],
+      flags: MessageFlags.IsComponentsV2,
+    });
+  } catch (error) {
+    logger.error("Integrity command failed", "ControllerCommand", error);
+    await interaction.editReply(`❌ Failed: ${error.message}`);
+  }
+}
+
+async function handleNotifications(interaction, mainController) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    const action = interaction.options.getString("action", true);
+    const type = interaction.options.getString("type");
+
+    if (action === "clear") {
+      const confirm = interaction.options.getBoolean("confirm");
+      if (!confirm) {
+        return interaction.editReply(
+          "❌ Clearing notifications requires `confirm: true`.",
+        );
+      }
+
+      const cleared =
+        await mainController.notificationService.clearNotifications(type);
+      await mainController.auditManager?.log({
+        category: "high",
+        action: "Notifications Cleared",
+        userId: interaction.user.id,
+        details: {
+          filterType: type || null,
+          cleared,
+        },
+      });
+      return interaction.editReply(
+        `✅ Cleared \`${cleared}\` notifications${type ? ` for \`${type}\`` : ""}.`,
+      );
+    }
+
+    const limit = interaction.options.getInteger("limit") || 10;
+    const rows =
+      await mainController.notificationService.listRecentNotifications(
+        limit,
+        type,
+      );
+
+    if (rows.length === 0) {
+      return interaction.editReply("ℹ️ No notifications found.");
+    }
+
+    const content = rows
+      .map((row) => {
+        const target =
+          row.user_id ||
+          row.owner_id ||
+          row.bot_id ||
+          row.subscription_id ||
+          row.server_id ||
+          "system";
+        const details =
+          formatCompactDetails(row.payload_json || row.details) || "no details";
+        return `• \`${row.created_at}\` \`${row.type}\` | target=\`${target}\` | ${details}`;
+      })
+      .join("\n");
+
+    const container = new ContainerBuilder().addTextDisplayComponents(
+      new TextDisplayBuilder().setContent("## 📨 Recent Notifications"),
+      new TextDisplayBuilder().setContent(content),
+    );
+
+    return interaction.editReply({
+      components: [container],
+      flags: MessageFlags.IsComponentsV2,
+    });
+  } catch (error) {
+    logger.error("Notifications command failed", "ControllerCommand", error);
+    await interaction.editReply(`❌ Failed: ${error.message}`);
+  }
+}
+
 async function handleRamadan(interaction, mainController) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -374,6 +590,26 @@ async function handleRamadan(interaction, mainController) {
   } catch (error) {
     logger.error("Ramadan command failed", "ControllerCommand", error);
     await interaction.editReply(`❌ Failed: ${error.message}`);
+  }
+}
+
+function formatCompactDetails(rawValue) {
+  if (!rawValue) {
+    return "";
+  }
+
+  try {
+    const parsed =
+      typeof rawValue === "string" ? JSON.parse(rawValue) : rawValue;
+    const serialized = JSON.stringify(parsed);
+    return serialized.length > 140
+      ? `${serialized.slice(0, 137)}...`
+      : serialized;
+  } catch {
+    const serialized = String(rawValue);
+    return serialized.length > 140
+      ? `${serialized.slice(0, 137)}...`
+      : serialized;
   }
 }
 

@@ -71,6 +71,65 @@ export class NotificationRepository {
     );
   }
 
+  listRecent(limit = 10, type = null) {
+    const normalizedLimit = Math.max(1, Math.min(Number(limit) || 10, 25));
+    const normalizedType = this._normalizeText(type);
+
+    if (!this._isV2Schema()) {
+      let sql = `SELECT
+          created_at,
+          type,
+          user_id,
+          owner_id,
+          subscription_id,
+          bot_id,
+          server_id,
+          details
+        FROM notifications`;
+      const params = [];
+
+      if (normalizedType) {
+        sql += " WHERE type = ?";
+        params.push(normalizedType);
+      }
+
+      sql += " ORDER BY created_at DESC, id DESC LIMIT ?";
+      params.push(normalizedLimit);
+      return SQLiteService.all(sql, params);
+    }
+
+    let sql = `SELECT
+        created_at,
+        type,
+        status,
+        user_id,
+        subscription_id,
+        bot_id,
+        payload_json
+      FROM notifications`;
+    const params = [];
+
+    if (normalizedType) {
+      sql += " WHERE type = ?";
+      params.push(normalizedType);
+    }
+
+    sql += " ORDER BY created_at DESC, id DESC LIMIT ?";
+    params.push(normalizedLimit);
+    return SQLiteService.all(sql, params);
+  }
+
+  clearAll(type = null) {
+    const normalizedType = this._normalizeText(type);
+    if (!normalizedType) {
+      return SQLiteService.run("DELETE FROM notifications");
+    }
+
+    return SQLiteService.run("DELETE FROM notifications WHERE type = ?", [
+      normalizedType,
+    ]);
+  }
+
   _isV2Schema() {
     if (!SQLiteService.initialized || !SQLiteService.tableExists("notifications")) {
       return false;

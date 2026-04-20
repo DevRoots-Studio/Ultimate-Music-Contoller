@@ -104,6 +104,11 @@ export class AuditManager {
     );
   }
 
+  async listRecentLogs(limit = 10, category = null) {
+    if (!SQLiteService.initialized) return [];
+    return this.auditRepository.listRecent(limit, category);
+  }
+
   async shutdown() {}
 }
 

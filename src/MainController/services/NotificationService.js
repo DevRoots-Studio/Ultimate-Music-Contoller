@@ -511,6 +511,24 @@ export class NotificationService {
     }
   }
 
+  async listRecentNotifications(limit = 10, type = null) {
+    const db = this.mainController?.sqliteService;
+    if (!db?.initialized) return [];
+    return this.notificationRepository.listRecent(limit, type);
+  }
+
+  async clearNotifications(type = null) {
+    const db = this.mainController?.sqliteService;
+    if (!db?.initialized) return 0;
+
+    const result = this.notificationRepository.clearAll(type);
+    logger.info(
+      `Cleared notifications${type ? ` for type ${type}` : ""}: ${result.changes}`,
+      "NotificationService",
+    );
+    return result.changes;
+  }
+
   async shutdown() {
     logger.info(
       "Notification Service shutdown complete",
