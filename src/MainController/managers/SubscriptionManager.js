@@ -6,6 +6,8 @@
 
 import DatabaseService from "../../shared/database/DatabaseService.js";
 import SQLiteService from "../../shared/database/SQLiteService.js";
+import SubscriptionRepository from "../../shared/database/repositories/SubscriptionRepository.js";
+import SystemSettingsRepository from "../../shared/database/repositories/SystemSettingsRepository.js";
 import logger from "../../shared/utils/logger.js";
 import {
   calculateEndDate,
@@ -21,6 +23,8 @@ export class SubscriptionManager {
   constructor(mainController) {
     this.mainController = mainController;
     this.monitoringInterval = null;
+    this.subscriptionRepository = new SubscriptionRepository();
+    this.systemSettingsRepository = new SystemSettingsRepository();
   }
 
   /**
@@ -55,6 +59,25 @@ export class SubscriptionManager {
     }
   }
 
+  _hydrateSubscription(sub) {
+    if (!sub) return null;
+
+    if (SQLiteService.initialized) {
+      sub.bots = this.subscriptionRepository.listBotsBySubscriptionId(sub.id);
+    }
+
+    this._normalizeSubscription(sub);
+    return sub;
+  }
+
+  _hydrateSubscriptions(subscriptions = []) {
+    for (const sub of subscriptions) {
+      this._hydrateSubscription(sub);
+    }
+
+    return subscriptions;
+  }
+
   /**
    * Create a new subscription container
    * @param {string} ownerId - Owner Discord ID
@@ -79,21 +102,17 @@ export class SubscriptionManager {
       const endDate = calculateEndDate(durationString, startDate);
       const subId = `sub_${Date.now()}_${ownerId}`;
 
-      SQLiteService.run(
-        `INSERT INTO subscriptions (id, owner_id, server_id, max_bots, start_date, end_date, duration, status, prefix, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
-        [
-          subId,
-          ownerId,
-          serverId,
-          maxBots,
-          startDate.toISOString(),
-          endDate.toISOString(),
-          durationString,
-          SUBSCRIPTION_STATUS.ACTIVE,
-          prefix,
-        ],
-      );
+      this.subscriptionRepository.createContainer({
+        id: subId,
+        ownerId,
+        serverId,
+        maxBots,
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+        duration: durationString,
+        status: SUBSCRIPTION_STATUS.ACTIVE,
+        prefix,
+      });
 
       logger.success(
         `Subscription container created: ${subId} for owner ${ownerId}`,
@@ -134,10 +153,7 @@ export class SubscriptionManager {
   async deleteSubscriptionContainer(subId) {
     try {
       if (SQLiteService.initialized) {
-        SQLiteService.run("DELETE FROM subscriptions WHERE id = ?", [subId]);
-        SQLiteService.run("DELETE FROM bots WHERE subscription_id = ?", [
-          subId,
-        ]);
+        this.subscriptionRepository.deleteContainer(subId);
       }
 
       const subscriptions =
@@ -231,29 +247,15 @@ export class SubscriptionManager {
     try {
       if (SQLiteService.initialized) {
         // Try getting by subscription ID
-        let sub = SQLiteService.get(
-          "SELECT * FROM subscriptions WHERE id = ?",
-          [idOrBotId],
-        );
+        let sub = this.subscriptionRepository.findById(idOrBotId);
 
         // If not found, try getting by bot association
         if (!sub) {
-          sub = SQLiteService.get(
-            `SELECT s.* FROM subscriptions s
-             JOIN bots b ON b.subscription_id = s.id
-             WHERE b.bot_id = ?`,
-            [idOrBotId],
-          );
+          sub = this.subscriptionRepository.findByBotId(idOrBotId);
         }
 
         if (sub) {
-          // Attach bots list
-          sub.bots = SQLiteService.all(
-            "SELECT * FROM bots WHERE subscription_id = ?",
-            [sub.id],
-          );
-          this._normalizeSubscription(sub);
-          return sub;
+          return this._hydrateSubscription(sub);
         }
       }
 
@@ -286,11 +288,7 @@ export class SubscriptionManager {
     if (!sub) return false;
     if ((sub.owner_id || sub.ownerId) === userId) return true;
     if (!SQLiteService.initialized) return false;
-    const admin = SQLiteService.get(
-      "SELECT 1 FROM subscription_admins WHERE subscription_id = ? AND user_id = ?",
-      [sub.id, userId],
-    );
-    return !!admin;
+    return this.subscriptionRepository.hasAdmin(sub.id, userId);
   }
 
   /**
@@ -305,10 +303,7 @@ export class SubscriptionManager {
     if (!sub) throw new Error("Subscription not found.");
     if ((sub.owner_id || sub.ownerId) === userId)
       throw new Error("Owner is already the subscription owner.");
-    SQLiteService.run(
-      "INSERT OR REPLACE INTO subscription_admins (subscription_id, user_id, added_at, added_by) VALUES (?, ?, datetime('now'), ?)",
-      [subscriptionId, userId, addedBy],
-    );
+    this.subscriptionRepository.upsertAdmin(subscriptionId, userId, addedBy);
     logger.info(
       `Admin ${userId} added to subscription ${subscriptionId} by ${addedBy}`,
       "SubscriptionManager",
@@ -322,10 +317,7 @@ export class SubscriptionManager {
    */
   async removeAdmin(subscriptionId, userId) {
     if (!SQLiteService.initialized) throw new Error("SQLite not initialized.");
-    SQLiteService.run(
-      "DELETE FROM subscription_admins WHERE subscription_id = ? AND user_id = ?",
-      [subscriptionId, userId],
-    );
+    this.subscriptionRepository.deleteAdmin(subscriptionId, userId);
     logger.info(
       `Admin ${userId} removed from subscription ${subscriptionId}`,
       "SubscriptionManager",
@@ -379,20 +371,9 @@ export class SubscriptionManager {
   async getServerSubscriptions(serverId) {
     try {
       if (SQLiteService.initialized) {
-        const subs = SQLiteService.all(
-          `SELECT DISTINCT s.* FROM subscriptions s
-           LEFT JOIN bots b ON b.subscription_id = s.id
-           WHERE s.server_id = ? OR b.server_id = ?`,
-          [serverId, serverId],
+        return this._hydrateSubscriptions(
+          this.subscriptionRepository.listByServerId(serverId),
         );
-        for (const sub of subs) {
-          sub.bots = SQLiteService.all(
-            "SELECT * FROM bots WHERE subscription_id = ?",
-            [sub.id],
-          );
-          this._normalizeSubscription(sub);
-        }
-        return subs;
       }
 
       const subscriptions =
@@ -437,15 +418,11 @@ export class SubscriptionManager {
         );
       }
 
-      SQLiteService.run(
-        `INSERT INTO bots (bot_id, subscription_id, server_id, created_at, updated_at)
-         VALUES (?, ?, ?, datetime('now'), datetime('now'))
-         ON CONFLICT(bot_id) DO UPDATE SET 
-           subscription_id = excluded.subscription_id, 
-           server_id = COALESCE(excluded.server_id, bots.server_id),
-           updated_at = datetime('now')`,
-        [botId, subscriptionId, serverId],
-      );
+      this.subscriptionRepository.upsertBotAssignment({
+        subscriptionId,
+        botId,
+        serverId,
+      });
 
       logger.success(
         `Bot ${botId} added to subscription ${subscriptionId}`,
@@ -527,10 +504,7 @@ export class SubscriptionManager {
       if (!sub) return;
 
       if (SQLiteService.initialized) {
-        SQLiteService.run("DELETE FROM bots WHERE subscription_id = ?", [
-          sub.id,
-        ]);
-        SQLiteService.run("DELETE FROM subscriptions WHERE id = ?", [sub.id]);
+        this.subscriptionRepository.deleteContainer(sub.id);
       }
 
       // JSON Fallback
@@ -569,7 +543,7 @@ export class SubscriptionManager {
     if (!SQLiteService.initialized) return;
 
     try {
-      SQLiteService.run("DELETE FROM bots WHERE bot_id = ?", [botId]);
+      this.subscriptionRepository.deleteBotById(botId);
       logger.info(
         `Bot ${botId} removed from subscription association`,
         "SubscriptionManager",
@@ -590,20 +564,9 @@ export class SubscriptionManager {
   async getUserSubscriptions(ownerId) {
     try {
       if (SQLiteService.initialized) {
-        const subs = SQLiteService.all(
-          `SELECT DISTINCT s.* FROM subscriptions s
-           LEFT JOIN subscription_admins a ON a.subscription_id = s.id AND a.user_id = ?
-           WHERE s.owner_id = ? OR (a.subscription_id IS NOT NULL AND a.user_id = ?)`,
-          [ownerId, ownerId, ownerId],
+        return this._hydrateSubscriptions(
+          this.subscriptionRepository.listByOwnerOrAdmin(ownerId),
         );
-        for (const sub of subs) {
-          sub.bots = SQLiteService.all(
-            "SELECT * FROM bots WHERE subscription_id = ?",
-            [sub.id],
-          );
-          this._normalizeSubscription(sub);
-        }
-        return subs;
       }
 
       const subscriptions =
@@ -626,9 +589,10 @@ export class SubscriptionManager {
       const newEndDate = calculateEndDate(additionalDuration, currentEndDate);
 
       if (SQLiteService.initialized && sub.id.startsWith("sub_")) {
-        SQLiteService.run(
-          "UPDATE subscriptions SET end_date = ?, status = ?, updated_at = datetime('now') WHERE id = ?",
-          [newEndDate.toISOString(), SUBSCRIPTION_STATUS.ACTIVE, sub.id],
+        this.subscriptionRepository.updateEndDateAndStatus(
+          sub.id,
+          newEndDate.toISOString(),
+          SUBSCRIPTION_STATUS.ACTIVE,
         );
       }
 
@@ -668,10 +632,7 @@ export class SubscriptionManager {
     if (!SQLiteService.initialized) return;
 
     try {
-      SQLiteService.run(
-        "UPDATE subscriptions SET prefix = ?, updated_at = datetime('now') WHERE id = ?",
-        [prefix, subscriptionId],
-      );
+      this.subscriptionRepository.updatePrefix(subscriptionId, prefix);
 
       // JSON Compatibility
       const subscriptions =
@@ -688,10 +649,7 @@ export class SubscriptionManager {
       );
 
       // Notify all active bots in this subscription to refresh their config
-      const bots = SQLiteService.all(
-        "SELECT bot_id FROM bots WHERE subscription_id = ?",
-        [subscriptionId],
-      );
+      const bots = this.subscriptionRepository.listBotIds(subscriptionId);
       for (const bot of bots) {
         const musicBot =
           this.mainController.subControllerManager.localSubController?.botManager.getBot(
@@ -715,6 +673,20 @@ export class SubscriptionManager {
     }
   }
 
+  async updateSubscriptionMaxBots(subscriptionId, maxBots) {
+    if (SQLiteService.initialized) {
+      this.subscriptionRepository.updateMaxBots(subscriptionId, maxBots);
+    }
+
+    const subscriptions =
+      (await DatabaseService.get("subscriptions", "list")) || [];
+    const index = subscriptions.findIndex((s) => s.id === subscriptionId);
+    if (index !== -1) {
+      subscriptions[index].maxBots = maxBots;
+      await DatabaseService.set("subscriptions", "list", subscriptions);
+    }
+  }
+
   /**
    * Get all active bots across all subscriptions
    * @returns {Promise<Array>} List of bot objects { botId, subscriptionId, ... }
@@ -723,12 +695,8 @@ export class SubscriptionManager {
     try {
       let list;
       if (SQLiteService.initialized) {
-        list = SQLiteService.all(
-          `SELECT b.bot_id as botId, b.subscription_id as subscriptionId, COALESCE(b.server_id, s.server_id) as serverId, s.end_date as endDate, s.prefix as prefix, s.owner_id as ownerId
-           FROM bots b
-           JOIN subscriptions s ON b.subscription_id = s.id
-           WHERE s.status = ? AND s.end_date > datetime('now')`,
-          [SUBSCRIPTION_STATUS.ACTIVE],
+        list = this.subscriptionRepository.listActiveBots(
+          SUBSCRIPTION_STATUS.ACTIVE,
         );
       } else {
         const subscriptions =
@@ -773,8 +741,10 @@ export class SubscriptionManager {
    */
   async _getRamadanModeEnabled() {
     if (SQLiteService.initialized) {
-      const val = SQLiteService.getConfig("ramadan_mode_enabled");
-      return val === "true";
+      return this.systemSettingsRepository.getBoolean(
+        "feature.ramadan_mode_enabled",
+        false,
+      );
     }
     try {
       const Config = (await import("../../config/config.js")).default;
@@ -790,9 +760,10 @@ export class SubscriptionManager {
   async getActiveSubscriptions() {
     try {
       if (SQLiteService.initialized) {
-        return SQLiteService.all(
-          "SELECT * FROM subscriptions WHERE status = ? AND end_date > datetime('now')",
-          [SUBSCRIPTION_STATUS.ACTIVE],
+        return this._hydrateSubscriptions(
+          this.subscriptionRepository.listActiveSubscriptions(
+            SUBSCRIPTION_STATUS.ACTIVE,
+          ),
         );
       }
       const subscriptions =
@@ -813,11 +784,11 @@ export class SubscriptionManager {
   async getExpiringSubscriptions(days = 7) {
     try {
       if (SQLiteService.initialized) {
-        return SQLiteService.all(
-          `SELECT * FROM subscriptions 
-           WHERE status = ? 
-           AND end_date BETWEEN datetime('now') AND datetime('now', '+' || ? || ' days')`,
-          [SUBSCRIPTION_STATUS.ACTIVE, days],
+        return this._hydrateSubscriptions(
+          this.subscriptionRepository.listExpiringSubscriptions(
+            SUBSCRIPTION_STATUS.ACTIVE,
+            days,
+          ),
         );
       }
 
@@ -847,9 +818,10 @@ export class SubscriptionManager {
   async getExpiredSubscriptions() {
     try {
       if (SQLiteService.initialized) {
-        return SQLiteService.all(
-          "SELECT * FROM subscriptions WHERE status = ? OR end_date <= datetime('now')",
-          [SUBSCRIPTION_STATUS.EXPIRED],
+        return this._hydrateSubscriptions(
+          this.subscriptionRepository.listExpiredSubscriptions(
+            SUBSCRIPTION_STATUS.EXPIRED,
+          ),
         );
       }
       const subscriptions =
@@ -871,9 +843,9 @@ export class SubscriptionManager {
       if (!sub) return;
 
       if (SQLiteService.initialized) {
-        SQLiteService.run(
-          "UPDATE subscriptions SET status = ?, updated_at = datetime('now') WHERE id = ?",
-          [SUBSCRIPTION_STATUS.EXPIRED, sub.id],
+        this.subscriptionRepository.updateStatus(
+          sub.id,
+          SUBSCRIPTION_STATUS.EXPIRED,
         );
       }
 
@@ -924,11 +896,10 @@ export class SubscriptionManager {
       const nowIso = new Date().toISOString();
 
       if (SQLiteService.initialized) {
-        SQLiteService.run(
-          `UPDATE subscriptions 
-           SET status = ?, freeze_started_at = ?, updated_at = datetime('now') 
-           WHERE id = ?`,
-          [SUBSCRIPTION_STATUS.SUSPENDED, nowIso, sub.id],
+        this.subscriptionRepository.freeze(
+          sub.id,
+          SUBSCRIPTION_STATUS.SUSPENDED,
+          nowIso,
         );
       }
 
@@ -1014,11 +985,10 @@ export class SubscriptionManager {
       const newEnd = new Date(currentEnd.getTime() + freezeDurationMs);
 
       if (SQLiteService.initialized) {
-        SQLiteService.run(
-          `UPDATE subscriptions 
-           SET end_date = ?, status = ?, freeze_used = 1, freeze_started_at = NULL, updated_at = datetime('now')
-           WHERE id = ?`,
-          [newEnd.toISOString(), SUBSCRIPTION_STATUS.ACTIVE, sub.id],
+        this.subscriptionRepository.unfreeze(
+          sub.id,
+          newEnd.toISOString(),
+          SUBSCRIPTION_STATUS.ACTIVE,
         );
       }
 
@@ -1091,11 +1061,10 @@ export class SubscriptionManager {
       const nowIso = new Date().toISOString();
 
       if (SQLiteService.initialized) {
-        SQLiteService.run(
-          `UPDATE subscriptions 
-           SET status = ?, cancelled_at = ?, updated_at = datetime('now')
-           WHERE id = ?`,
-          [SUBSCRIPTION_STATUS.CANCELLED, nowIso, sub.id],
+        this.subscriptionRepository.cancel(
+          sub.id,
+          SUBSCRIPTION_STATUS.CANCELLED,
+          nowIso,
         );
       }
 

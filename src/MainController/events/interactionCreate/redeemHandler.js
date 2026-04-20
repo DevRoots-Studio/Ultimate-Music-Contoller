@@ -427,9 +427,9 @@ export default async function (interaction, client) {
 
         // Upgrade bot limit if the new license has a higher limit
         if (newMaxBots > (sub.max_bots || 1)) {
-          mainController.sqliteService.run(
-            "UPDATE subscriptions SET max_bots = ? WHERE id = ?",
-            [newMaxBots, sub.id],
+          await mainController.subscriptionManager.updateSubscriptionMaxBots(
+            sub.id,
+            newMaxBots,
           );
         }
 
