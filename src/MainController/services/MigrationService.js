@@ -6,6 +6,7 @@
 
 import DatabaseService from "../../shared/database/DatabaseService.js";
 import SQLiteService from "../../shared/database/SQLiteService.js";
+import SecretManager from "../../shared/security/SecretManager.js";
 import logger from "../../shared/utils/logger.js";
 import { SUBSCRIPTION_STATUS } from "../../shared/utils/constants.js";
 
@@ -119,6 +120,10 @@ class MigrationService {
       // Migrate Token
       const tokenEntry = jsonTokens.find((t) => t.botId === sub.botId);
       if (tokenEntry) {
+        const encryptedTokenPayload = SecretManager.buildTokenSecretPayload(
+          tokenEntry.token,
+        );
+
         // Extract client ID from token if missing
         let clientId = sub.botId;
         try {
@@ -134,9 +139,27 @@ class MigrationService {
         }
 
         SQLiteService.run(
-          `INSERT OR IGNORE INTO tokens (client_id, token, is_used, used_by_bot_id, added_at, added_by)
-           VALUES (?, ?, 1, ?, datetime('now'), 'MIGRATION')`,
-          [clientId, tokenEntry.token, sub.botId],
+          `INSERT OR IGNORE INTO tokens (
+             client_id,
+             token,
+             encrypted_token,
+             token_key_version,
+             token_fingerprint,
+             is_used,
+             used_by_bot_id,
+             status,
+             encrypted_at,
+             added_at,
+             added_by
+          )
+           VALUES (?, '[REDACTED]', ?, ?, ?, 1, ?, 'assigned', datetime('now'), datetime('now'), 'MIGRATION')`,
+          [
+            clientId,
+            encryptedTokenPayload.encryptedToken,
+            encryptedTokenPayload.tokenKeyVersion,
+            encryptedTokenPayload.tokenFingerprint,
+            sub.botId,
+          ],
         );
       }
     }

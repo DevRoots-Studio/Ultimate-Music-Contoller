@@ -18,6 +18,7 @@ import SQLiteService from "../shared/database/SQLiteService.js";
 import TokenStockService from "./services/TokenStockService.js";
 import NotificationService from "./services/NotificationService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
+import LegacySecretSanitizer from "../shared/security/LegacySecretSanitizer.js";
 
 export class MainController {
   constructor() {
@@ -59,6 +60,9 @@ export class MainController {
 
       // Initialize SQLite service (new)
       await this.sqliteService.initialize("main.db");
+
+      // Remove legacy persisted secrets now that env-backed bootstrap is required
+      await LegacySecretSanitizer.scrubControllerToken();
 
       // Load configuration from database
       await this._loadConfiguration();

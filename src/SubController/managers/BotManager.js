@@ -8,6 +8,7 @@ import logger from "../../shared/utils/logger.js";
 import MusicBot from "../../MusicBot/MusicBot.js";
 import DatabaseService from "../../shared/database/DatabaseService.js";
 import SQLiteService from "../../shared/database/SQLiteService.js";
+import SecretManager from "../../shared/security/SecretManager.js";
 
 export class BotManager {
   constructor(subController) {
@@ -62,7 +63,7 @@ export class BotManager {
       const token = await this._getBotToken(botId);
       if (!token) {
         throw new Error(
-          `Token not found for bot ${botId}. Ensure it's in the stock pool or JSON list.`,
+          `Token not found for bot ${botId}. Ensure it exists in encrypted token storage.`,
         );
       }
 
@@ -247,10 +248,25 @@ export class BotManager {
         );
       }
 
-      // Fallback manual checks
-      const tokens = (await DatabaseService.get("tokens", "list")) || [];
-      const tokenData = tokens.find((t) => t.botId === botId);
-      return tokenData ? tokenData.token : null;
+      if (!SQLiteService.initialized) {
+        return null;
+      }
+
+      const tokenRow = SQLiteService.get(
+        `SELECT encrypted_token, token_key_version
+         FROM tokens
+         WHERE used_by_bot_id = ?`,
+        [botId],
+      );
+
+      if (!tokenRow?.encrypted_token || !tokenRow?.token_key_version) {
+        return null;
+      }
+
+      return SecretManager.decryptTokenSecret(
+        tokenRow.encrypted_token,
+        tokenRow.token_key_version,
+      );
     } catch (error) {
       return null;
     }

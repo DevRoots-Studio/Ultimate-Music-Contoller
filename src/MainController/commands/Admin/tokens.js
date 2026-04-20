@@ -119,7 +119,8 @@ export async function run({ interaction, client }) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const filter = interaction.options.getString("filter") || "all";
 
-    let sql = "SELECT * FROM tokens";
+    let sql = `SELECT client_id, is_used, is_valid, used_by_bot_id, status
+               FROM tokens`;
     const params = [];
 
     if (filter === "available") sql += " WHERE is_used = 0 AND is_valid = 1";
@@ -167,7 +168,9 @@ export async function run({ interaction, client }) {
     const clientId = interaction.options.getString("client_id");
 
     const token = mainController.sqliteService.get(
-      "SELECT * FROM tokens WHERE client_id = ?",
+      `SELECT client_id, is_used, used_by_bot_id
+       FROM tokens
+       WHERE client_id = ?`,
       [clientId],
     );
 

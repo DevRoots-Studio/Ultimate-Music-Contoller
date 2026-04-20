@@ -50,9 +50,7 @@ class TokenStockService {
     logger.info("Starting token stock health check...", "TokenStockService");
 
     try {
-      const tokens = SQLiteService.all(
-        "SELECT * FROM tokens WHERE is_valid = 1",
-      );
+      const tokens = await this.mainController.tokenManager.getTokensForHealthCheck();
       let invalidCount = 0;
 
       for (const tokenData of tokens) {
@@ -65,19 +63,19 @@ class TokenStockService {
           );
           invalidCount++;
           logger.warn(
-            `Token ${tokenData.client_id} marked as INVALID`,
+            `Token ${tokenData.clientId} marked as INVALID`,
             "TokenStockService",
           );
 
           // If this token is currently assigned to a bot, proactively stop the bot
-          if (tokenData.used_by_bot_id) {
+          if (tokenData.usedByBotId) {
             try {
               await this.mainController.subControllerManager.stopBotInServer(
-                tokenData.used_by_bot_id,
+                tokenData.usedByBotId,
               );
             } catch (err) {
               logger.error(
-                `Failed to stop bot ${tokenData.used_by_bot_id} for broken token`,
+                `Failed to stop bot ${tokenData.usedByBotId} for broken token`,
                 "TokenStockService",
                 err,
               );
