@@ -27,6 +27,43 @@ class TokenLifecycleService {
     return token;
   }
 
+  async addValidatedTokenToPool({ clientId, token, notes, actorUserId }) {
+    await this.mainController.tokenManager.addTokenToStock(
+      clientId,
+      token,
+      actorUserId,
+      notes,
+    );
+
+    return this.tokenRepository.findByClientId(clientId);
+  }
+
+  async replaceValidatedTokenSecret({
+    clientId,
+    token,
+    actorUserId,
+    restartAssignedBot = false,
+    source = "system_token_replace",
+  }) {
+    const existing = this.tokenRepository.findByClientId(clientId);
+    if (!existing) {
+      throw new Error(`Token ${clientId} was not found in stock.`);
+    }
+
+    const updated = await this.mainController.tokenManager.replaceStockToken(
+      clientId,
+      token,
+      actorUserId,
+    );
+    const affectedBotId = updated?.used_by_bot_id || existing.used_by_bot_id || null;
+
+    if (restartAssignedBot && affectedBotId) {
+      await this._restartAffectedBots([affectedBotId], actorUserId, source);
+    }
+
+    return this.tokenRepository.findDetailedBySelector(updated?.id || existing.id);
+  }
+
   async removeToken({ tokenSelector, actorUserId }) {
     const token = await this.inspectToken(tokenSelector);
     if (token.used_by_bot_id) {

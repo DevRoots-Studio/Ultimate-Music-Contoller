@@ -4,6 +4,10 @@ import {
   ContainerBuilder,
   TextDisplayBuilder,
   Colors,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  ActionRowBuilder,
 } from "discord.js";
 import { CAPABILITIES } from "../../services/AuthorizationService.js";
 
@@ -338,6 +342,11 @@ export const data = new SlashCommandBuilder()
       .setDescription("Manage token lifecycle state")
       .addSubcommand((subcommand) =>
         subcommand
+          .setName("add")
+          .setDescription("Add a token securely through a modal"),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
           .setName("remove")
           .setDescription("Remove an unassigned token from the pool")
           .addStringOption((option) =>
@@ -350,6 +359,28 @@ export const data = new SlashCommandBuilder()
             option
               .setName("confirm")
               .setDescription("Type the same token ID/client ID to confirm")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("replace")
+          .setDescription("Replace a stored token secret securely")
+          .addStringOption((option) =>
+            option
+              .setName("token_id")
+              .setDescription("Token database ID or client ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("rotate")
+          .setDescription("Rotate a token secret and restart the assigned bot")
+          .addStringOption((option) =>
+            option
+              .setName("token_id")
+              .setDescription("Token database ID or client ID")
               .setRequired(true),
           ),
       )
@@ -682,7 +713,13 @@ export async function run({ interaction, client }) {
     return;
   }
 
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const opensModal =
+    group === "token" &&
+    ["add", "replace", "rotate"].includes(subcommand);
+
+  if (!opensModal) {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  }
 
   try {
     if (group === "subscription") {
@@ -975,6 +1012,13 @@ async function handleTokenCommand(interaction, mainController, subcommand) {
     return replyToken(interaction, "Token Inspection", token);
   }
 
+  if (subcommand === "add") {
+    return interaction.showModal(buildTokenSecretModal("modal_token_add", {
+      title: "Add Bot Token to Stock",
+      notes: true,
+    }));
+  }
+
   if (subcommand === "pool-health") {
     const pool = await mainController.tokenLifecycleService.getPoolHealth();
     const states =
@@ -1021,6 +1065,17 @@ async function handleTokenCommand(interaction, mainController, subcommand) {
     );
   }
 
+  if (subcommand === "replace") {
+    const token = await mainController.tokenLifecycleService.inspectToken(
+      tokenSelector,
+    );
+    return interaction.showModal(
+      buildTokenSecretModal(`modal_token_replace_${token.client_id}`, {
+        title: `Replace Token ${token.client_id}`,
+      }),
+    );
+  }
+
   if (subcommand === "set-state") {
     const state = interaction.options.getString("state", true);
     const token = await mainController.tokenLifecycleService.setTokenState({
@@ -1037,6 +1092,17 @@ async function handleTokenCommand(interaction, mainController, subcommand) {
       actorUserId: interaction.user.id,
     });
     return replyToken(interaction, "Token Revoked", token);
+  }
+
+  if (subcommand === "rotate") {
+    const token = await mainController.tokenLifecycleService.inspectToken(
+      tokenSelector,
+    );
+    return interaction.showModal(
+      buildTokenSecretModal(`modal_token_rotate_${token.client_id}`, {
+        title: `Rotate Token ${token.client_id}`,
+      }),
+    );
   }
 
   if (subcommand === "reassign") {
@@ -1336,6 +1402,32 @@ function buildContainer(color, title, body) {
       new TextDisplayBuilder().setContent(`## ${title}`),
       new TextDisplayBuilder().setContent(body),
     );
+}
+
+function buildTokenSecretModal(customId, { title, notes = false }) {
+  const modal = new ModalBuilder().setCustomId(customId).setTitle(title);
+
+  const tokenInput = new TextInputBuilder()
+    .setCustomId("token")
+    .setLabel("Discord Bot Token")
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder("Paste token here...")
+    .setRequired(true);
+
+  modal.addComponents(new ActionRowBuilder().addComponents(tokenInput));
+
+  if (notes) {
+    const notesInput = new TextInputBuilder()
+      .setCustomId("notes")
+      .setLabel("Notes (Optional)")
+      .setStyle(TextInputStyle.Short)
+      .setPlaceholder("e.g. Premium pool")
+      .setRequired(false);
+
+    modal.addComponents(new ActionRowBuilder().addComponents(notesInput));
+  }
+
+  return modal;
 }
 
 function formatSubscriptionSummary(subscription) {
