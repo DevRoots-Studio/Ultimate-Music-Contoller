@@ -4,9 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node scripts/validate/no-legacy-storage.js && node scripts/validate/db-integrity.js",
+    "test": "node scripts/validate/no-legacy-storage.js && node scripts/validate/db-integrity.js && node scripts/tests/unit-core-managers.js && node scripts/tests/integration-redeem-and-assignment.js",
     "test:no-legacy-storage": "node scripts/validate/no-legacy-storage.js",
     "test:db-integrity": "node scripts/validate/db-integrity.js",
+    "test:unit": "node scripts/tests/unit-core-managers.js",
+    "test:integration": "node scripts/tests/integration-redeem-and-assignment.js",
     "dev": "nodemon .",
     "start": "node .",
     "dev:mem": "nodemon --max-old-space-size=1024 .",
