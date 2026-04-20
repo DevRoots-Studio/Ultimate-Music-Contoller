@@ -13,6 +13,27 @@ import {
 } from "discord.js";
 import logger from "../../../shared/utils/logger.js";
 
+function truncate(value, maxLength) {
+  if (!value) {
+    return "";
+  }
+
+  return value.length > maxLength
+    ? `${value.slice(0, maxLength - 1)}…`
+    : value;
+}
+
+function clampSelectOptions(options) {
+  return options
+    .filter((option) => option && option.label && option.value)
+    .slice(0, 25)
+    .map((option) => ({
+      ...option,
+      label: truncate(option.label, 100),
+      description: truncate(option.description, 100),
+    }));
+}
+
 export default async function (interaction, client) {
   if (
     !interaction.isButton() &&
@@ -122,25 +143,35 @@ export default async function (interaction, client) {
         });
       }
 
+      const rawOptions = userSubs.map((sub) => {
+        const botCount = sub.bots ? sub.bots.length : sub.botId ? 1 : 0;
+        return {
+          label: `Sub ID: ${truncate(sub.id, 32)}`,
+          description: `Bots: ${botCount}/${sub.max_bots || 1} | Expires: ${new Date(sub.end_date || sub.endDate).toLocaleDateString()}`,
+          value: sub.id,
+        };
+      });
+      const selectOptions = clampSelectOptions(rawOptions);
+      if (selectOptions.length === 0) {
+        return interaction.reply({
+          content: "❌ You do not have any valid subscriptions to extend.",
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
       // If only one sub, skip selection if it's the 1:1 old style, but for consistency let's usually show selection
       const select = new StringSelectMenuBuilder()
         .setCustomId(`select_redeem_extend_${code}`)
         .setPlaceholder("Select a subscription to extend")
-        .addOptions(
-          userSubs.map((sub) => {
-            const botCount = sub.bots ? sub.bots.length : sub.botId ? 1 : 0;
-            return {
-              label: `Sub ID: ${sub.id.substring(0, 15)}...`,
-              description: `Bots: ${botCount}/${sub.max_bots || 1} | Expires: ${new Date(sub.end_date || sub.endDate).toLocaleDateString()}`,
-              value: sub.id,
-            };
-          }),
-        );
+        .addOptions(selectOptions);
 
       const row = new ActionRowBuilder().addComponents(select);
 
       await interaction.reply({
-        content: "Select the subscription you want to extend/upgrade:",
+        content:
+          rawOptions.length > selectOptions.length
+            ? `Select the subscription you want to extend/upgrade. Showing the first ${selectOptions.length} subscriptions.`
+            : "Select the subscription you want to extend/upgrade:",
         components: [row],
         flags: MessageFlags.Ephemeral,
       });

@@ -19,6 +19,27 @@ import {
 } from "discord.js";
 import { CAPABILITIES } from "../../services/AuthorizationService.js";
 
+function truncate(value, maxLength) {
+  if (!value) {
+    return "";
+  }
+
+  return value.length > maxLength
+    ? `${value.slice(0, maxLength - 1)}…`
+    : value;
+}
+
+function clampSelectOptions(options) {
+  return options
+    .filter((option) => option && option.label && option.value)
+    .slice(0, 25)
+    .map((option) => ({
+      ...option,
+      label: truncate(option.label, 100),
+      description: truncate(option.description, 100),
+    }));
+}
+
 export default async function (interaction, client) {
   if (
     !interaction.isStringSelectMenu() &&
@@ -152,25 +173,32 @@ export default async function (interaction, client) {
       const userId = interaction.user.id;
       const subscriptions =
         await mainController.subscriptionManager.getUserSubscriptions(userId);
-      const subOptions = subscriptions.map((sub) => {
+      const rawSubOptions = subscriptions.map((sub) => {
         const botCount = (sub.bots || []).length || (sub.botId ? 1 : 0);
         const maxBots = sub.max_bots ?? sub.maxBots ?? 1;
         const frozen =
           (sub.status || "").toLowerCase() === "suspended" &&
           (sub.freeze_started_at || sub.freezeStartedAt);
         return {
-          label: sub.id.substring(0, 25) + (sub.id.length > 25 ? "…" : ""),
+          label: truncate(sub.id, 100),
           description: `Bots: ${botCount}/${maxBots} | ${frozen ? "Frozen" : sub.status} | Exp: ${new Date(sub.end_date || sub.endDate).toLocaleDateString()}`,
           value: sub.id,
           emoji: frozen ? "🧊" : "📋",
         };
       });
+      const subOptions = clampSelectOptions(rawSubOptions);
+      if (subOptions.length === 0) {
+        return interaction.editReply({
+          content: "❌ No subscriptions are available to display right now.",
+          components: [],
+        });
+      }
       const container = new ContainerBuilder()
         .setAccentColor(Colors.Blurple)
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent("## 📋 Subscriptions"),
           new TextDisplayBuilder().setContent(
-            "Select a subscription to view details and freeze/unfreeze/renew.",
+            `${rawSubOptions.length > subOptions.length ? `Showing the first ${subOptions.length} subscriptions. ` : ""}Select a subscription to view details and freeze/unfreeze/renew.`,
           ),
         )
         .addSeparatorComponents(new SeparatorBuilder())
@@ -303,7 +331,8 @@ async function showBotControls(interaction, mainController, botId) {
     });
   }
 
-  const profile = await mainController.botProfileManager.getBotProfile(botId);
+  const profile =
+    (await mainController.botProfileManager.getBotProfile(botId)) || {};
   const botCount = (sub.bots || []).length || (sub.botId ? 1 : 0);
   const maxBots = sub.max_bots ?? sub.maxBots ?? 1;
 
@@ -657,7 +686,8 @@ async function showEditModal(interaction, mainController, botId) {
   // NOTE: We cannot deferReply if we want to show a Modal
 
   try {
-    const profile = await mainController.botProfileManager.getBotProfile(botId);
+    const profile =
+      (await mainController.botProfileManager.getBotProfile(botId)) || {};
 
     // ----------------------------------------
 
@@ -720,7 +750,8 @@ async function showSettingsModal(interaction, mainController, botId) {
   // NOTE: We cannot deferReply if we want to show a Modal
 
   try {
-    const profile = await mainController.botProfileManager.getBotProfile(botId);
+    const profile =
+      (await mainController.botProfileManager.getBotProfile(botId)) || {};
 
     // --- Fetch Channels from Remote Bot ---
     // Access the bot manager logic
@@ -816,7 +847,8 @@ async function showSettingsModal(interaction, mainController, botId) {
  */
 async function handleEditSubmit(interaction, mainController, botId) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const profile = await mainController.botProfileManager.getBotProfile(botId);
+  const profile =
+    (await mainController.botProfileManager.getBotProfile(botId)) || {};
 
   try {
     const sub = await mainController.subscriptionManager.getSubscription(botId);
@@ -881,7 +913,8 @@ async function handleEditSubmit(interaction, mainController, botId) {
 
 async function handleEditSettingsSubmit(interaction, mainController, botId) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-  const profile = await mainController.botProfileManager.getBotProfile(botId);
+  const profile =
+    (await mainController.botProfileManager.getBotProfile(botId)) || {};
   const prefix = interaction.fields.getTextInputValue("prefix");
 
   try {
@@ -919,7 +952,6 @@ async function handleEditSettingsSubmit(interaction, mainController, botId) {
         permChannelId,
       });
     }
-    console.log("prefix", prefix);
 
     // Prefix is at Subscription Level
     if ((prefix && prefix !== sub.prefix) || prefix === "") {

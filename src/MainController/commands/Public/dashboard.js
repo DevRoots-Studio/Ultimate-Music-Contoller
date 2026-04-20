@@ -15,6 +15,27 @@ export const data = new SlashCommandBuilder()
   .setName("dashboard")
   .setDescription("Manage your music bots");
 
+function truncate(value, maxLength) {
+  if (!value) {
+    return "";
+  }
+
+  return value.length > maxLength
+    ? `${value.slice(0, maxLength - 1)}…`
+    : value;
+}
+
+function clampSelectOptions(options) {
+  return options
+    .filter((option) => option && option.label && option.value)
+    .slice(0, 25)
+    .map((option) => ({
+      ...option,
+      label: truncate(option.label, 100),
+      description: truncate(option.description, 100),
+    }));
+}
+
 export async function run({ interaction, client }) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -55,19 +76,19 @@ export async function run({ interaction, client }) {
     }
 
     const totalBots = options.length;
+    const selectOptions = clampSelectOptions(options);
+    const hasSelectableBots = selectOptions.length > 0;
+    const isTruncated = totalBots > selectOptions.length;
     const container = new ContainerBuilder()
       .setAccentColor(Colors.Green)
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent("## 🤖 Music Bot Dashboard"),
         new TextDisplayBuilder().setContent(
-          `You have **${totalBots}** active bots. Select one below to manage, or view by subscription.`,
+          hasSelectableBots
+            ? `You have **${totalBots}** active bots.${isTruncated ? ` Showing the first **${selectOptions.length}** here.` : ""} Select one below to manage, or view by subscription.`
+            : "You do not have any individually addressable bot entries yet. View your subscriptions below to manage them.",
         ),
       );
-
-    const select = new StringSelectMenuBuilder()
-      .setCustomId("dashboard_select_bot")
-      .setPlaceholder("Select a bot to manage")
-      .addOptions(options);
 
     const viewSubsButton = new ButtonBuilder()
       .setCustomId("dash_view_subs")
@@ -77,10 +98,20 @@ export async function run({ interaction, client }) {
 
     container
       .addSeparatorComponents(new SeparatorBuilder())
-      .addActionRowComponents(new ActionRowBuilder().addComponents(select))
       .addActionRowComponents(
         new ActionRowBuilder().addComponents(viewSubsButton),
       );
+
+    if (hasSelectableBots) {
+      const select = new StringSelectMenuBuilder()
+        .setCustomId("dashboard_select_bot")
+        .setPlaceholder("Select a bot to manage")
+        .addOptions(selectOptions);
+
+      container.addActionRowComponents(
+        new ActionRowBuilder().addComponents(select),
+      );
+    }
 
     await interaction.editReply({
       components: [container],
