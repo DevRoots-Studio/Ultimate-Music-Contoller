@@ -12,6 +12,7 @@ import {
   Client,
   GatewayIntentBits,
 } from "discord.js";
+import TokenRepository from "../../../shared/database/repositories/TokenRepository.js";
 
 export const data = new SlashCommandBuilder()
   .setName("tokens")
@@ -55,6 +56,7 @@ export const data = new SlashCommandBuilder()
 
 export async function run({ interaction, client }) {
   const mainController = client.mainController;
+  const tokenRepository = new TokenRepository();
 
   // Check permissions
   if (!(await mainController.isOwner(interaction.user.id))) {
@@ -118,16 +120,7 @@ export async function run({ interaction, client }) {
   if (subcommand === "list") {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const filter = interaction.options.getString("filter") || "all";
-
-    let sql = `SELECT client_id, is_used, is_valid, used_by_bot_id, status
-               FROM tokens`;
-    const params = [];
-
-    if (filter === "available") sql += " WHERE is_used = 0 AND is_valid = 1";
-    else if (filter === "used") sql += " WHERE is_used = 1";
-    else if (filter === "invalid") sql += " WHERE is_valid = 0";
-
-    const tokens = mainController.sqliteService.all(sql, params);
+    const tokens = tokenRepository.listTokens(filter);
 
     if (tokens.length === 0) {
       return await interaction.editReply(
@@ -167,12 +160,7 @@ export async function run({ interaction, client }) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const clientId = interaction.options.getString("client_id");
 
-    const token = mainController.sqliteService.get(
-      `SELECT client_id, is_used, used_by_bot_id
-       FROM tokens
-       WHERE client_id = ?`,
-      [clientId],
-    );
+    const token = tokenRepository.findByClientId(clientId);
 
     if (!token) {
       return await interaction.editReply(
@@ -186,9 +174,7 @@ export async function run({ interaction, client }) {
       );
     }
 
-    mainController.sqliteService.run("DELETE FROM tokens WHERE client_id = ?", [
-      clientId,
-    ]);
+    tokenRepository.deleteByClientId(clientId);
     return await interaction.editReply(
       `✅ Token \`${clientId}\` removed from stock.`,
     );

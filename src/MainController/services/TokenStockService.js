@@ -6,12 +6,14 @@
 import logger from "../../shared/utils/logger.js";
 import SQLiteService from "../../shared/database/SQLiteService.js";
 import { Client, GatewayIntentBits } from "discord.js";
+import TokenRepository from "../../shared/database/repositories/TokenRepository.js";
 
 class TokenStockService {
   constructor(mainController) {
     this.mainController = mainController;
     this.checkInterval = null;
     this.lowStockThreshold = 5;
+    this.tokenRepository = new TokenRepository();
   }
 
   /**
@@ -57,10 +59,7 @@ class TokenStockService {
         const isValid = await this.validateToken(tokenData.token);
 
         if (!isValid) {
-          SQLiteService.run(
-            "UPDATE tokens SET is_valid = 0, status = 'broken', last_validated_at = datetime('now') WHERE id = ?",
-            [tokenData.id],
-          );
+          this.tokenRepository.markBrokenById(tokenData.id);
           invalidCount++;
           logger.warn(
             `Token ${tokenData.clientId} marked as INVALID`,
@@ -82,10 +81,7 @@ class TokenStockService {
             }
           }
         } else {
-          SQLiteService.run(
-            "UPDATE tokens SET last_validated_at = datetime('now') WHERE id = ?",
-            [tokenData.id],
-          );
+          this.tokenRepository.markValidatedById(tokenData.id);
         }
       }
 

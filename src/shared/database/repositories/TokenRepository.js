@@ -795,6 +795,126 @@ export class TokenRepository {
     );
   }
 
+  listTokens(filter = "all") {
+    if (this._isV2Schema()) {
+      let sql = `SELECT
+        t.id,
+        t.client_id,
+        CASE WHEN t.state = 'assigned' THEN 1 ELSE 0 END AS is_used,
+        CASE
+          WHEN t.state IN ('broken', 'disabled', 'revoked') THEN 0
+          ELSE 1
+        END AS is_valid,
+        b.discord_client_id AS used_by_bot_id,
+        t.state AS status
+       FROM tokens t
+       LEFT JOIN bots b ON b.token_id = t.id`;
+
+      if (filter === "available") {
+        sql += " WHERE t.state = 'available'";
+      } else if (filter === "used") {
+        sql += " WHERE t.state = 'assigned'";
+      } else if (filter === "invalid") {
+        sql += " WHERE t.state IN ('broken', 'disabled', 'revoked')";
+      }
+
+      sql += " ORDER BY t.added_at ASC, t.id ASC";
+      return SQLiteService.all(sql);
+    }
+
+    let sql = `SELECT
+      id,
+      client_id,
+      is_used,
+      is_valid,
+      used_by_bot_id,
+      status
+     FROM tokens`;
+
+    if (filter === "available") {
+      sql += " WHERE is_used = 0 AND is_valid = 1";
+    } else if (filter === "used") {
+      sql += " WHERE is_used = 1";
+    } else if (filter === "invalid") {
+      sql += " WHERE is_valid = 0";
+    }
+
+    sql += " ORDER BY added_at ASC, id ASC";
+    return SQLiteService.all(sql);
+  }
+
+  findByClientId(clientId) {
+    if (this._isV2Schema()) {
+      return (
+        SQLiteService.get(
+          `SELECT
+            t.id,
+            t.client_id,
+            CASE WHEN t.state = 'assigned' THEN 1 ELSE 0 END AS is_used,
+            CASE
+              WHEN t.state IN ('broken', 'disabled', 'revoked') THEN 0
+              ELSE 1
+            END AS is_valid,
+            b.discord_client_id AS used_by_bot_id,
+            t.state AS status
+           FROM tokens t
+           LEFT JOIN bots b ON b.token_id = t.id
+           WHERE t.client_id = ?`,
+          [clientId],
+        ) || null
+      );
+    }
+
+    return (
+      SQLiteService.get(
+        `SELECT
+          id,
+          client_id,
+          is_used,
+          is_valid,
+          used_by_bot_id,
+          status
+         FROM tokens
+         WHERE client_id = ?`,
+        [clientId],
+      ) || null
+    );
+  }
+
+  deleteByClientId(clientId) {
+    return SQLiteService.run("DELETE FROM tokens WHERE client_id = ?", [clientId]);
+  }
+
+  markBrokenById(id) {
+    if (this._isV2Schema()) {
+      return SQLiteService.run(
+        `UPDATE tokens
+         SET state = 'broken',
+             last_validated_at = datetime('now')
+         WHERE id = ?`,
+        [id],
+      );
+    }
+
+    return SQLiteService.run(
+      `UPDATE tokens
+       SET is_valid = 0,
+           status = 'broken',
+           last_validated_at = datetime('now')
+       WHERE id = ?`,
+      [id],
+    );
+  }
+
+  markValidatedById(id) {
+    return SQLiteService.run(
+      `UPDATE tokens
+       SET last_validated_at = datetime('now')
+       WHERE id = ?`,
+      [id],
+    );
+  }
+
   _isV2Schema() {
     if (!SQLiteService.initialized || !SQLiteService.tableExists("tokens")) {
       return false;
