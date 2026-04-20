@@ -193,6 +193,42 @@ async function main() {
     if (!payload?.components?.length) {
       throw new Error(`No payload generated for ${state}`);
     }
+
+    const customIds = [];
+    const seen = new Set();
+    const duplicates = new Set();
+    const jsonPayload = payload.components.map((component) => component.toJSON());
+
+    const collectCustomIds = (component) => {
+      if (!component || typeof component !== "object") {
+        return;
+      }
+
+      if (typeof component.custom_id === "string") {
+        customIds.push(component.custom_id);
+        if (seen.has(component.custom_id)) {
+          duplicates.add(component.custom_id);
+        } else {
+          seen.add(component.custom_id);
+        }
+      }
+
+      if (Array.isArray(component.components)) {
+        for (const child of component.components) {
+          collectCustomIds(child);
+        }
+      }
+    };
+
+    for (const component of jsonPayload) {
+      collectCustomIds(component);
+    }
+
+    if (duplicates.size > 0) {
+      throw new Error(
+        `Duplicate custom ids for ${state}: ${Array.from(duplicates).join(", ")}`,
+      );
+    }
   }
 
   console.log("help-surface-smoke-ok");

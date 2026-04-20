@@ -392,12 +392,12 @@ class HelpService {
 
     const navRow = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
-        .setCustomId(`help_nav|${node.backState || "home"}`)
+        .setCustomId(`help_back|${node.backState || "home"}`)
         .setLabel("Back")
         .setStyle(ButtonStyle.Secondary)
         .setDisabled(!node.backState || node.state === "home"),
       new ButtonBuilder()
-        .setCustomId("help_nav|home")
+        .setCustomId("help_home")
         .setLabel("Home")
         .setStyle(ButtonStyle.Primary)
         .setDisabled(node.state === "home"),

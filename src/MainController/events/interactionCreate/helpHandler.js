@@ -22,9 +22,15 @@ export default async function (interaction, client) {
     return;
   }
 
-  if (interaction.customId.startsWith("help_nav|")) {
-    const targetState = interaction.customId.slice("help_nav|".length) || "home";
+  if (interaction.customId.startsWith("help_back|")) {
+    const targetState =
+      interaction.customId.slice("help_back|".length) || "home";
     await mainController.helpService.navigate(interaction, targetState);
+    return;
+  }
+
+  if (interaction.customId === "help_home") {
+    await mainController.helpService.navigate(interaction, "home");
     return;
   }
 
