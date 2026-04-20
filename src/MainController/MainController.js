@@ -19,6 +19,7 @@ import TokenStockService from "./services/TokenStockService.js";
 import NotificationService from "./services/NotificationService.js";
 import LicenseService from "./services/LicenseService.js";
 import SubscriptionService from "./services/SubscriptionService.js";
+import IntegrityService from "./services/IntegrityService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
 import LegacySecretSanitizer from "../shared/security/LegacySecretSanitizer.js";
 
@@ -35,6 +36,7 @@ export class MainController {
     this.notificationService = null;
     this.licenseService = null;
     this.subscriptionService = null;
+    this.integrityService = null;
 
     // Managers
     this.subscriptionManager = null;
@@ -167,6 +169,10 @@ export class MainController {
     // Audit Manager (Initialize first)
     this.auditManager = new AuditManager(this);
     await this.auditManager.initialize();
+
+    // Integrity Service (needed before token/bootstrap repair)
+    this.integrityService = new IntegrityService(this);
+    await this.integrityService.initialize();
 
     // Token Manager (Move up - needed for bot startup)
     this.tokenManager = new TokenManager(this);

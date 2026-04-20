@@ -21,6 +21,7 @@ export class TokenManager {
     logger.info("Initializing Token Manager...", "TokenManager");
     await this._ensureEncryptedStorage();
     await this._importAndScrubLegacyJsonTokens();
+    await this.mainController.integrityService?.repairTokenStateDrift();
     logger.success("Token Manager initialized", "TokenManager");
   }
 
@@ -351,45 +352,11 @@ export class TokenManager {
    * Can be wired to an owner-only command or used from scripts.
    */
   async assertInvariants() {
-    if (!SQLiteService.initialized) {
+    if (!this.mainController.integrityService?.runAllChecks) {
       return { ok: true, issues: [] };
     }
 
-    const issues = [];
-
-    // Tokens marked assigned but missing bot or subscription
-    const assignedWithMissingLinks = SQLiteService.all(
-      `SELECT t.id, t.client_id, t.used_by_bot_id, t.subscription_id
-       FROM tokens t
-       WHERE t.status = 'assigned'
-         AND (t.used_by_bot_id IS NULL
-              OR NOT EXISTS (SELECT 1 FROM bots b WHERE b.bot_id = t.used_by_bot_id)
-              OR t.subscription_id IS NULL
-              OR NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.id = t.subscription_id))`,
-    );
-    if (assignedWithMissingLinks.length > 0) {
-      issues.push({
-        type: "ASSIGNED_TOKEN_WITHOUT_VALID_LINKS",
-        count: assignedWithMissingLinks.length,
-        samples: assignedWithMissingLinks.slice(0, 5),
-      });
-    }
-
-    // Tokens with subscription_id but no used_by_bot_id
-    const subWithoutBot = SQLiteService.all(
-      `SELECT id, client_id, used_by_bot_id, subscription_id
-       FROM tokens
-       WHERE subscription_id IS NOT NULL AND used_by_bot_id IS NULL`,
-    );
-    if (subWithoutBot.length > 0) {
-      issues.push({
-        type: "TOKEN_WITH_SUBSCRIPTION_BUT_NO_BOT",
-        count: subWithoutBot.length,
-        samples: subWithoutBot.slice(0, 5),
-      });
-    }
-
-    return { ok: issues.length === 0, issues };
+    return this.mainController.integrityService.runAllChecks();
   }
 
   /**
