@@ -49,8 +49,8 @@ class SQLiteService {
       // Enable WAL mode for better concurrency
       this.db.pragma("journal_mode = WAL");
 
-      // Enable foreign keys
-      this.db.pragma("foreign_keys = ON");
+      // Enforce foreign-key support before any migration or runtime write.
+      this._requirePragma("foreign_keys", "ON");
 
       // Set busy timeout to 5 seconds
       this.db.pragma("busy_timeout = 5000");
@@ -75,6 +75,8 @@ class SQLiteService {
    */
   async runMigrations() {
     try {
+      this._assertForeignKeysEnabled();
+
       const migrationsDir = path.resolve(
         __dirname,
         "../../../database/migrations",
@@ -132,6 +134,7 @@ class SQLiteService {
 
         // Execute the migration SQL
         this.db.exec(migrationSQL);
+        this._assertForeignKeysEnabled();
 
         logger.success(`Migration ${migrationName} completed`, "SQLiteService");
       }
@@ -438,6 +441,37 @@ class SQLiteService {
   getConnection() {
     this.checkInitialized();
     return this.db;
+  }
+
+  _requirePragma(name, value) {
+    this.db.pragma(`${name} = ${value}`);
+    const currentValue = this.db.pragma(name, { simple: true });
+
+    if (String(currentValue) !== this._normalizePragmaValue(value)) {
+      throw new Error(
+        `SQLite pragma ${name} is ${currentValue}; expected ${value}.`,
+      );
+    }
+  }
+
+  _assertForeignKeysEnabled() {
+    const foreignKeys = this.db.pragma("foreign_keys", { simple: true });
+    if (foreignKeys !== 1) {
+      throw new Error(
+        "SQLite foreign key enforcement is disabled. Refusing to continue.",
+      );
+    }
+  }
+
+  _normalizePragmaValue(value) {
+    const normalized = String(value).trim().toUpperCase();
+    if (normalized === "ON" || normalized === "TRUE") {
+      return "1";
+    }
+    if (normalized === "OFF" || normalized === "FALSE") {
+      return "0";
+    }
+    return normalized;
   }
 }
 
