@@ -5,6 +5,7 @@
 
 import SQLiteService from "../../shared/database/SQLiteService.js";
 import logger from "../../shared/utils/logger.js";
+import AuditRepository from "../../shared/database/repositories/AuditRepository.js";
 
 export const LOG_CATEGORIES = {
   TOKENS: "tokens",
@@ -20,6 +21,7 @@ export const LOG_CATEGORIES = {
 export class AuditManager {
   constructor(mainController) {
     this.mainController = mainController;
+    this.auditRepository = new AuditRepository();
   }
 
   /**
@@ -53,22 +55,15 @@ export class AuditManager {
       if (!SQLiteService.initialized) return;
 
       const timestamp = new Date().toISOString();
-
-      // 1. Insert into database
-      SQLiteService.run(
-        `INSERT INTO audit_logs (timestamp, category, user_id, guild_id, bot_id, action, details, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          timestamp,
-          category,
-          userId,
-          serverId,
-          botId,
-          action,
-          JSON.stringify(details),
-          status,
-        ],
-      );
+      this.auditRepository.createLog({
+        category,
+        action,
+        userId,
+        serverId,
+        botId,
+        details,
+        status,
+      });
 
       // 2. Route to Notification Service for Discord logging
       await this.mainController.notificationService.logToDiscord(category, {
@@ -92,7 +87,7 @@ export class AuditManager {
    */
   async getLogSettings() {
     if (!SQLiteService.initialized) return [];
-    return SQLiteService.all("SELECT * FROM log_channel_settings");
+    return this.auditRepository.listLogSettings();
   }
 
   /**
@@ -101,10 +96,7 @@ export class AuditManager {
   async updateLogChannel(category, channelId, isEnabled = 1) {
     if (!SQLiteService.initialized) return;
 
-    SQLiteService.run(
-      "UPDATE log_channel_settings SET channel_id = ?, is_enabled = ? WHERE category = ?",
-      [channelId, isEnabled ? 1 : 0, category],
-    );
+    this.auditRepository.updateLogChannel(category, channelId, isEnabled);
 
     logger.success(
       `Updated log channel for ${category}: ${channelId}`,

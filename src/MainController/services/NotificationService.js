@@ -8,11 +8,13 @@ import {
 import logger from "../../shared/utils/logger.js";
 import Config from "../../config/config.js";
 import { NOTIFICATION_EVENT_TYPES } from "../../shared/utils/constants.js";
+import NotificationRepository from "../../shared/database/repositories/NotificationRepository.js";
 
 export class NotificationService {
   constructor(mainController) {
     this.mainController = mainController;
     this.client = null;
+    this.notificationRepository = new NotificationRepository();
   }
 
   async initialize(client) {
@@ -72,23 +74,15 @@ export class NotificationService {
     try {
       const db = this.mainController?.sqliteService;
       if (!db?.initialized || !db.tableExists?.("notifications")) return;
-      const details =
-        typeof payload.details === "object"
-          ? JSON.stringify(payload.details)
-          : payload.details || null;
-      db.run(
-        `INSERT INTO notifications (type, user_id, owner_id, subscription_id, bot_id, server_id, details)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [
-          type,
-          payload.user_id ?? null,
-          payload.owner_id ?? null,
-          payload.subscription_id ?? null,
-          payload.bot_id ?? null,
-          payload.server_id ?? null,
-          details,
-        ],
-      );
+      this.notificationRepository.create({
+        type,
+        userId: payload.user_id ?? null,
+        ownerId: payload.owner_id ?? null,
+        subscriptionId: payload.subscription_id ?? null,
+        botId: payload.bot_id ?? null,
+        serverId: payload.server_id ?? null,
+        details: payload.details ?? null,
+      });
     } catch (e) {
       logger.debug(
         `Persist notification skipped: ${e?.message}`,
