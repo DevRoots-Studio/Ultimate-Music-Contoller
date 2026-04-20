@@ -208,11 +208,25 @@ export class TokenManager {
         nextState = isAssigned ? "assigned" : "available";
       }
 
-      if (!["available", "assigned", "broken", "disabled"].includes(nextState)) {
+      if (
+        normalizedRequested === "revoked" &&
+        !this.tokenRepository._isV2Schema()
+      ) {
+        nextState = "disabled";
+      }
+
+      if (
+        !["available", "assigned", "broken", "disabled", "revoked"].includes(
+          nextState,
+        )
+      ) {
         throw new Error(`Unsupported token state: ${requestedState}`);
       }
 
-      if (isAssigned && ["broken", "disabled", "available"].includes(nextState)) {
+      if (
+        isAssigned &&
+        ["broken", "disabled", "available", "revoked"].includes(nextState)
+      ) {
         throw new Error(
           "Assigned tokens cannot change to the requested state until they are re-bound or released.",
         );

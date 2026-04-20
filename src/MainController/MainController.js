@@ -22,6 +22,7 @@ import IntegrityService from "./services/IntegrityService.js";
 import ProfileService from "./services/ProfileService.js";
 import SubscriptionBotService from "./services/SubscriptionBotService.js";
 import AuthorizationService from "./services/AuthorizationService.js";
+import TokenLifecycleService from "./services/TokenLifecycleService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
 import SystemSettingsRepository from "../shared/database/repositories/SystemSettingsRepository.js";
 
@@ -43,6 +44,7 @@ export class MainController {
     this.profileService = null;
     this.subscriptionBotService = null;
     this.authorizationService = null;
+    this.tokenLifecycleService = null;
 
     // Managers
     this.subscriptionManager = null;
@@ -249,6 +251,10 @@ export class MainController {
     // Subscription bot orchestration
     this.subscriptionBotService = new SubscriptionBotService(this);
     await this.subscriptionBotService.initialize();
+
+    // Token lifecycle service
+    this.tokenLifecycleService = new TokenLifecycleService(this);
+    await this.tokenLifecycleService.initialize();
 
     logger.success("All services initialized", "MainController");
   }

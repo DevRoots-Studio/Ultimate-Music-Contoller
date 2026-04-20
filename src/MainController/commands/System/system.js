@@ -328,6 +328,111 @@ export const data = new SlashCommandBuilder()
             option
               .setName("code")
               .setDescription("License code")
+          .setRequired(true),
+          ),
+      ),
+  )
+  .addSubcommandGroup((group) =>
+    group
+      .setName("token")
+      .setDescription("Manage token lifecycle state")
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("remove")
+          .setDescription("Remove an unassigned token from the pool")
+          .addStringOption((option) =>
+            option
+              .setName("token_id")
+              .setDescription("Token database ID or client ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("confirm")
+              .setDescription("Type the same token ID/client ID to confirm")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("swap")
+          .setDescription("Swap two token assignments")
+          .addStringOption((option) =>
+            option
+              .setName("first_token_id")
+              .setDescription("First token database ID or client ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("second_token_id")
+              .setDescription("Second token database ID or client ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("reassign")
+          .setDescription("Force reassign a token to another bot")
+          .addStringOption((option) =>
+            option
+              .setName("token_id")
+              .setDescription("Token database ID or client ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("bot_id")
+              .setDescription("Target bot ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("set-state")
+          .setDescription("Change token state")
+          .addStringOption((option) =>
+            option
+              .setName("token_id")
+              .setDescription("Token database ID or client ID")
+              .setRequired(true),
+          )
+          .addStringOption((option) =>
+            option
+              .setName("state")
+              .setDescription("Desired token state")
+              .setRequired(true)
+              .addChoices(
+                { name: "Active", value: "active" },
+                { name: "Broken", value: "broken" },
+                { name: "Disabled", value: "disabled" },
+              ),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("revoke")
+          .setDescription("Revoke a token permanently")
+          .addStringOption((option) =>
+            option
+              .setName("token_id")
+              .setDescription("Token database ID or client ID")
+              .setRequired(true),
+          ),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("pool-health")
+          .setDescription("Inspect token pool health and integrity"),
+      )
+      .addSubcommand((subcommand) =>
+        subcommand
+          .setName("inspect")
+          .setDescription("Inspect a token")
+          .addStringOption((option) =>
+            option
+              .setName("token_id")
+              .setDescription("Token database ID or client ID")
               .setRequired(true),
           ),
       ),
@@ -340,7 +445,9 @@ export async function run({ interaction, client }) {
   const requiredCapability =
     group === "subscription"
       ? CAPABILITIES.SYSTEM_SUBSCRIPTION_MANAGE
-      : CAPABILITIES.SYSTEM_LICENSE_MANAGE;
+      : group === "license"
+        ? CAPABILITIES.SYSTEM_LICENSE_MANAGE
+        : CAPABILITIES.SYSTEM_TOKEN_MANAGE;
 
   if (
     !(await mainController.authorizationService.requireSystemCapability(
@@ -361,6 +468,11 @@ export async function run({ interaction, client }) {
 
     if (group === "license") {
       await handleLicenseCommand(interaction, mainController, subcommand);
+      return;
+    }
+
+    if (group === "token") {
+      await handleTokenCommand(interaction, mainController, subcommand);
       return;
     }
 
@@ -619,6 +731,118 @@ async function handleLicenseCommand(interaction, mainController, subcommand) {
   }
 }
 
+async function handleTokenCommand(interaction, mainController, subcommand) {
+  const tokenSelector = interaction.options.getString("token_id");
+
+  if (subcommand === "inspect") {
+    const token = await mainController.tokenLifecycleService.inspectToken(
+      tokenSelector,
+    );
+    return replyToken(interaction, "Token Inspection", token);
+  }
+
+  if (subcommand === "pool-health") {
+    const pool = await mainController.tokenLifecycleService.getPoolHealth();
+    const states =
+      pool.stateCounts.length === 0
+        ? "No token rows found."
+        : pool.stateCounts
+            .map((row) => `• \`${row.status}\`: ${row.count}`)
+            .join("\n");
+    const issues =
+      pool.integrity.issues.length === 0
+        ? "No integrity violations detected."
+        : pool.integrity.issues
+            .map((issue) => `• \`${issue.type}\`: ${issue.count}`)
+            .join("\n");
+
+    return interaction.editReply({
+      components: [
+        buildContainer(
+          Colors.Blurple,
+          "Token Pool Health",
+          `### Stock\n` +
+            `**Total:** \`${pool.stock.total}\`\n` +
+            `**Available:** \`${pool.stock.available}\`\n` +
+            `**Assigned:** \`${pool.stock.used}\`\n\n` +
+            `### States\n${states}\n\n### Integrity\n${issues}`,
+        ),
+      ],
+      flags: MessageFlags.IsComponentsV2,
+    });
+  }
+
+  if (subcommand === "remove") {
+    const confirm = interaction.options.getString("confirm", true);
+    if (confirm !== tokenSelector) {
+      throw new Error("Confirmation mismatch. Type the same token selector.");
+    }
+
+    const removed = await mainController.tokenLifecycleService.removeToken({
+      tokenSelector,
+      actorUserId: interaction.user.id,
+    });
+    return interaction.editReply(
+      `✅ Removed token \`${removed.client_id}\` (#${removed.id}).`,
+    );
+  }
+
+  if (subcommand === "set-state") {
+    const state = interaction.options.getString("state", true);
+    const token = await mainController.tokenLifecycleService.setTokenState({
+      tokenSelector,
+      state,
+      actorUserId: interaction.user.id,
+    });
+    return replyToken(interaction, "Token State Updated", token);
+  }
+
+  if (subcommand === "revoke") {
+    const token = await mainController.tokenLifecycleService.revokeToken({
+      tokenSelector,
+      actorUserId: interaction.user.id,
+    });
+    return replyToken(interaction, "Token Revoked", token);
+  }
+
+  if (subcommand === "reassign") {
+    const botId = interaction.options.getString("bot_id", true);
+    const token = await mainController.tokenLifecycleService.reassignToken({
+      tokenSelector,
+      botId,
+      actorUserId: interaction.user.id,
+    });
+    return replyToken(interaction, "Token Reassigned", token);
+  }
+
+  if (subcommand === "swap") {
+    const firstTokenSelector = interaction.options.getString(
+      "first_token_id",
+      true,
+    );
+    const secondTokenSelector = interaction.options.getString(
+      "second_token_id",
+      true,
+    );
+    const result = await mainController.tokenLifecycleService.swapTokens({
+      firstTokenSelector,
+      secondTokenSelector,
+      actorUserId: interaction.user.id,
+    });
+
+    return interaction.editReply({
+      components: [
+        buildContainer(
+          Colors.Green,
+          "Tokens Swapped",
+          `${formatTokenSummary(result.firstToken)}\n\n${formatTokenSummary(result.secondToken)}`,
+        ),
+      ],
+      flags: MessageFlags.IsComponentsV2,
+    });
+  }
+}
+
 function replySubscription(interaction, title, subscription) {
   return interaction.editReply({
     components: [
@@ -648,6 +872,13 @@ function replyLicense(interaction, title, license) {
     components: [
       buildContainer(Colors.Green, title, formatLicenseSummary(license)),
     ],
+    flags: MessageFlags.IsComponentsV2,
+  });
+}
+
+function replyToken(interaction, title, token) {
+  return interaction.editReply({
+    components: [buildContainer(Colors.Green, title, formatTokenSummary(token))],
     flags: MessageFlags.IsComponentsV2,
   });
 }
@@ -685,5 +916,18 @@ function formatLicenseSummary(license) {
     `**Created By:** <@${license.createdBy}>\n` +
     `**Expires At:** \`${license.expiresAt || "never"}\`\n` +
     `**Note:** ${license.note || "None"}`
+  );
+}
+
+function formatTokenSummary(token) {
+  return (
+    `**Row ID:** \`${token.id}\`\n` +
+    `**Client ID:** \`${token.client_id}\`\n` +
+    `**Status:** \`${token.status}\`\n` +
+    `**Assigned Bot:** \`${token.used_by_bot_id || "none"}\`\n` +
+    `**Subscription:** \`${token.subscription_id || "none"}\`\n` +
+    `**Added At:** \`${token.added_at || "unknown"}\`\n` +
+    `**Last Validated:** \`${token.last_validated_at || "never"}\`\n` +
+    `**Notes:** ${token.notes || "None"}`
   );
 }

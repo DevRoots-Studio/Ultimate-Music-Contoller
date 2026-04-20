@@ -363,10 +363,27 @@ export class TokenRepository {
 
   releaseAssignedToken(botId) {
     if (!this._isV2Schema()) {
-      return SQLiteService.run(
-        "UPDATE tokens SET is_used = 0, is_valid = 1, status = 'available', used_by_bot_id = NULL, subscription_id = NULL WHERE used_by_bot_id = ?",
-        [botId],
-      );
+      return SQLiteService.transaction(() => {
+        SQLiteService.run(
+          `UPDATE bots
+           SET token_id = NULL,
+               updated_at = datetime('now')
+           WHERE bot_id = ?`,
+          [botId],
+        );
+
+        return SQLiteService.run(
+          `UPDATE tokens
+           SET is_used = 0,
+               is_valid = 1,
+               status = 'available',
+               used_by_bot_id = NULL,
+               subscription_id = NULL,
+               last_validated_at = datetime('now')
+           WHERE used_by_bot_id = ?`,
+          [botId],
+        );
+      });
     }
 
     const botRow = this._resolveBotRow(botId);
@@ -375,15 +392,21 @@ export class TokenRepository {
     }
 
     return SQLiteService.transaction(() => {
-      const result = SQLiteService.run(
+      SQLiteService.run(
+        `UPDATE bots
+         SET token_id = NULL,
+             updated_at = datetime('now')
+         WHERE id = ?`,
+        [botRow.id],
+      );
+
+      return SQLiteService.run(
         `UPDATE tokens
          SET state = 'available',
              last_validated_at = datetime('now')
          WHERE id = ?`,
         [botRow.token_id],
       );
-      SQLiteService.run("DELETE FROM bots WHERE id = ?", [botRow.id]);
-      return result;
     });
   }
 
@@ -881,8 +904,141 @@ export class TokenRepository {
     );
   }
 
+  findDetailedBySelector(tokenSelector) {
+    const row = this._resolveTokenRow(tokenSelector);
+    if (!row?.id) {
+      return null;
+    }
+
+    if (this._isV2Schema()) {
+      return (
+        SQLiteService.get(
+          `SELECT
+            t.id,
+            t.client_id,
+            CASE WHEN t.state = 'assigned' THEN 1 ELSE 0 END AS is_used,
+            CASE
+              WHEN t.state IN ('broken', 'disabled', 'revoked') THEN 0
+              ELSE 1
+            END AS is_valid,
+            b.discord_client_id AS used_by_bot_id,
+            b.subscription_id,
+            t.state AS status,
+            t.notes,
+            t.added_at,
+            t.last_validated_at
+           FROM tokens t
+           LEFT JOIN bots b ON b.token_id = t.id
+           WHERE t.id = ?`,
+          [row.id],
+        ) || null
+      );
+    }
+
+    return (
+      SQLiteService.get(
+        `SELECT
+          id,
+          client_id,
+          is_used,
+          is_valid,
+          used_by_bot_id,
+          subscription_id,
+          status,
+          notes,
+          added_at,
+          last_validated_at
+         FROM tokens
+         WHERE id = ?`,
+        [row.id],
+      ) || null
+    );
+  }
+
   deleteByClientId(clientId) {
     return SQLiteService.run("DELETE FROM tokens WHERE client_id = ?", [clientId]);
+  }
+
+  deleteBySelector(tokenSelector) {
+    const row = this._resolveTokenRow(tokenSelector);
+    if (!row?.client_id) {
+      return { changes: 0 };
+    }
+
+    return this.deleteByClientId(row.client_id);
+  }
+
+  detachTokenBindingBySelector(tokenSelector) {
+    const token = this.findDetailedBySelector(tokenSelector);
+    if (!token?.id) {
+      throw new Error("Token not found.");
+    }
+
+    if (!this._isV2Schema()) {
+      const botId = token.used_by_bot_id || null;
+      if (!botId) {
+        return {
+          token,
+          affectedBotIds: [],
+        };
+      }
+
+      return SQLiteService.transaction(() => {
+        SQLiteService.run(
+          `UPDATE bots
+           SET token_id = NULL,
+               updated_at = datetime('now')
+           WHERE bot_id = ?`,
+          [botId],
+        );
+        SQLiteService.run(
+          `UPDATE tokens
+           SET used_by_bot_id = NULL,
+               subscription_id = NULL,
+               is_used = 0,
+               is_valid = 1,
+               status = 'available',
+               last_validated_at = datetime('now')
+           WHERE id = ?`,
+          [token.id],
+        );
+
+        return {
+          token: this.findDetailedBySelector(token.id),
+          affectedBotIds: [botId],
+        };
+      });
+    }
+
+    const botRow = this._resolveBotByTokenId(token.id);
+    if (!botRow?.id) {
+      return {
+        token,
+        affectedBotIds: [],
+      };
+    }
+
+    return SQLiteService.transaction(() => {
+      SQLiteService.run(
+        `UPDATE bots
+         SET token_id = NULL,
+             updated_at = datetime('now')
+         WHERE id = ?`,
+        [botRow.id],
+      );
+      SQLiteService.run(
+        `UPDATE tokens
+         SET state = 'available',
+             last_validated_at = datetime('now')
+         WHERE id = ?`,
+        [token.id],
+      );
+
+      return {
+        token: this.findDetailedBySelector(token.id),
+        affectedBotIds: [botRow.discord_client_id],
+      };
+    });
   }
 
   setStateByClientId(clientId, state) {
@@ -943,6 +1099,416 @@ export class TokenRepository {
     );
   }
 
+  rebindTokenToBot({ tokenSelector, botId }) {
+    const tokenRow = this.findDetailedBySelector(tokenSelector);
+    if (!tokenRow?.id) {
+      throw new Error("Token not found.");
+    }
+
+    const targetBot = this._resolveBotRow(botId);
+    if (!targetBot?.id) {
+      throw new Error(`Bot ${botId} not found.`);
+    }
+
+    if (!this._isV2Schema()) {
+      const previousTargetToken = this.findByAssignedBotId(botId);
+      const sourceBotId = tokenRow.used_by_bot_id || null;
+      const targetSubscriptionId = targetBot.subscription_id || null;
+
+      if (sourceBotId && sourceBotId === botId) {
+        return {
+          token: this.findDetailedBySelector(tokenSelector),
+          affectedBotIds: [botId],
+        };
+      }
+
+      if (sourceBotId && !previousTargetToken) {
+        throw new Error(
+          "Cannot force reassign from another bot when the target bot has no current token.",
+        );
+      }
+
+      return SQLiteService.transaction(() => {
+        if (
+          previousTargetToken?.id &&
+          previousTargetToken.client_id !== tokenRow.client_id
+        ) {
+          if (sourceBotId) {
+            SQLiteService.run(
+              `UPDATE tokens
+               SET used_by_bot_id = NULL,
+                   subscription_id = NULL,
+                   is_used = 0,
+                   is_valid = 1,
+                   status = 'available',
+                   last_validated_at = datetime('now')
+               WHERE id = ?`,
+              [tokenRow.id],
+            );
+            SQLiteService.run(
+              `UPDATE tokens
+               SET is_used = 1,
+                   is_valid = 1,
+                   status = 'assigned',
+                   used_by_bot_id = ?,
+                   subscription_id = ?,
+                   last_validated_at = datetime('now')
+               WHERE id = ?`,
+              [
+                sourceBotId,
+                this.findSubscriptionIdByBotId(sourceBotId),
+                previousTargetToken.id,
+              ],
+            );
+          } else {
+            SQLiteService.run(
+              `UPDATE tokens
+               SET is_used = 0,
+                   is_valid = 1,
+                   status = 'available',
+                   used_by_bot_id = NULL,
+                   subscription_id = NULL,
+                   last_validated_at = datetime('now')
+               WHERE id = ?`,
+              [previousTargetToken.id],
+            );
+          }
+        }
+
+        SQLiteService.run(
+          `UPDATE tokens
+           SET is_used = 1,
+               is_valid = 1,
+               status = 'assigned',
+               used_by_bot_id = ?,
+               subscription_id = ?,
+               last_validated_at = datetime('now')
+           WHERE id = ?`,
+          [botId, targetSubscriptionId, tokenRow.id],
+        );
+
+        return {
+          token: this.findDetailedBySelector(tokenSelector),
+          affectedBotIds: [botId, sourceBotId].filter(Boolean),
+        };
+      });
+    }
+
+    const sourceBot = this._resolveBotByTokenId(tokenRow.id);
+    const affectedBotIds = new Set([targetBot.discord_client_id]);
+
+    if (sourceBot?.id === targetBot.id) {
+      return {
+        token: this.findDetailedBySelector(tokenSelector),
+        affectedBotIds: Array.from(affectedBotIds),
+      };
+    }
+
+    return SQLiteService.transaction(() => {
+      if (sourceBot?.id) {
+        if (!targetBot.token_id) {
+          throw new Error(
+            "Cannot reassign a token from another bot when the target bot has no current token.",
+          );
+        }
+
+        SQLiteService.run(
+          `UPDATE bots
+           SET token_id = CASE
+             WHEN id = ? THEN ?
+             WHEN id = ? THEN ?
+           END,
+           updated_at = datetime('now')
+           WHERE id IN (?, ?)`,
+          [
+            targetBot.id,
+            tokenRow.id,
+            sourceBot.id,
+            targetBot.token_id,
+            targetBot.id,
+            sourceBot.id,
+          ],
+        );
+        affectedBotIds.add(sourceBot.discord_client_id);
+
+        SQLiteService.run(
+          `UPDATE tokens
+           SET state = 'assigned',
+               last_validated_at = datetime('now')
+           WHERE id IN (?, ?)`,
+          [tokenRow.id, targetBot.token_id],
+        );
+      } else {
+        SQLiteService.run(
+          `UPDATE bots
+           SET token_id = ?,
+               updated_at = datetime('now')
+           WHERE id = ?`,
+          [tokenRow.id, targetBot.id],
+        );
+        SQLiteService.run(
+          `UPDATE tokens
+           SET state = 'assigned',
+               last_validated_at = datetime('now')
+           WHERE id = ?`,
+          [tokenRow.id],
+        );
+        if (targetBot.token_id && targetBot.token_id !== tokenRow.id) {
+          SQLiteService.run(
+            `UPDATE tokens
+             SET state = 'available',
+                 last_validated_at = datetime('now')
+             WHERE id = ?`,
+            [targetBot.token_id],
+          );
+        }
+      }
+
+      return {
+        token: this.findDetailedBySelector(tokenSelector),
+        affectedBotIds: Array.from(affectedBotIds),
+      };
+    });
+  }
+
+  swapTokenBindings(firstTokenSelector, secondTokenSelector) {
+    const firstToken = this.findDetailedBySelector(firstTokenSelector);
+    const secondToken = this.findDetailedBySelector(secondTokenSelector);
+
+    if (!firstToken?.id || !secondToken?.id) {
+      throw new Error("Both tokens must exist.");
+    }
+    if (firstToken.id === secondToken.id) {
+      throw new Error("Choose two different tokens to swap.");
+    }
+
+    if (!this._isV2Schema()) {
+      const firstBotId = firstToken.used_by_bot_id || null;
+      const secondBotId = secondToken.used_by_bot_id || null;
+
+      if (!firstBotId && !secondBotId) {
+        throw new Error("Both tokens are unassigned. Nothing to swap.");
+      }
+
+      return SQLiteService.transaction(() => {
+        if (firstBotId && secondBotId) {
+          SQLiteService.run(
+            `UPDATE tokens
+             SET used_by_bot_id = NULL,
+                 subscription_id = NULL,
+                 is_used = 0,
+                 is_valid = 1,
+                 status = 'available',
+                 last_validated_at = datetime('now')
+             WHERE id = ?`,
+            [firstToken.id],
+          );
+          SQLiteService.run(
+            `UPDATE tokens
+             SET used_by_bot_id = ?,
+                 subscription_id = ?,
+                 status = 'assigned',
+                 is_used = 1,
+                 is_valid = 1,
+                 last_validated_at = datetime('now')
+             WHERE id = ?`,
+            [
+              firstBotId,
+              this.findSubscriptionIdByBotId(firstBotId),
+              secondToken.id,
+            ],
+          );
+          SQLiteService.run(
+            `UPDATE tokens
+             SET used_by_bot_id = ?,
+                 subscription_id = ?,
+                 status = 'assigned',
+                 is_used = 1,
+                 is_valid = 1,
+                 last_validated_at = datetime('now')
+             WHERE id = ?`,
+            [
+              secondBotId,
+              this.findSubscriptionIdByBotId(secondBotId),
+              firstToken.id,
+            ],
+          );
+        } else if (firstBotId) {
+          SQLiteService.run(
+            `UPDATE tokens
+             SET used_by_bot_id = NULL,
+                 subscription_id = NULL,
+                 is_used = 0,
+                 is_valid = 1,
+                 status = 'available',
+                 last_validated_at = datetime('now')
+             WHERE id = ?`,
+            [firstToken.id],
+          );
+          SQLiteService.run(
+            `UPDATE tokens
+             SET used_by_bot_id = ?,
+                 subscription_id = ?,
+                 status = 'assigned',
+                 is_used = 1,
+                 is_valid = 1,
+                 last_validated_at = datetime('now')
+             WHERE id = ?`,
+            [
+              firstBotId,
+              this.findSubscriptionIdByBotId(firstBotId),
+              secondToken.id,
+            ],
+          );
+          SQLiteService.run(
+            `UPDATE tokens
+             SET used_by_bot_id = NULL,
+                 subscription_id = NULL,
+                 status = 'available',
+                 is_used = 0,
+                 is_valid = 1,
+                 last_validated_at = datetime('now')
+             WHERE id = ?`,
+            [firstToken.id],
+          );
+        } else {
+          SQLiteService.run(
+            `UPDATE tokens
+             SET used_by_bot_id = NULL,
+                 subscription_id = NULL,
+                 is_used = 0,
+                 is_valid = 1,
+                 status = 'available',
+                 last_validated_at = datetime('now')
+             WHERE id = ?`,
+            [secondToken.id],
+          );
+          SQLiteService.run(
+            `UPDATE tokens
+             SET used_by_bot_id = ?,
+                 subscription_id = ?,
+                 status = 'assigned',
+                 is_used = 1,
+                 is_valid = 1,
+                 last_validated_at = datetime('now')
+             WHERE id = ?`,
+            [
+              secondBotId,
+              this.findSubscriptionIdByBotId(secondBotId),
+              firstToken.id,
+            ],
+          );
+          SQLiteService.run(
+            `UPDATE tokens
+             SET used_by_bot_id = NULL,
+                 subscription_id = NULL,
+                 status = 'available',
+                 is_used = 0,
+                 is_valid = 1,
+                 last_validated_at = datetime('now')
+             WHERE id = ?`,
+            [secondToken.id],
+          );
+        }
+
+        return {
+          firstToken: this.findDetailedBySelector(firstToken.id),
+          secondToken: this.findDetailedBySelector(secondToken.id),
+          affectedBotIds: [firstBotId, secondBotId].filter(Boolean),
+        };
+      });
+    }
+
+    const firstBot = this._resolveBotByTokenId(firstToken.id);
+    const secondBot = this._resolveBotByTokenId(secondToken.id);
+
+    if (!firstBot?.id && !secondBot?.id) {
+      throw new Error("Both tokens are unassigned. Nothing to swap.");
+    }
+
+    return SQLiteService.transaction(() => {
+      if (firstBot?.id && secondBot?.id) {
+        SQLiteService.run(
+          `UPDATE bots
+           SET token_id = CASE
+             WHEN id = ? THEN ?
+             WHEN id = ? THEN ?
+           END,
+           updated_at = datetime('now')
+           WHERE id IN (?, ?)`,
+          [
+            firstBot.id,
+            secondToken.id,
+            secondBot.id,
+            firstToken.id,
+            firstBot.id,
+            secondBot.id,
+          ],
+        );
+        SQLiteService.run(
+          `UPDATE tokens
+           SET state = 'assigned',
+               last_validated_at = datetime('now')
+           WHERE id IN (?, ?)`,
+          [firstToken.id, secondToken.id],
+        );
+      } else if (firstBot?.id) {
+        SQLiteService.run(
+          `UPDATE bots
+           SET token_id = ?,
+               updated_at = datetime('now')
+           WHERE id = ?`,
+          [secondToken.id, firstBot.id],
+        );
+        SQLiteService.run(
+          `UPDATE tokens
+           SET state = 'available',
+               last_validated_at = datetime('now')
+           WHERE id = ?`,
+          [firstToken.id],
+        );
+        SQLiteService.run(
+          `UPDATE tokens
+           SET state = 'assigned',
+               last_validated_at = datetime('now')
+           WHERE id = ?`,
+          [secondToken.id],
+        );
+      } else {
+        SQLiteService.run(
+          `UPDATE bots
+           SET token_id = ?,
+               updated_at = datetime('now')
+           WHERE id = ?`,
+          [firstToken.id, secondBot.id],
+        );
+        SQLiteService.run(
+          `UPDATE tokens
+           SET state = 'assigned',
+               last_validated_at = datetime('now')
+           WHERE id = ?`,
+          [firstToken.id],
+        );
+        SQLiteService.run(
+          `UPDATE tokens
+           SET state = 'available',
+               last_validated_at = datetime('now')
+           WHERE id = ?`,
+          [secondToken.id],
+        );
+      }
+
+      return {
+        firstToken: this.findDetailedBySelector(firstToken.id),
+        secondToken: this.findDetailedBySelector(secondToken.id),
+        affectedBotIds: [
+          firstBot?.discord_client_id || null,
+          secondBot?.discord_client_id || null,
+        ].filter(Boolean),
+      };
+    });
+  }
+
   _isV2Schema() {
     if (!SQLiteService.initialized || !SQLiteService.tableExists("tokens")) {
       return false;
@@ -980,12 +1546,61 @@ export class TokenRepository {
     );
   }
 
+  _resolveBotByTokenId(tokenId) {
+    if (this._isV2Schema()) {
+      return (
+        SQLiteService.get(
+          `SELECT id, token_id, subscription_id, discord_client_id
+           FROM bots
+           WHERE token_id = ?`,
+          [tokenId],
+        ) || null
+      );
+    }
+
+    return (
+      SQLiteService.get(
+        `SELECT
+          bot_id AS id,
+          token_id,
+          subscription_id,
+          bot_id AS discord_client_id
+         FROM bots
+         WHERE bot_id = (
+           SELECT used_by_bot_id
+           FROM tokens
+           WHERE id = ?
+         )`,
+        [tokenId],
+      ) || null
+    );
+  }
+
   _resolveTokenRow(tokenIdOrClientId) {
-    const sql =
-      typeof tokenIdOrClientId === "number"
-        ? "SELECT id, client_id FROM tokens WHERE id = ?"
-        : "SELECT id, client_id FROM tokens WHERE client_id = ?";
-    return SQLiteService.get(sql, [tokenIdOrClientId]) || null;
+    const normalized =
+      typeof tokenIdOrClientId === "string" ? tokenIdOrClientId.trim() : tokenIdOrClientId;
+    const numericId =
+      typeof normalized === "number" || /^\d+$/.test(String(normalized || ""))
+        ? Number(normalized)
+        : null;
+
+    if (numericId != null) {
+      const byId =
+        SQLiteService.get(
+          "SELECT id, client_id FROM tokens WHERE id = ?",
+          [numericId],
+        ) || null;
+      if (byId) {
+        return byId;
+      }
+    }
+
+    return (
+      SQLiteService.get(
+        "SELECT id, client_id FROM tokens WHERE client_id = ?",
+        [normalized],
+      ) || null
+    );
   }
 
   _splitEncryptedEnvelope(encryptedToken) {
