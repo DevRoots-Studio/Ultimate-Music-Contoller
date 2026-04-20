@@ -1,35 +1,19 @@
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
 import SQLiteService from "../SQLiteService.js";
 import logger from "../../utils/logger.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
 export class SystemSettingsRepository {
-  constructor(options = {}) {
-    this.legacyConfigPath =
-      options.legacyConfigPath ||
-      path.resolve(__dirname, "../../../../database/data/config.json");
-  }
-
   bootstrapFromLegacy(defaults = {}) {
     if (!SQLiteService.initialized) {
       return;
     }
 
-    const legacyConfig = this._readLegacyConfig();
-
     this._ensureSetting(
       "system.owner_ids",
-      this._serializeArray(
-        legacyConfig?.owners || defaults.ownerIds || [],
-      ),
+      this._serializeArray(defaults.ownerIds || []),
     );
     this._ensureSetting(
       "ui.embed_color",
-      legacyConfig?.color || defaults.embedColor || "#2b2d31",
+      defaults.embedColor || "#2b2d31",
     );
 
     const ramadanSetting =
@@ -112,23 +96,6 @@ export class SystemSettingsRepository {
   _ensureSetting(key, value) {
     if (this.getString(key) == null && value != null) {
       this.setString(key, value);
-    }
-  }
-
-  _readLegacyConfig() {
-    try {
-      if (!fs.existsSync(this.legacyConfigPath)) {
-        return null;
-      }
-
-      const raw = fs.readFileSync(this.legacyConfigPath, "utf8");
-      return JSON.parse(raw);
-    } catch (error) {
-      logger.warn(
-        "Failed to read legacy config snapshot for system settings bootstrap",
-        "SystemSettingsRepository",
-      );
-      return null;
     }
   }
 
