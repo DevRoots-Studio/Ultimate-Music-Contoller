@@ -211,60 +211,25 @@ export default async function (interaction, client) {
         isLicenseUsed = true;
         usageId = consumedLicense.usageId;
 
-        // 4. Link Bots & Mark Tokens as Used
-        for (let i = 0; i < botQuantity; i++) {
-          const stockToken =
-            await mainController.tokenManager.getAvailableToken();
-          if (!stockToken) {
-            // This shouldn't happen due to our pre-check, but safety first
-            if (i === 0) throw new Error("No tokens available in stock.");
-            break;
-          }
-
-          const botId = stockToken.client_id;
-          assignedBots.push(botId);
-
-          await mainController.subscriptionManager.addBotToSubscription(
-            sub.id,
-            botId,
+        // 4. Provision the requested bots through the shared orchestration path
+        assignedBots = await mainController.subscriptionBotService.provisionBots(
+          {
+            subscriptionId: sub.id,
+            quantity: botQuantity,
+            actorUserId: interaction.user.id,
+            ownerId,
             serverId,
-          );
-          await mainController.tokenManager.assignTokenToBot(
-            stockToken.id,
-            botId,
-          );
+          },
+        );
 
-          // 5. Initialize Profile components
-          await mainController.profileService.patchProfile(botId, {
-            name: `Music Bot ${botId.slice(-4)}`,
-            activity: "DevRoots Studio",
-          });
-
-          // 6. Start Bot
-          await mainController.subControllerManager.startBotInServer(
-            botId,
-            serverId,
-            sub,
-          );
-
-          // Log token usage
-          await mainController.auditManager.log({
-            category: "tokens",
-            action: "Bot Assigned to Subscription",
-            userId: ownerId,
-            botId: botId,
-            details: { subscriptionId: sub.id, serverId },
-          });
-        }
-
-        // 7. Notification
+        // 5. Notification
         await mainController.notificationService.notifyBotCreated(
           assignedBots[0], // Primary bot for notification
           interaction.user.id,
           consumedLicense.duration,
         );
 
-        // Audit Log: Success
+        // 6. Audit Log: Success
         await mainController.auditManager.log({
           category: "redeems",
           action: "Subscription Activated",
