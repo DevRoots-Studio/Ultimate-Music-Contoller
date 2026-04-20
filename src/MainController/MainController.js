@@ -17,6 +17,7 @@ import AuditManager from "./managers/AuditManager.js";
 import SQLiteService from "../shared/database/SQLiteService.js";
 import TokenStockService from "./services/TokenStockService.js";
 import NotificationService from "./services/NotificationService.js";
+import LicenseService from "./services/LicenseService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
 import LegacySecretSanitizer from "../shared/security/LegacySecretSanitizer.js";
 
@@ -31,6 +32,7 @@ export class MainController {
     this.sqliteService = SQLiteService;
     this.tokenStockService = null;
     this.notificationService = null;
+    this.licenseService = null;
 
     // Managers
     this.subscriptionManager = null;
@@ -197,6 +199,10 @@ export class MainController {
     // Notification Service
     this.notificationService = new NotificationService(this);
     await this.notificationService.initialize(this.client);
+
+    // License Service
+    this.licenseService = new LicenseService(this);
+    await this.licenseService.initialize();
 
     // Token Stock Service (new)
     this.tokenStockService = new TokenStockService(this);

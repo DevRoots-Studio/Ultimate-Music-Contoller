@@ -144,13 +144,20 @@ export class LicenseManager {
         if (license.used_count >= license.max_uses)
           throw new Error("This license code has reached its usage limit.");
 
-        // Check if user already used this code
-        const alreadyUsed = SQLiteService.get(
-          "SELECT * FROM license_usage WHERE code = ? AND user_id = ?",
-          [code, userId],
-        );
-        if (alreadyUsed)
-          throw new Error("You have already used this license code.");
+        if (userId) {
+          const alreadyUsed = SQLiteService.get(
+            `SELECT id
+             FROM license_usage
+             WHERE code = ?
+               AND COALESCE(beneficiary_user_id, user_id) = ?`,
+            [code, userId],
+          );
+          if (alreadyUsed) {
+            throw new Error(
+              "This license code has already been used by this subscription owner.",
+            );
+          }
+        }
 
         return {
           valid: true,
@@ -163,6 +170,11 @@ export class LicenseManager {
       const licenses = (await DatabaseService.get("codes", "list")) || [];
       const license = licenses.find((l) => l.code === code);
       if (!license) throw new Error("Invalid license code.");
+      if (userId && license.usedBy?.includes(userId)) {
+        throw new Error(
+          "This license code has already been used by this subscription owner.",
+        );
+      }
 
       return {
         valid: true,
@@ -182,89 +194,17 @@ export class LicenseManager {
   async validateAndUseLicense(code, userId, subscriptionId = null) {
     try {
       if (SQLiteService.initialized) {
-        const license = SQLiteService.get(
-          "SELECT * FROM license_codes WHERE code = ?",
-          [code],
-        );
-        if (!license) throw new Error("Invalid license code.");
+        const operation = subscriptionId
+          ? "extend_subscription"
+          : "create_subscription";
 
-        if (license.status === CODE_STATUS.DISABLED)
-          throw new Error("This license code has been disabled.");
-        if (license.status === CODE_STATUS.EXPIRED)
-          throw new Error("This license code has expired.");
-        if (license.used_count >= license.max_uses)
-          throw new Error("This license code has reached its usage limit.");
-
-        // Check if user already used this code
-        const alreadyUsed = SQLiteService.get(
-          "SELECT * FROM license_usage WHERE code = ? AND user_id = ?",
-          [code, userId],
-        );
-        if (alreadyUsed)
-          throw new Error("You have already used this license code.");
-
-        // Mark as used
-        const newUsedCount = license.used_count + 1;
-        const newStatus =
-          newUsedCount >= license.max_uses
-            ? CODE_STATUS.USED
-            : CODE_STATUS.ACTIVE;
-
-        SQLiteService.run(
-          "UPDATE license_codes SET used_count = ?, status = ? WHERE code = ?",
-          [newUsedCount, newStatus, code],
-        );
-
-        if (subscriptionId) {
-          let timeExtensionMinutes = null;
-          try {
-            timeExtensionMinutes = Math.round(
-              durationToMinutes(license.duration),
-            );
-          } catch {
-            // ignore invalid duration
-          }
-          if (timeExtensionMinutes != null) {
-            try {
-              SQLiteService.run(
-                "INSERT INTO license_usage (code, user_id, subscription_id, redeemed_at, time_extension_minutes) VALUES (?, ?, ?, datetime('now'), ?)",
-                [code, userId, subscriptionId, timeExtensionMinutes],
-              );
-            } catch {
-              SQLiteService.run(
-                "INSERT INTO license_usage (code, user_id, subscription_id, redeemed_at) VALUES (?, ?, ?, datetime('now'))",
-                [code, userId, subscriptionId],
-              );
-            }
-          } else {
-            SQLiteService.run(
-              "INSERT INTO license_usage (code, user_id, subscription_id, redeemed_at) VALUES (?, ?, ?, datetime('now'))",
-              [code, userId, subscriptionId],
-            );
-          }
-        }
-
-        if (
-          newUsedCount >= license.max_uses &&
-          this.mainController.notificationService &&
-          license.created_by
-        ) {
-          this.mainController.notificationService
-            .notifyCodeExhausted(code, license.created_by)
-            .catch((err) =>
-              logger.debug(
-                `Notify code exhausted failed: ${err?.message}`,
-                "LicenseManager",
-              ),
-            );
-        }
-
-        return {
-          valid: true,
-          duration: license.duration,
-          maxBots: license.max_bots_per_use,
-          code: license.code,
-        };
+        return this.consumeLicenseUsage({
+          code,
+          actorUserId: userId,
+          beneficiaryUserId: userId,
+          subscriptionId,
+          operation,
+        });
       }
 
       // JSON Fallback
@@ -289,20 +229,123 @@ export class LicenseManager {
     }
   }
 
+  async consumeLicenseUsage({
+    code,
+    actorUserId,
+    beneficiaryUserId,
+    subscriptionId = null,
+    operation = "redeem",
+  }) {
+    if (!SQLiteService.initialized) {
+      return this.validateAndUseLicense(code, beneficiaryUserId, subscriptionId);
+    }
+
+    if (!subscriptionId) {
+      throw new Error("subscriptionId is required for license consumption.");
+    }
+
+    try {
+      const license = SQLiteService.get(
+        "SELECT * FROM license_codes WHERE code = ?",
+        [code],
+      );
+      if (!license) throw new Error("Invalid license code.");
+
+      await this.validateLicense(code, beneficiaryUserId);
+
+      const newUsedCount = license.used_count + 1;
+      const newStatus =
+        newUsedCount >= license.max_uses
+          ? CODE_STATUS.USED
+          : CODE_STATUS.ACTIVE;
+
+      let timeExtensionMinutes = null;
+      try {
+        timeExtensionMinutes = Math.round(durationToMinutes(license.duration));
+      } catch {
+        timeExtensionMinutes = null;
+      }
+
+      let usageId = null;
+
+      SQLiteService.transaction(() => {
+        SQLiteService.run(
+          "UPDATE license_codes SET used_count = ?, status = ? WHERE code = ?",
+          [newUsedCount, newStatus, code],
+        );
+
+        const result = SQLiteService.run(
+          `INSERT INTO license_usage (
+             code,
+             user_id,
+             subscription_id,
+             redeemed_at,
+             time_extension_minutes,
+             actor_user_id,
+             beneficiary_user_id,
+             operation
+           )
+           VALUES (?, ?, ?, datetime('now'), ?, ?, ?, ?)`,
+          [
+            code,
+            beneficiaryUserId,
+            subscriptionId,
+            timeExtensionMinutes,
+            actorUserId,
+            beneficiaryUserId,
+            operation,
+          ],
+        );
+
+        usageId = result.lastInsertRowid;
+      });
+
+      if (
+        newUsedCount >= license.max_uses &&
+        this.mainController.notificationService &&
+        license.created_by
+      ) {
+        this.mainController.notificationService
+          .notifyCodeExhausted(code, license.created_by)
+          .catch((err) =>
+            logger.debug(
+              `Notify code exhausted failed: ${err?.message}`,
+              "LicenseManager",
+            ),
+          );
+      }
+
+      return {
+        valid: true,
+        duration: license.duration,
+        maxBots: license.max_bots_per_use,
+        code: license.code,
+        usageId,
+      };
+    } catch (error) {
+      logger.error(`Validation failed: ${error.message}`, "LicenseManager");
+      throw error;
+    }
+  }
+
   /**
    * Revert license usage (rollback)
    */
   async revertLicenseUsage(code, userId) {
     try {
       if (SQLiteService.initialized) {
-        SQLiteService.run(
-          "UPDATE license_codes SET used_count = MAX(0, used_count - 1), status = 'active' WHERE code = ?",
-          [code],
-        );
-        SQLiteService.run(
-          "DELETE FROM license_usage WHERE code = ? AND user_id = ?",
+        const usage = SQLiteService.get(
+          `SELECT id
+           FROM license_usage
+           WHERE code = ?
+             AND COALESCE(beneficiary_user_id, user_id) = ?
+           ORDER BY redeemed_at DESC
+           LIMIT 1`,
           [code, userId],
         );
+        if (usage?.id) {
+          return this.revertUsageRecord(usage.id);
+        }
       } else {
         const licenses = (await DatabaseService.get("codes", "list")) || [];
         const license = licenses.find((l) => l.code === code);
@@ -315,8 +358,49 @@ export class LicenseManager {
         }
       }
       logger.info(`License usage reverted for ${code}`, "LicenseManager");
+      return true;
     } catch (error) {
       logger.error(`Failed to revert license ${code}`, "LicenseManager", error);
+      return false;
+    }
+  }
+
+  async revertUsageRecord(usageId) {
+    try {
+      if (!SQLiteService.initialized) return false;
+
+      const usage = SQLiteService.get(
+        "SELECT id, code FROM license_usage WHERE id = ?",
+        [usageId],
+      );
+      if (!usage) return false;
+
+      const license = SQLiteService.get(
+        "SELECT code, used_count, max_uses FROM license_codes WHERE code = ?",
+        [usage.code],
+      );
+      if (!license) return false;
+
+      const nextUsedCount = Math.max(0, license.used_count - 1);
+      const nextStatus =
+        nextUsedCount >= license.max_uses ? CODE_STATUS.USED : CODE_STATUS.ACTIVE;
+
+      SQLiteService.transaction(() => {
+        SQLiteService.run("DELETE FROM license_usage WHERE id = ?", [usageId]);
+        SQLiteService.run(
+          "UPDATE license_codes SET used_count = ?, status = ? WHERE code = ?",
+          [nextUsedCount, nextStatus, usage.code],
+        );
+      });
+
+      logger.info(
+        `License usage record reverted for ${usage.code} (#${usageId})`,
+        "LicenseManager",
+      );
+      return true;
+    } catch (error) {
+      logger.error("Failed to revert usage record", "LicenseManager", error);
+      return false;
     }
   }
 

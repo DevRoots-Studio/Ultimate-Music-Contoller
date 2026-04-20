@@ -31,9 +31,8 @@ export default async function (interaction, client) {
 
       try {
         // 1. Validate License (Without consuming it)
-        const license = await mainController.licenseManager.validateLicense(
+        const license = await mainController.licenseService.validateRedeemableCode(
           code,
-          interaction.user.id,
         );
 
         // 2. Check Token Stock
@@ -163,13 +162,15 @@ export default async function (interaction, client) {
       let sub = null;
       let assignedBots = [];
       let isLicenseUsed = false;
+      let usageId = null;
+      let consumedLicense = null;
 
       try {
-        // 1. Validate & Use License
+        // 1. Validate license for the beneficiary owner
         const licenseResult =
-          await mainController.licenseManager.validateLicense(
+          await mainController.licenseService.validateRedeemableCode(
             code,
-            interaction.user.id,
+            ownerId,
           );
 
         if (botQuantity > licenseResult.maxBots) {
@@ -189,22 +190,26 @@ export default async function (interaction, client) {
           );
         }
 
-        // 2. Actually redeem the license for the TARGET owner
-        const redeemResult =
-          await mainController.licenseManager.validateAndUseLicense(
-            code,
-            ownerId,
-          );
-        isLicenseUsed = true;
-
-        // 3. Setup Subscription
+        // 2. Create the subscription first so license usage is linked correctly
         sub =
           await mainController.subscriptionManager.createSubscriptionContainer(
             ownerId,
             serverId,
-            redeemResult.duration,
+            licenseResult.duration,
             botQuantity, // Use requested quantity
           );
+
+        // 3. Consume the license against the new subscription
+        consumedLicense =
+          await mainController.licenseService.consumeForCreate({
+            code,
+            actorUserId: interaction.user.id,
+            beneficiaryUserId: ownerId,
+            subscriptionId: sub.id,
+            maxBots: botQuantity,
+          });
+        isLicenseUsed = true;
+        usageId = consumedLicense.usageId;
 
         // 4. Link Bots & Mark Tokens as Used
         for (let i = 0; i < botQuantity; i++) {
@@ -256,7 +261,7 @@ export default async function (interaction, client) {
         await mainController.notificationService.notifyBotCreated(
           assignedBots[0], // Primary bot for notification
           interaction.user.id,
-          redeemResult.duration,
+          consumedLicense.duration,
         );
 
         // Audit Log: Success
@@ -267,9 +272,11 @@ export default async function (interaction, client) {
           serverId: serverId,
           details: {
             code,
-            duration: redeemResult.duration,
+            duration: consumedLicense.duration,
             botCount: assignedBots.length,
             botIds: assignedBots,
+            actorUserId: interaction.user.id,
+            beneficiaryUserId: ownerId,
           },
         });
 
@@ -281,7 +288,7 @@ export default async function (interaction, client) {
               `Your new subscription has been activated with **${assignedBots.length}/${licenseResult.maxBots}** bots!\n\n` +
                 `**Primary Bot ID:** \`${assignedBots[0]}\`\n` +
                 `**Owner:** <@${ownerId}>\n` +
-                `**Duration:** \`${redeemResult.duration}\`\n` +
+                `**Duration:** \`${consumedLicense.duration}\`\n` +
                 `**Server:** \`${serverId}\`\n\n` +
                 `You can manage all bots via the \`/dashboard\`.`,
             ),
@@ -334,13 +341,17 @@ export default async function (interaction, client) {
 
           // 3. Revert license usage
           if (isLicenseUsed) {
-            await mainController.licenseManager
-              .revertLicenseUsage(code, ownerId)
+            await mainController.licenseService
+              .rollbackConsumption({
+                usageId,
+                code,
+                beneficiaryUserId: ownerId,
+              })
               .catch((err) =>
                 logger.debug(
                   `Rollback revertLicense error: ${err.message}`,
-                  "redeemHandler",
-                ),
+                "redeemHandler",
+              ),
               );
           }
         } catch (rollbackError) {
@@ -355,10 +366,16 @@ export default async function (interaction, client) {
         await mainController.auditManager.log({
           category: "redeems",
           action: "Subscription Activation Failed (Rolled Back)",
-          userId: ownerId,
+          userId: interaction.user.id,
           serverId: serverId,
           status: "failed",
-          details: { code, error: error.message },
+          details: {
+            code,
+            error: error.message,
+            actorUserId: interaction.user.id,
+            beneficiaryUserId: ownerId,
+            usageId,
+          },
         });
 
         await interaction.editReply(
@@ -374,6 +391,8 @@ export default async function (interaction, client) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const code = customId.replace("select_redeem_extend_", "");
       const subId = interaction.values[0];
+      let usageId = null;
+      let beneficiaryUserId = interaction.user.id;
 
       try {
         // 1. Get license info
@@ -388,14 +407,17 @@ export default async function (interaction, client) {
         const sub =
           await mainController.subscriptionManager.getSubscription(subId);
         if (!sub) throw new Error("Subscription not found.");
+        beneficiaryUserId = sub.owner_id || sub.ownerId || interaction.user.id;
 
         // 3. Redeem
         const redeemResult =
-          await mainController.licenseManager.validateAndUseLicense(
+          await mainController.licenseService.consumeForExtend({
             code,
-            interaction.user.id,
-            sub.id,
-          );
+            actorUserId: interaction.user.id,
+            beneficiaryUserId,
+            subscriptionId: sub.id,
+          });
+        usageId = redeemResult.usageId;
 
         // 4. Extend & Upgrade
         await mainController.subscriptionManager.extendSubscription(
@@ -427,12 +449,27 @@ export default async function (interaction, client) {
         });
       } catch (error) {
         logger.error("Redeem extend failed", "redeemHandler", error);
+        if (usageId) {
+          await mainController.licenseService
+            .rollbackConsumption({
+              usageId,
+              code,
+              beneficiaryUserId,
+            })
+            .catch(() => {});
+        }
         await mainController.auditManager.log({
           category: "redeems",
           action: "Redeem extend failed",
           userId: interaction.user.id,
           status: "failed",
-          details: { code, subId, reason: error.message },
+          details: {
+            code,
+            subId,
+            reason: error.message,
+            usageId,
+            beneficiaryUserId,
+          },
         });
         if (mainController.notificationService) {
           mainController.notificationService
