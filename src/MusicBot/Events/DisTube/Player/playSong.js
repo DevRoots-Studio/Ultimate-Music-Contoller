@@ -1,11 +1,22 @@
 import updatePlayingMessage from "../../../Utils/PlayerUI.js";
 import logger from "../../../../shared/utils/logger.js";
 
+const STREAM_REFRESH_INTERVAL = 3 * 60 * 1000;
+
 export default {
   name: "playSong",
   type: "distube",
   execute: async (queue, song, bot) => {
     try {
+      if (!song._preserveStreamRecoveryState) {
+        song._streamRecoveryAttempts = 0;
+      }
+      delete song._preserveStreamRecoveryState;
+      song._lastKnownPlaybackSeconds = Math.max(
+        0,
+        Number(queue.currentTime || 0),
+      );
+
       // Update bot presence (returns to profile setting) and channel status (song name)
       bot._updatePresence();
       bot._updateChannelStatus(song.name, queue.textChannel);
@@ -52,10 +63,6 @@ export default {
             global._streamMonitors = {};
           }
 
-          // YouTube URLs typically expire after 5-15 minutes
-          // Refresh every 3 minutes to ensure they stay valid
-          const REFRESH_INTERVAL = 3 * 60 * 1000; // 3 minutes
-
           const setupRefreshMonitor = () => {
             const timer = setTimeout(async () => {
               try {
@@ -69,6 +76,11 @@ export default {
                   delete global._streamMonitors[monitoringKey];
                   return;
                 }
+
+                currentSong._lastKnownPlaybackSeconds = Math.max(
+                  0,
+                  Number(queue.currentTime || currentSong._lastKnownPlaybackSeconds || 0),
+                );
 
                 logger.debug(
                   `[Stream Monitor] Proactively refreshing stream URL for "${song.name}"...`,
@@ -85,7 +97,7 @@ export default {
                   const newUrl = await youtubePlugin.refreshStreamURL(song);
                   if (newUrl) {
                     logger.success(
-                      `[Stream Monitor] Refreshed stream URL for "${song.name}" (prevents mid-stream expiry)`,
+                      `[Stream Monitor] Refreshed stream URL for "${song.name}" via ${song._lastStreamExtractor || "unknown"} at ${currentSong._lastKnownPlaybackSeconds}s`,
                       "stream-monitor",
                     );
                   }
@@ -101,14 +113,14 @@ export default {
                 // Try again next interval
                 setupRefreshMonitor();
               }
-            }, REFRESH_INTERVAL);
+            }, STREAM_REFRESH_INTERVAL);
 
             global._streamMonitors[monitoringKey] = timer;
           };
 
           setupRefreshMonitor();
           logger.debug(
-            `[Stream Monitor] Started monitoring "${song.name}" (3-min refresh interval)`,
+            `[Stream Monitor] Started monitoring "${song.name}" (${STREAM_REFRESH_INTERVAL}ms refresh interval)`,
             "stream-monitor",
           );
         } catch (monitorError) {

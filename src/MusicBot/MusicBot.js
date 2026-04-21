@@ -33,6 +33,8 @@ export class MusicBot {
     this.loggerPrefix = `MusicBot[${config.botId}]`;
     this._rejoinTimer = null;
     this._isRejoining = false;
+    this._tempChannelEmptyTimers = new Map();
+    this._tempChannelEmptyDebounceMs = 1500;
   }
 
   /**
@@ -127,6 +129,10 @@ export class MusicBot {
       if (this.client) {
         this.client.destroy();
       }
+      for (const timer of this._tempChannelEmptyTimers.values()) {
+        clearTimeout(timer);
+      }
+      this._tempChannelEmptyTimers.clear();
       this.isReady = false;
       logger.success("Bot shut down successfully", this.loggerPrefix);
     } catch (error) {
@@ -1033,38 +1039,93 @@ export class MusicBot {
   async _checkAndReturnFromTemp(channel) {
     if (!channel || !channel.members) return;
 
+    const channelId = channel.id;
+
     // Count non-bot members
     const humanCount = channel.members.filter((m) => !m.user.bot).size;
 
-    // If no humans left, return to permanent channel
-    if (humanCount === 0) {
+    if (humanCount > 0) {
+      const existingTimer = this._tempChannelEmptyTimers.get(channelId);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        this._tempChannelEmptyTimers.delete(channelId);
+      }
+      return;
+    }
+
+    const existingTimer = this._tempChannelEmptyTimers.get(channelId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+    }
+
+    logger.debug(
+      `Temp channel ${channelId} is empty. Debouncing auto-return before stopping playback.`,
+      this.loggerPrefix,
+    );
+
+    const timer = setTimeout(async () => {
+      this._tempChannelEmptyTimers.delete(channelId);
+
+      if (this.config.profile.tempChannelId !== channelId) {
+        logger.debug(
+          `Skipping temp channel auto-return for ${channelId}; assignment already changed.`,
+          this.loggerPrefix,
+        );
+        return;
+      }
+
+      let refreshedChannel = null;
+      try {
+        refreshedChannel = await this.client.channels.fetch(channelId);
+      } catch (error) {
+        logger.debug(
+          `Failed to refetch temp channel ${channelId}: ${error.message}`,
+          this.loggerPrefix,
+        );
+        return;
+      }
+
+      if (!refreshedChannel?.isVoiceBased?.() || !refreshedChannel.members) {
+        return;
+      }
+
+      const refreshedHumanCount = refreshedChannel.members.filter(
+        (member) => !member.user.bot,
+      ).size;
+      if (refreshedHumanCount > 0) {
+        logger.debug(
+          `Humans rejoined temp channel ${channelId} during debounce. Keeping playback active.`,
+          this.loggerPrefix,
+        );
+        return;
+      }
+
       const permChannelId = this.config.profile.permChannelId;
       logger.info(
-        `Temp channel ${channel.id} is empty. Returning to permanent channel: ${permChannelId || "None"}`,
+        `Temp channel ${channelId} remained empty after debounce. Stopping playback and returning to permanent channel: ${permChannelId || "None"}`,
         this.loggerPrefix,
       );
 
-      // 1. Clear temp channel state (DB + Memory)
       await this._syncTempChannelState(null);
 
-      // 2. Stop playback
       try {
-        const queue = this.distube.getQueue(channel.guild.id);
+        const queue = this.distube.getQueue(refreshedChannel.guild.id);
         if (queue) {
+          logger.info(
+            `Stopping queue because temporary channel ${channelId} remained empty after confirmation.`,
+            this.loggerPrefix,
+          );
           await queue.stop();
         }
       } catch (err) {
         logger.debug(`Failed to stop queue: ${err.message}`, this.loggerPrefix);
       }
 
-      // 3. Join permanent channel if available
       if (permChannelId) {
-        // Use a small delay to ensure states are updated
         setTimeout(() => this._rejoinTargetChannel(permChannelId), 1500);
       } else {
-        // Just leave if no permanent channel
         await this.distube.voices
-          .leave(channel.guild)
+          .leave(refreshedChannel.guild)
           .catch((err) =>
             logger.debug(
               `Failed to leave voice: ${err.message}`,
@@ -1072,7 +1133,9 @@ export class MusicBot {
             ),
           );
       }
-    }
+    }, this._tempChannelEmptyDebounceMs);
+
+    this._tempChannelEmptyTimers.set(channelId, timer);
   }
 }
 

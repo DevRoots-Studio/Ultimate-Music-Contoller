@@ -29,6 +29,26 @@ const STREAMING_ATTEMPTS = [
 ];
 const MAX_SEARCH_CANDIDATES = 5;
 
+function cacheResolvedStreamUrl(song, streamUrl, extractorLabel) {
+  if (!song || typeof streamUrl !== "string" || !streamUrl.startsWith("http")) {
+    return streamUrl;
+  }
+
+  if (!song.stream) {
+    song.stream = { playFromSource: true };
+  }
+
+  if (song.stream?.playFromSource) {
+    song.stream.url = streamUrl;
+  }
+
+  song._streamUrlBackup = streamUrl;
+  song._lastStreamUrlTime = Date.now();
+  song._lastStreamRefreshAt = Date.now();
+  song._lastStreamExtractor = extractorLabel;
+  return streamUrl;
+}
+
 function formatSearchQuery(query) {
   if (typeof query !== "string") return JSON.stringify(query);
   const compactQuery = query.replace(/\s+/g, " ").trim();
@@ -141,10 +161,7 @@ class YoutubePlugin extends ExtractorPlugin {
           `Resolved stream URL for ${videoId} via yt-dlp format ${info.format_id ?? "unknown"}.`,
           SEARCH_LOG_MODULE,
         );
-        // Add retry capability by caching the original URL
-        song._streamUrlBackup = info.url;
-        song._lastStreamUrlTime = Date.now();
-        return info.url;
+        return cacheResolvedStreamUrl(song, info.url, "yt-dlp");
       }
     } catch (error) {
       logger.warn(
@@ -175,10 +192,11 @@ class YoutubePlugin extends ExtractorPlugin {
             `Resolved stream URL for ${videoId} via ${attempt.label} using itag ${format.itag}.`,
             SEARCH_LOG_MODULE,
           );
-          // Add retry capability by caching the original URL
-          song._streamUrlBackup = streamUrl;
-          song._lastStreamUrlTime = Date.now();
-          return streamUrl;
+          return cacheResolvedStreamUrl(
+            song,
+            streamUrl,
+            `youtubei.js:${attempt.label}`,
+          );
         }
 
         logger.debug(
@@ -192,6 +210,14 @@ class YoutubePlugin extends ExtractorPlugin {
           SEARCH_LOG_MODULE,
         );
       }
+    }
+
+    if (lastError) {
+      logger.warn(
+        `[youtubei.js] Stream resolution failed for ${videoId} after all playback attempts.`,
+        SEARCH_LOG_MODULE,
+        lastError,
+      );
     }
 
     throw lastError || new DisTubeError("No suitable audio format found");
@@ -226,9 +252,7 @@ class YoutubePlugin extends ExtractorPlugin {
             `[Stream Refresh] Successfully refreshed URL for ${videoId} via yt-dlp`,
             SEARCH_LOG_MODULE,
           );
-          song._streamUrlBackup = info.url;
-          song._lastStreamUrlTime = Date.now();
-          return info.url;
+          return cacheResolvedStreamUrl(song, info.url, "yt-dlp");
         }
       } catch (error) {
         logger.debug(
@@ -251,15 +275,24 @@ class YoutubePlugin extends ExtractorPlugin {
               `[Stream Refresh] Successfully refreshed URL for ${videoId} via ${attempt.label}`,
               SEARCH_LOG_MODULE,
             );
-            song._streamUrlBackup = streamUrl;
-            song._lastStreamUrlTime = Date.now();
-            return streamUrl;
+            return cacheResolvedStreamUrl(
+              song,
+              streamUrl,
+              `youtubei.js:${attempt.label}`,
+            );
           }
         } catch (error) {
           logger.debug(
             `[Stream Refresh] Attempt ${attempt.label} failed for ${videoId}: ${error.message}`,
             SEARCH_LOG_MODULE,
           );
+          if (attempt.label === STREAMING_ATTEMPTS.at(-1)?.label) {
+            logger.warn(
+              `[youtubei.js] Stream refresh failed for ${videoId} during ${attempt.label}.`,
+              SEARCH_LOG_MODULE,
+              error,
+            );
+          }
         }
       }
     } catch (error) {
