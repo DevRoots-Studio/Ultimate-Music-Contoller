@@ -1,4 +1,5 @@
 import { PermissionsBitField } from "discord.js";
+import { emojiLine } from "../Utils/emoji.js";
 
 export default {
   name: "come",
@@ -22,7 +23,12 @@ export default {
       !permissions.has(PermissionsBitField.Flags.Speak)
     ) {
       return message.reply(
-        "❌ | I need permissions to join and speak in your voice channel!",
+        emojiLine(
+          bot,
+          "common.error",
+          "❌",
+          "I need permissions to join and speak in your voice channel!",
+        ),
       );
     }
 
@@ -32,7 +38,9 @@ export default {
     // Get all bots for this server
     const serverBots = bot.config.manager.getBotsForServer(serverId);
     if (!serverBots || serverBots.length === 0) {
-      return message.reply("❌ | No bots available in this server!");
+      return message.reply(
+        emojiLine(bot, "common.error", "❌", "No bots available in this server!"),
+      );
     }
 
     // Check if ANY bot is already in the user's channel (perm, or temp only if actually in that channel)
@@ -66,7 +74,12 @@ export default {
 
     if (botAlreadyInChannel) {
       return message.reply(
-        `❌ | There is already a bot (**${botAlreadyInChannel.client.user.username}**) assigned to your channel!`,
+        emojiLine(
+          bot,
+          "common.error",
+          "❌",
+          `There is already a bot (**${botAlreadyInChannel.client.user.username}**) assigned to your channel!`,
+        ),
       );
     }
 
@@ -128,7 +141,12 @@ export default {
 
     if (!selectedBot) {
       return message.reply(
-        "❌ | No available bots right now. All bots are busy in their channels!",
+        emojiLine(
+          bot,
+          "common.error",
+          "❌",
+          "No available bots right now. All bots are busy in their channels!",
+        ),
       );
     }
 
@@ -139,7 +157,14 @@ export default {
         await selectedBot.client.channels.fetch(userChannelId);
 
       if (!targetChannel || !targetChannel.isVoiceBased()) {
-        return message.reply("❌ | Failed to access the voice channel!");
+        return message.reply(
+          emojiLine(
+            bot,
+            "common.error",
+            "❌",
+            "Failed to access the voice channel!",
+          ),
+        );
       }
 
       // CRITICAL: Set tempChannelId BEFORE joining so voiceStateUpdate sees it
@@ -164,12 +189,22 @@ export default {
       }
 
       message.reply(
-        `✅ | **${selectedBot.client.user.username}** has joined your voice channel!`,
+        emojiLine(
+          selectedBot,
+          "common.success",
+          "✅",
+          `**${selectedBot.client.user.username}** has joined your voice channel!`,
+        ),
       );
     } catch (error) {
       console.error("Error joining voice channel:", error);
       message.reply(
-        `❌ | Failed to join voice channel: ${error.message || "Unknown error"}`,
+        emojiLine(
+          bot,
+          "common.error",
+          "❌",
+          `Failed to join voice channel: ${error.message || "Unknown error"}`,
+        ),
       );
     }
   },

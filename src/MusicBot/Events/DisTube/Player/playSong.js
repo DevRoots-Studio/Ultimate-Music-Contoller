@@ -8,6 +8,7 @@ export default {
   type: "distube",
   execute: async (queue, song, bot) => {
     try {
+      queue._musicBot = bot;
       if (!song._preserveStreamRecoveryState) {
         song._streamRecoveryAttempts = 0;
       }

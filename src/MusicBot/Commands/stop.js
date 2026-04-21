@@ -1,3 +1,5 @@
+import { emojiLine } from "../Utils/emoji.js";
+
 export default {
   name: "stop",
   aliases: ["dc", "disconnect", "توقف", "انهي", "مسح"],
@@ -15,12 +17,21 @@ export default {
       //   voiceConnection.leave();
       //   return message.reply("👋 | Disconnected!");
       // }
-      return await message.reply("❌ | There is nothing playing!");
+      return await message.reply(
+        emojiLine(bot, "common.error", "❌", "There is nothing playing!"),
+      );
     }
 
     queue.stop();
     // optionally leave:
     // bot.distube.voices.leave(message);
-    await message.reply("🛑 | Stopped the music and cleared the queue!");
+    await message.reply(
+      emojiLine(
+        bot,
+        "player.stop",
+        "🛑",
+        "Stopped the music and cleared the queue!",
+      ),
+    );
   },
 };

@@ -1,3 +1,5 @@
+import { emojiLine } from "../Utils/emoji.js";
+
 export default {
   name: "pause",
   aliases: ["وقف"],
@@ -6,10 +8,18 @@ export default {
     if (args.length > 0) return;
 
     const queue = bot.distube.getQueue(message);
-    if (!queue) return message.reply("❌ | There is nothing in the queue!");
-    if (queue.paused) return message.reply("❌ | The music is already paused!");
+    if (!queue) {
+      return message.reply(
+        emojiLine(bot, "common.error", "❌", "There is nothing in the queue!"),
+      );
+    }
+    if (queue.paused) {
+      return message.reply(
+        emojiLine(bot, "common.error", "❌", "The music is already paused!"),
+      );
+    }
 
     queue.pause();
-    message.reply("⏸️ | Paused the music.");
+    message.reply(emojiLine(bot, "player.pause", "⏸️", "Paused the music."));
   },
 };

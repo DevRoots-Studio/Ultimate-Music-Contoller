@@ -1,3 +1,5 @@
+import { emojiLine } from "../Utils/emoji.js";
+
 export default {
   name: "leave",
   aliases: ["اطلع"],
@@ -19,7 +21,9 @@ export default {
     // Get all bots for this server
     const serverBots = bot.config.manager.getBotsForServer(serverId);
     if (!serverBots || serverBots.length === 0) {
-      return message.reply("❌ | No bots available in this server!");
+      return message.reply(
+        emojiLine(bot, "common.error", "❌", "No bots available in this server!"),
+      );
     }
 
     // Find the bot assigned to THIS channel as a temp bot
@@ -29,7 +33,12 @@ export default {
 
     if (!targetBot) {
       return message.reply(
-        "❌ | There is no temporary music bot assigned to your channel!",
+        emojiLine(
+          bot,
+          "common.error",
+          "❌",
+          "There is no temporary music bot assigned to your channel!",
+        ),
       );
     }
 
@@ -68,27 +77,52 @@ export default {
             await targetBot.ensureGuildVoiceReadyForJoin(message.guild);
             await targetBot.distube.voices.join(permChannel);
             message.reply(
-              `✅ | **${targetBot.client.user.username}** has returned to its permanent channel!`,
+              emojiLine(
+                targetBot,
+                "common.success",
+                "✅",
+                `**${targetBot.client.user.username}** has returned to its permanent channel!`,
+              ),
             );
           } else {
             message.reply(
-              `✅ | **${targetBot.client.user.username}** has left the voice channel!`,
+              emojiLine(
+                targetBot,
+                "common.success",
+                "✅",
+                `**${targetBot.client.user.username}** has left the voice channel!`,
+              ),
             );
           }
         } catch (error) {
           message.reply(
-            `✅ | **${targetBot.client.user.username}** has left the voice channel!`,
+            emojiLine(
+              targetBot,
+              "common.success",
+              "✅",
+              `**${targetBot.client.user.username}** has left the voice channel!`,
+            ),
           );
         }
       } else {
         message.reply(
-          `✅ | **${targetBot.client.user.username}** has left the voice channel!`,
+          emojiLine(
+            targetBot,
+            "common.success",
+            "✅",
+            `**${targetBot.client.user.username}** has left the voice channel!`,
+          ),
         );
       }
     } catch (error) {
       console.error("Error leaving voice channel:", error);
       message.reply(
-        `❌ | Failed to make the bot leave: ${error.message || "Unknown error"}`,
+        emojiLine(
+          bot,
+          "common.error",
+          "❌",
+          `Failed to make the bot leave: ${error.message || "Unknown error"}`,
+        ),
       );
     }
   },

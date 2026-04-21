@@ -520,7 +520,9 @@ export class MusicBot {
           message.author.id !== this.config.ownerId &&
           this.config.subscription.ownerId !== message.author.id
         ) {
-          return message.reply("❌ This command is for the bot owner only.");
+          return message.reply(
+            `${this.getEmoji("common.error", "❌")} This command is for the bot owner only.`,
+          );
         }
 
         if (scope === "voice") {
@@ -537,8 +539,9 @@ export class MusicBot {
               reason,
               botId: this.config.botId,
             });
-            return;
-            return message.reply(`❌ | ${reason}`);
+            return message.reply(
+              `${this.getEmoji("common.error", "❌")} | ${reason}`,
+            );
           }
           if (myChannelId && myChannelId !== userVoiceChannel.id) {
             const reason = "User is in a different voice channel.";
@@ -550,7 +553,9 @@ export class MusicBot {
               reason,
               botId: this.config.botId,
             });
-            return message.reply(`❌ | ${reason}`);
+            return message.reply(
+              `${this.getEmoji("common.error", "❌")} | ${reason}`,
+            );
           }
         }
 
@@ -561,7 +566,9 @@ export class MusicBot {
           this.loggerPrefix,
           error,
         );
-        message.reply("❌ An error occurred while executing that command.");
+        message.reply(
+          `${this.getEmoji("common.error", "❌")} An error occurred while executing that command.`,
+        );
       }
     });
 
@@ -588,7 +595,7 @@ export class MusicBot {
               botId: this.config.botId,
             });
             return interaction.reply({
-              content: `❌ | ${reason}`,
+              content: `${this.getEmoji("common.error", "❌")} | ${reason}`,
               ephemeral: true,
             });
           }

@@ -1,3 +1,5 @@
+import { emojiLine } from "../Utils/emoji.js";
+
 export default {
   name: "resume",
   aliases: ["unpause", "استئناف", "استمر", "كمل"],
@@ -6,10 +8,20 @@ export default {
     if (args.length > 0) return;
 
     const queue = bot.distube.getQueue(message);
-    if (!queue) return message.reply("❌ | There is nothing in the queue!");
-    if (!queue.paused) return message.reply("❌ | The music is not paused!");
+    if (!queue) {
+      return message.reply(
+        emojiLine(bot, "common.error", "❌", "There is nothing in the queue!"),
+      );
+    }
+    if (!queue.paused) {
+      return message.reply(
+        emojiLine(bot, "common.error", "❌", "The music is not paused!"),
+      );
+    }
 
     queue.resume();
-    await message.reply("▶️ | Resumed the music.");
+    await message.reply(
+      emojiLine(bot, "player.play", "▶️", "Resumed the music."),
+    );
   },
 };

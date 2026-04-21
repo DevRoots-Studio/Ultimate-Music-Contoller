@@ -9,6 +9,7 @@ import {
   Colors,
   MessageFlags,
 } from "discord.js";
+import { emojiText } from "../Utils/emoji.js";
 
 export default {
   name: "nowplaying",
@@ -18,14 +19,20 @@ export default {
     if (args.length > 0) return;
 
     const queue = bot.distube.getQueue(message);
-    if (!queue) return await message.reply("❌ | There is nothing playing!");
+    if (!queue) {
+      return await message.reply(
+        `${emojiText(bot, "common.error", "❌")} | There is nothing playing!`,
+      );
+    }
 
     const song = queue.songs[0];
 
     const container = new ContainerBuilder()
       .setAccentColor(Colors.Blue)
       .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(`## 🎵 ${song.name}`),
+        new TextDisplayBuilder().setContent(
+          `## ${emojiText(bot, "player.now_playing", "🎵")} ${song.name}`,
+        ),
       )
       .addMediaGalleryComponents(
         new MediaGalleryBuilder().addItems({
@@ -34,16 +41,16 @@ export default {
       )
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
-          `👤 **Requested by:** ${song.user}\n` +
-            `⏱️ **Duration:** \`${queue.formattedCurrentTime} / ${song.formattedDuration}\`\n` +
-            `🔊 **Volume:** \`${queue.volume}%\`\n` +
-            `Repeat: \`${
+          `${emojiText(bot, "player.user", "👤")} **Requested by:** ${song.user}\n` +
+            `${emojiText(bot, "player.duration", "⏱️")} **Duration:** \`${queue.formattedCurrentTime} / ${song.formattedDuration}\`\n` +
+            `${emojiText(bot, "player.volume_up", "🔊")} **Volume:** \`${queue.volume}%\`\n` +
+            `${emojiText(bot, "player.loop_queue", "🔁")} Repeat: \`${
               queue.repeatMode
                 ? queue.repeatMode === 2
                   ? "Queue"
                   : "Song"
                 : "Off"
-            }\` | Autoplay: \`${queue.autoplay ? "On" : "Off"}\``,
+            }\` | ${emojiText(bot, "player.autoplay", "🤖")} Autoplay: \`${queue.autoplay ? "On" : "Off"}\``,
         ),
       );
     await message.reply({

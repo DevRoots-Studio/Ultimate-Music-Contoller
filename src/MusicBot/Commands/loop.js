@@ -1,3 +1,5 @@
+import { emojiLine } from "../Utils/emoji.js";
+
 export default {
   name: "loop",
   aliases: ["repeat", "lp", "تكرار", "عيد", "كرر"],
@@ -6,7 +8,11 @@ export default {
     if (args.length > 1) return;
 
     const queue = bot.distube.getQueue(message);
-    if (!queue) return await message.reply("❌ | There is nothing playing!");
+    if (!queue) {
+      return await message.reply(
+        emojiLine(bot, "common.error", "❌", "There is nothing playing!"),
+      );
+    }
 
     // 0: Disabled, 1: Song, 2: Queue
     let mode = null;
@@ -30,6 +36,13 @@ export default {
 
     mode = queue.setRepeatMode(mode);
     mode = mode ? (mode === 2 ? "Repeat Queue" : "Repeat Song") : "Off";
-    await message.reply(`🔁 | Set repeat mode to \`${mode}\``);
+    await message.reply(
+      emojiLine(
+        bot,
+        "player.loop_queue",
+        "🔁",
+        `Set repeat mode to \`${mode}\``,
+      ),
+    );
   },
 };

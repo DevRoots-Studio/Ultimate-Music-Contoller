@@ -1,3 +1,5 @@
+import { emojiLine } from "../Utils/emoji.js";
+
 export default {
   name: "shuffle",
   aliases: ["mix", "عشوائي"],
@@ -6,9 +8,15 @@ export default {
     if (args.length > 0) return;
 
     const queue = bot.distube.getQueue(message);
-    if (!queue) return await message.reply("❌ | There is nothing playing!");
+    if (!queue) {
+      return await message.reply(
+        emojiLine(bot, "common.error", "❌", "There is nothing playing!"),
+      );
+    }
 
     queue.shuffle();
-    await message.reply("🔀 | Shuffled the queue!");
+    await message.reply(
+      emojiLine(bot, "player.shuffle", "🔀", "Shuffled the queue!"),
+    );
   },
 };

@@ -2,6 +2,7 @@ import { PermissionsBitField } from "discord.js";
 import { isYoutubeUrl } from "../../shared/utils/isYoutubeURL.js";
 import { classify } from "../../shared/services/RamadanContentGuardService.js";
 import logger from "../../shared/utils/logger.js";
+import { emojiLine, emojiText } from "../Utils/emoji.js";
 
 export default {
   name: "play",
@@ -22,13 +23,25 @@ export default {
       !permissions.has(PermissionsBitField.Flags.Speak)
     ) {
       return await message.reply(
-        "❌ | I need permissions to join and speak in your voice channel!",
+        emojiLine(
+          bot,
+          "common.error",
+          "❌",
+          "I need permissions to join and speak in your voice channel!",
+        ),
       );
     }
 
     const string = args.join(" ");
     if (!string) {
-      return await message.reply("❌ | Please provide a song URL or name!");
+      return await message.reply(
+        emojiLine(
+          bot,
+          "common.error",
+          "❌",
+          "Please provide a song URL or name!",
+        ),
+      );
     }
 
     // Ramadan mode: only allow Islamic content (Quran, nasheeds, lectures, etc.)
@@ -62,14 +75,14 @@ export default {
         logger.info(`Classify result: ${JSON.stringify(result)}`, "play");
         if (!result.allowed) {
           return await message.reply(
-            `🕋 | **Ramadan mode** – This content is not allowed. ${result.reason || "Only Islamic content (Quran, nasheeds, lectures) is allowed."}`,
+            `${emojiText(bot, "common.warning", "⚠️")} **Ramadan mode** – This content is not allowed. ${result.reason || "Only Islamic content (Quran, nasheeds, lectures) is allowed."}`,
           );
         }
       } else {
         // Playlist URL: check every track before adding any (so we never add music from a mixed playlist)
         if (!plugin?.yt) {
           return await message.reply(
-            "🕋 | **Ramadan mode** – Cannot verify playlist content. Use single tracks or search instead.",
+            `${emojiText(bot, "common.warning", "⚠️")} **Ramadan mode** – Cannot verify playlist content. Use single tracks or search instead.`,
           );
         }
         try {
@@ -77,7 +90,7 @@ export default {
           const items = (pl.items || []).filter((i) => i.id != null);
           if (items.length === 0) {
             return await message.reply(
-              "🕋 | **Ramadan mode** – Could not read playlist tracks. Try single tracks or another playlist.",
+              `${emojiText(bot, "common.warning", "⚠️")} **Ramadan mode** – Could not read playlist tracks. Try single tracks or another playlist.`,
             );
           }
           const maxCheck = 100; // Limit to avoid long delay and API cost
@@ -98,18 +111,18 @@ export default {
             });
             if (!result.allowed) {
               return await message.reply(
-                `🕋 | **Ramadan mode** – This playlist contains content that is not allowed. ${result.reason || "Only Islamic content is allowed."}`,
+                `${emojiText(bot, "common.warning", "⚠️")} **Ramadan mode** – This playlist contains content that is not allowed. ${result.reason || "Only Islamic content is allowed."}`,
               );
             }
           }
           if (items.length > maxCheck) {
             return await message.reply(
-              "🕋 | **Ramadan mode** – Playlists with more than 100 tracks cannot be checked. Use a shorter playlist or add tracks one by one.",
+              `${emojiText(bot, "common.warning", "⚠️")} **Ramadan mode** – Playlists with more than 100 tracks cannot be checked. Use a shorter playlist or add tracks one by one.`,
             );
           }
         } catch (err) {
           return await message.reply(
-            `🕋 | **Ramadan mode** – Could not verify playlist: ${err.message || "Unknown error"}.`,
+            `${emojiText(bot, "common.warning", "⚠️")} **Ramadan mode** – Could not verify playlist: ${err.message || "Unknown error"}.`,
           );
         }
       }
@@ -117,7 +130,7 @@ export default {
     }
 
     const searchingMsg = await message.reply(
-      `🔍 | Searching for \`${string}\`...`,
+      emojiLine(bot, "common.search", "🔍", `Searching for \`${string}\`...`),
     );
     try {
       await bot.ensureGuildVoiceReadyForJoin(message.guild, channel.id);
@@ -128,7 +141,9 @@ export default {
       });
     } catch (e) {
       console.error(e);
-      await message.reply(`❌ | An error occurred: ${e.message}`);
+      await message.reply(
+        emojiLine(bot, "common.error", "❌", `An error occurred: ${e.message}`),
+      );
     } finally {
       await searchingMsg
         .delete()

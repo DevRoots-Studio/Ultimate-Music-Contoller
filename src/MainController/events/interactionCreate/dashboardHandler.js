@@ -90,6 +90,27 @@ function buildInviteTextChunks(title, invites) {
   return chunks.length > 0 ? chunks : [title];
 }
 
+function resolveBotEmoji(mainController, botId, key, fallback, options = {}) {
+  return mainController?.emojiService?.get?.(botId, key, fallback, options) || fallback;
+}
+
+function resolveSubscriptionEmoji(
+  mainController,
+  subscription,
+  key,
+  fallback,
+  options = {},
+) {
+  return (
+    mainController?.emojiService?.getForSubscription?.(
+      subscription,
+      key,
+      fallback,
+      options,
+    ) || fallback
+  );
+}
+
 export default async function (interaction, client) {
   if (
     !interaction.isStringSelectMenu() &&
@@ -202,7 +223,7 @@ export default async function (interaction, client) {
       try {
         await mainController.subscriptionManager.freezeSubscription(subId);
         await interaction.editReply(
-          "🧊 Subscription has been frozen. Bots have been stopped and time is paused.",
+          `${resolveBotEmoji(mainController, subId, "dashboard.freeze", "🧊")} Subscription has been frozen. Bots have been stopped and time is paused.`,
         );
       } catch (e) {
         await interaction.editReply(`❌ ${e.message}`);
@@ -214,7 +235,7 @@ export default async function (interaction, client) {
       try {
         await mainController.subscriptionManager.unfreezeSubscription(subId);
         await interaction.editReply(
-          "🔓 Subscription has been unfrozen. Time has resumed and bots are restarting.",
+          `${resolveBotEmoji(mainController, subId, "dashboard.unfreeze", "🔓")} Subscription has been unfrozen. Time has resumed and bots are restarting.`,
         );
       } catch (e) {
         await interaction.editReply(`❌ ${e.message}`);
@@ -223,7 +244,7 @@ export default async function (interaction, client) {
     if (customId.startsWith("dash_renew_hint_")) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await interaction.editReply(
-        "🎫 **Renew with a license code:** Use `/redeem` with your code, then choose **Extend Subscription** and select this subscription.",
+        `${resolveBotEmoji(mainController, customId.replace("dash_renew_hint_", ""), "dashboard.renew", "🎫")} **Renew with a license code:** Use \`/redeem\` with your code, then choose **Extend Subscription** and select this subscription.`,
       );
     }
     if (customId === "dash_view_subs") {
@@ -241,7 +262,21 @@ export default async function (interaction, client) {
           label: truncate(sub.id, 100),
           description: `Bots: ${botCount}/${maxBots} | ${frozen ? "Frozen" : sub.status} | Exp: ${new Date(sub.end_date || sub.endDate).toLocaleDateString()}`,
           value: sub.id,
-          emoji: frozen ? "🧊" : "📋",
+          emoji: frozen
+            ? resolveSubscriptionEmoji(
+                mainController,
+                sub,
+                "dashboard.freeze",
+                "🧊",
+                { asComponent: true },
+              )
+            : resolveSubscriptionEmoji(
+                mainController,
+                sub,
+                "dashboard.view_subscriptions",
+                "📋",
+                { asComponent: true },
+              ),
         };
       });
       const subOptions = clampSelectOptions(rawSubOptions);
@@ -254,7 +289,14 @@ export default async function (interaction, client) {
       const container = new ContainerBuilder()
         .setAccentColor(Colors.Blurple)
         .addTextDisplayComponents(
-          new TextDisplayBuilder().setContent("## 📋 Subscriptions"),
+          new TextDisplayBuilder().setContent(
+            `## ${resolveSubscriptionEmoji(
+              mainController,
+              subscriptions[0] || null,
+              "dashboard.view_subscriptions",
+              "📋",
+            )} Subscriptions`,
+          ),
           new TextDisplayBuilder().setContent(
             `${rawSubOptions.length > subOptions.length ? `Showing the first ${subOptions.length} subscriptions. ` : ""}Select a subscription to view details and freeze/unfreeze/renew.`,
           ),
@@ -325,12 +367,19 @@ async function showSubscriptionView(interaction, mainController, subId) {
   const container = new ContainerBuilder()
     .setAccentColor(Colors.Blurple)
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`## Subscription: \`${sub.id}\``),
+      new TextDisplayBuilder().setContent(
+        `## ${resolveSubscriptionEmoji(
+          mainController,
+          sub,
+          "common.subscription",
+          "📦",
+        )} Subscription: \`${sub.id}\``,
+      ),
       new TextDisplayBuilder().setContent(
         `**Status:** ${(sub.status || "").toUpperCase()}\n` +
           `**Expires:** <t:${Math.floor(new Date(sub.end_date || sub.endDate).getTime() / 1000)}:R>\n` +
           `**Bots:** ${botCount} / ${maxBots}\n` +
-          `**Freeze:** ${frozen ? "🧊 Frozen" : "Active"}\n` +
+          `**Freeze:** ${frozen ? `${resolveSubscriptionEmoji(mainController, sub, "dashboard.freeze", "🧊")} Frozen` : "Active"}\n` +
           `**Server:** \`${sub.server_id || sub.serverId}\``,
       ),
     )
@@ -344,7 +393,15 @@ async function showSubscriptionView(interaction, mainController, subId) {
           .setCustomId(`dash_unfreeze_sub_${sub.id}`)
           .setLabel("Unfreeze Subscription")
           .setStyle(ButtonStyle.Success)
-          .setEmoji("🔓"),
+          .setEmoji(
+            resolveSubscriptionEmoji(
+              mainController,
+              sub,
+              "dashboard.unfreeze",
+              "🔓",
+              { asComponent: true },
+            ),
+          ),
       );
     } else {
       row.addComponents(
@@ -352,7 +409,15 @@ async function showSubscriptionView(interaction, mainController, subId) {
           .setCustomId(`dash_freeze_sub_${sub.id}`)
           .setLabel("Freeze Subscription")
           .setStyle(ButtonStyle.Secondary)
-          .setEmoji("🧊"),
+          .setEmoji(
+            resolveSubscriptionEmoji(
+              mainController,
+              sub,
+              "dashboard.freeze",
+              "🧊",
+              { asComponent: true },
+            ),
+          ),
       );
     }
     row.addComponents(
@@ -360,7 +425,15 @@ async function showSubscriptionView(interaction, mainController, subId) {
         .setCustomId(`dash_renew_hint_${sub.id}`)
         .setLabel("Renew via Code")
         .setStyle(ButtonStyle.Secondary)
-        .setEmoji("🎫"),
+        .setEmoji(
+          resolveSubscriptionEmoji(
+            mainController,
+            sub,
+            "dashboard.renew",
+            "🎫",
+            { asComponent: true },
+          ),
+        ),
     );
     if (invites.length > 0) {
       row.addComponents(
@@ -368,7 +441,15 @@ async function showSubscriptionView(interaction, mainController, subId) {
           .setCustomId(`dash_copy_sub_invites_${sub.id}`)
           .setLabel("Copy All Invite URLs")
           .setStyle(ButtonStyle.Primary)
-          .setEmoji("🔗"),
+          .setEmoji(
+            resolveSubscriptionEmoji(
+              mainController,
+              sub,
+              "dashboard.copy_invite",
+              "🔗",
+              { asComponent: true },
+            ),
+          ),
       );
     }
     container.addActionRowComponents(row);
@@ -380,7 +461,15 @@ async function showSubscriptionView(interaction, mainController, subId) {
             .setCustomId(`dash_add_bot_${sub.id}`)
             .setLabel("Add Bot")
             .setStyle(ButtonStyle.Success)
-            .setEmoji("➕"),
+            .setEmoji(
+              resolveSubscriptionEmoji(
+                mainController,
+                sub,
+                "dashboard.add_bot",
+                "➕",
+                { asComponent: true },
+              ),
+            ),
         ),
       );
     }
@@ -416,7 +505,12 @@ async function showBotControls(interaction, mainController, botId) {
     .setAccentColor(Colors.Green)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `## Control Panel: ${profile.name || "Music Bot"}`,
+        `## ${resolveBotEmoji(
+          mainController,
+          botId,
+          "common.bot",
+          "🤖",
+        )} Control Panel: ${profile.name || "Music Bot"}`,
       ),
     )
     .addSeparatorComponents(new SeparatorBuilder());
@@ -459,17 +553,41 @@ Use the buttons below to control this bot.
         .setCustomId(`dash_start_${botId}`)
         .setLabel("Start")
         .setStyle(ButtonStyle.Success)
-        .setEmoji("▶️"),
+        .setEmoji(
+          resolveBotEmoji(
+            mainController,
+            botId,
+            "dashboard.start",
+            "▶️",
+            { asComponent: true },
+          ),
+        ),
       new ButtonBuilder()
         .setCustomId(`dash_stop_${botId}`)
         .setLabel("Stop")
         .setStyle(ButtonStyle.Danger)
-        .setEmoji("⏹️"),
+        .setEmoji(
+          resolveBotEmoji(
+            mainController,
+            botId,
+            "dashboard.stop",
+            "⏹️",
+            { asComponent: true },
+          ),
+        ),
       new ButtonBuilder()
         .setCustomId(`dash_restart_${botId}`)
         .setLabel("Restart")
         .setStyle(ButtonStyle.Primary)
-        .setEmoji("🔄"),
+        .setEmoji(
+          resolveBotEmoji(
+            mainController,
+            botId,
+            "dashboard.restart",
+            "🔄",
+            { asComponent: true },
+          ),
+        ),
     ),
   );
 
@@ -494,12 +612,28 @@ Use the buttons below to control this bot.
       .setCustomId(`dash_profile_edit_${botId}`)
       .setLabel("Edit Profile")
       .setStyle(ButtonStyle.Secondary)
-      .setEmoji("✏️"),
+      .setEmoji(
+        resolveBotEmoji(
+          mainController,
+          botId,
+          "dashboard.profile",
+          "✏️",
+          { asComponent: true },
+        ),
+      ),
     new ButtonBuilder()
       .setCustomId(`dash_settings_edit_${botId}`)
       .setLabel("Edit Settings")
       .setStyle(ButtonStyle.Secondary)
-      .setEmoji("⚙️"),
+      .setEmoji(
+        resolveBotEmoji(
+          mainController,
+          botId,
+          "dashboard.settings",
+          "⚙️",
+          { asComponent: true },
+        ),
+      ),
   );
 
   if (invite) {
@@ -508,12 +642,28 @@ Use the buttons below to control this bot.
         .setStyle(ButtonStyle.Link)
         .setLabel("Open Invite")
         .setURL(invite.inviteUrl)
-        .setEmoji("🌐"),
+        .setEmoji(
+          resolveBotEmoji(
+            mainController,
+            botId,
+            "dashboard.invite",
+            "🌐",
+            { asComponent: true },
+          ),
+        ),
       new ButtonBuilder()
         .setCustomId(`dash_copy_invite_${botId}`)
         .setLabel("Copy Invite URL")
         .setStyle(ButtonStyle.Primary)
-        .setEmoji("🔗"),
+        .setEmoji(
+          resolveBotEmoji(
+            mainController,
+            botId,
+            "dashboard.copy_invite",
+            "🔗",
+            { asComponent: true },
+          ),
+        ),
     );
   }
 
@@ -523,7 +673,15 @@ Use the buttons below to control this bot.
         .setCustomId(`dash_token_edit_${botId}`)
         .setLabel("Update Token (Admin)")
         .setStyle(ButtonStyle.Danger)
-        .setEmoji("🔑"),
+        .setEmoji(
+          resolveBotEmoji(
+            mainController,
+            botId,
+            "common.token",
+            "🔑",
+            { asComponent: true },
+          ),
+        ),
     );
   }
 
@@ -543,7 +701,15 @@ Use the buttons below to control this bot.
           .setCustomId(`dash_unfreeze_sub_${sub.id}`)
           .setLabel("Unfreeze Subscription")
           .setStyle(ButtonStyle.Success)
-          .setEmoji("🔓"),
+          .setEmoji(
+            resolveSubscriptionEmoji(
+              mainController,
+              sub,
+              "dashboard.unfreeze",
+              "🔓",
+              { asComponent: true },
+            ),
+          ),
       );
     } else {
       actionRow3.addComponents(
@@ -551,7 +717,15 @@ Use the buttons below to control this bot.
           .setCustomId(`dash_freeze_sub_${sub.id}`)
           .setLabel("Freeze Subscription")
           .setStyle(ButtonStyle.Secondary)
-          .setEmoji("🧊"),
+          .setEmoji(
+            resolveSubscriptionEmoji(
+              mainController,
+              sub,
+              "dashboard.freeze",
+              "🧊",
+              { asComponent: true },
+            ),
+          ),
       );
     }
     actionRow3.addComponents(
@@ -559,7 +733,15 @@ Use the buttons below to control this bot.
         .setCustomId(`dash_renew_hint_${sub.id}`)
         .setLabel("Renew via Code")
         .setStyle(ButtonStyle.Secondary)
-        .setEmoji("🎫"),
+        .setEmoji(
+          resolveSubscriptionEmoji(
+            mainController,
+            sub,
+            "dashboard.renew",
+            "🎫",
+            { asComponent: true },
+          ),
+        ),
     );
   }
   if (actionRow3.components.length > 0) {
@@ -574,7 +756,15 @@ Use the buttons below to control this bot.
           .setCustomId(`dash_add_bot_${sub.id}`)
           .setLabel("Add Bot")
           .setStyle(ButtonStyle.Success)
-          .setEmoji("➕"),
+          .setEmoji(
+            resolveSubscriptionEmoji(
+              mainController,
+              sub,
+              "dashboard.add_bot",
+              "➕",
+              { asComponent: true },
+            ),
+          ),
       );
     }
     if (botCount > 1) {
@@ -583,7 +773,15 @@ Use the buttons below to control this bot.
           .setCustomId(`dash_remove_bot_${botId}`)
           .setLabel("Remove This Bot")
           .setStyle(ButtonStyle.Danger)
-          .setEmoji("🗑️"),
+          .setEmoji(
+            resolveBotEmoji(
+              mainController,
+              botId,
+              "dashboard.remove_bot",
+              "🗑️",
+              { asComponent: true },
+            ),
+          ),
       );
     }
     container.addActionRowComponents(scalingRow);
@@ -975,7 +1173,15 @@ async function showSettingsModal(interaction, mainController, botId) {
           .setLabel("No Channels Found / Bot Offline")
           .setValue("none")
           .setDescription("Bot must be online to fetch channels")
-          .setEmoji("⚠️"),
+          .setEmoji(
+            resolveBotEmoji(
+              mainController,
+              botId,
+              "common.warning",
+              "⚠️",
+              { asComponent: true },
+            ),
+          ),
       );
     }
     const sub = await mainController.subscriptionManager.getSubscription(botId);

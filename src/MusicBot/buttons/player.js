@@ -7,16 +7,20 @@ import {
   SeparatorBuilder,
   Colors,
 } from "discord.js";
+import { emojiLine, emojiText } from "../Utils/emoji.js";
 
 export default {
   name: "player",
   execute: async (interaction, bot) => {
     const action = interaction.customId;
     const queue = bot.distube.getQueue(interaction.guildId);
+    if (queue) {
+      queue._musicBot = bot;
+    }
 
     if (!queue) {
       return interaction.reply({
-        content: "❌ | The music has ended!",
+        content: emojiLine(bot, "common.error", "❌", "The music has ended!"),
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -27,7 +31,12 @@ export default {
         interaction.guild.members.me.voice.channelId
     ) {
       return interaction.reply({
-        content: "❌ | You must be in the same voice channel!",
+        content: emojiLine(
+          bot,
+          "common.error",
+          "❌",
+          "You must be in the same voice channel!",
+        ),
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -40,13 +49,13 @@ export default {
           if (queue.paused) {
             queue.resume();
             interaction.followUp({
-              content: "▶️ | Resumed!",
+              content: emojiLine(bot, "player.play", "▶️", "Resumed!"),
               flags: MessageFlags.Ephemeral,
             });
           } else {
             queue.pause();
             interaction.followUp({
-              content: "⏸️ | Paused!",
+              content: emojiLine(bot, "player.pause", "⏸️", "Paused!"),
               flags: MessageFlags.Ephemeral,
             });
           }
@@ -57,19 +66,29 @@ export default {
             if (queue.songs.length <= 1 && !queue.autoplay) {
               queue.stop();
               interaction.followUp({
-                content: "🛑 | Stopped (End of queue)!",
+                content: emojiLine(
+                  bot,
+                  "player.stop",
+                  "🛑",
+                  "Stopped (End of queue)!",
+                ),
                 flags: MessageFlags.Ephemeral,
               });
             } else {
               await queue.skip();
               interaction.followUp({
-                content: "⏭️ | Skipped!",
+                content: emojiLine(bot, "player.skip", "⏭️", "Skipped!"),
                 flags: MessageFlags.Ephemeral,
               });
             }
           } catch (e) {
             interaction.followUp({
-              content: `❌ | Cannot skip: ${e.message}`,
+              content: emojiLine(
+                bot,
+                "common.error",
+                "❌",
+                `Cannot skip: ${e.message}`,
+              ),
               flags: MessageFlags.Ephemeral,
             });
           }
@@ -79,12 +98,22 @@ export default {
           try {
             await queue.previous();
             interaction.followUp({
-              content: "⏮️ | Playing previous song!",
+              content: emojiLine(
+                bot,
+                "player.prev",
+                "⏮️",
+                "Playing previous song!",
+              ),
               flags: MessageFlags.Ephemeral,
             });
           } catch (e) {
             interaction.followUp({
-              content: "❌ | No previous song in the history!",
+              content: emojiLine(
+                bot,
+                "common.error",
+                "❌",
+                "No previous song in the history!",
+              ),
               flags: MessageFlags.Ephemeral,
             });
           }
@@ -100,7 +129,7 @@ export default {
               ),
             );
           interaction.followUp({
-            content: "🛑 | Stopped!",
+            content: emojiLine(bot, "player.stop", "🛑", "Stopped!"),
             flags: MessageFlags.Ephemeral,
           });
           return;
@@ -115,7 +144,12 @@ export default {
               ),
             );
           interaction.followUp({
-            content: "❌ | Disconnected!",
+            content: emojiLine(
+              bot,
+              "player.disconnect",
+              "❌",
+              "Disconnected!",
+            ),
             flags: MessageFlags.Ephemeral,
           });
           return;
@@ -126,7 +160,12 @@ export default {
             const newMode = currentMode === 2 ? 0 : 2;
             queue.setRepeatMode(newMode);
             interaction.followUp({
-              content: `🔁 | Queue Loop: **${newMode === 2 ? "Enabled" : "Disabled"}**`,
+              content: emojiLine(
+                bot,
+                "player.loop_queue",
+                "🔁",
+                `Queue Loop: **${newMode === 2 ? "Enabled" : "Disabled"}**`,
+              ),
               flags: MessageFlags.Ephemeral,
             });
           }
@@ -138,7 +177,12 @@ export default {
             const newMode = currentMode === 1 ? 0 : 1;
             queue.setRepeatMode(newMode);
             interaction.followUp({
-              content: `🔂 | Track Loop: **${newMode === 1 ? "Enabled" : "Disabled"}**`,
+              content: emojiLine(
+                bot,
+                "player.loop_track",
+                "🔂",
+                `Track Loop: **${newMode === 1 ? "Enabled" : "Disabled"}**`,
+              ),
               flags: MessageFlags.Ephemeral,
             });
           }
@@ -147,7 +191,12 @@ export default {
         case "player_shuffle":
           await queue.shuffle();
           interaction.followUp({
-            content: "🔀 | Shuffled the queue!",
+            content: emojiLine(
+              bot,
+              "player.shuffle",
+              "🔀",
+              "Shuffled the queue!",
+            ),
             flags: MessageFlags.Ephemeral,
           });
           break;
@@ -156,12 +205,22 @@ export default {
           try {
             const autoplay = queue.toggleAutoplay();
             interaction.followUp({
-              content: `🤖 | Autoplay: **${autoplay ? "On" : "Off"}**`,
+              content: emojiLine(
+                bot,
+                "player.autoplay",
+                "🤖",
+                `Autoplay: **${autoplay ? "On" : "Off"}**`,
+              ),
               flags: MessageFlags.Ephemeral,
             });
           } catch (err) {
             interaction.followUp({
-              content: `❌ | Error toggling autoplay`,
+              content: emojiLine(
+                bot,
+                "common.error",
+                "❌",
+                "Error toggling autoplay",
+              ),
               flags: MessageFlags.Ephemeral,
             });
           }
@@ -172,7 +231,12 @@ export default {
             const newVol = Math.max(0, queue.volume - 10);
             queue.setVolume(newVol);
             interaction.followUp({
-              content: `🔉 | Volume: \`${newVol}%\``,
+              content: emojiLine(
+                bot,
+                "player.volume_down",
+                "🔉",
+                `Volume: \`${newVol}%\``,
+              ),
               flags: MessageFlags.Ephemeral,
             });
           }
@@ -183,7 +247,12 @@ export default {
             const newVol = Math.min(100, queue.volume + 10);
             queue.setVolume(newVol);
             interaction.followUp({
-              content: `🔊 | Volume: \`${newVol}%\``,
+              content: emojiLine(
+                bot,
+                "player.volume_up",
+                "🔊",
+                `Volume: \`${newVol}%\``,
+              ),
               flags: MessageFlags.Ephemeral,
             });
           }
@@ -202,7 +271,9 @@ export default {
           const container = new ContainerBuilder()
             .setAccentColor(Colors.Blurple)
             .addTextDisplayComponents(
-              new TextDisplayBuilder().setContent(`## 📑 Current Queue`),
+              new TextDisplayBuilder().setContent(
+                `## ${emojiText(bot, "player.queue", "📑")} Current Queue`,
+              ),
             )
             .addSeparatorComponents(new SeparatorBuilder())
             .addSectionComponents(
@@ -210,8 +281,8 @@ export default {
                 .addTextDisplayComponents(
                   new TextDisplayBuilder().setContent(
                     `**Now Playing:**\n[${song.name}](${song.url})\n` +
-                      `👤 **User:** ${song.user}\n` +
-                      `⏱️ **Duration:** \`${song.formattedDuration}\``,
+                      `${emojiText(bot, "player.user", "👤")} **User:** ${song.user}\n` +
+                      `${emojiText(bot, "player.duration", "⏱️")} **Duration:** \`${song.formattedDuration}\``,
                   ),
                 )
                 .setThumbnailAccessory(
@@ -233,7 +304,7 @@ export default {
             .addSeparatorComponents(new SeparatorBuilder())
             .addTextDisplayComponents(
               new TextDisplayBuilder().setContent(
-                `📀 **Total Tracks:** ${queue.songs.length} | ⏱️ **Total Duration:** ${queue.formattedDuration || "-"}`,
+                `${emojiText(bot, "player.tracks", "📀")} **Total Tracks:** ${queue.songs.length} | ${emojiText(bot, "player.duration", "⏱️")} **Total Duration:** ${queue.formattedDuration || "-"}`,
               ),
             );
 
@@ -249,17 +320,19 @@ export default {
           const container = new ContainerBuilder()
             .setAccentColor(Colors.Blue)
             .addTextDisplayComponents(
-              new TextDisplayBuilder().setContent(`## ℹ️ Player Information`),
+              new TextDisplayBuilder().setContent(
+                `## ${emojiText(bot, "player.info", "ℹ️")} Player Information`,
+              ),
             )
             .addSeparatorComponents(new SeparatorBuilder())
             .addSectionComponents(
               new SectionBuilder()
                 .addTextDisplayComponents(
                   new TextDisplayBuilder().setContent(
-                    `### 🎵 Now Playing\n[${song.name}](${song.url})\n\n` +
-                      `🔊 **Volume:** \`${queue.volume}%\`\n` +
-                      `🔁 **Repeat Mode:** \`${queue.repeatMode === 1 ? "Track" : queue.repeatMode === 2 ? "Queue" : "Off"}\`\n` +
-                      `🤖 **Autoplay:** \`${queue.autoplay ? "On" : "Off"}\`\n` +
+                    `### ${emojiText(bot, "player.now_playing", "🎵")} Now Playing\n[${song.name}](${song.url})\n\n` +
+                      `${emojiText(bot, "player.volume_up", "🔊")} **Volume:** \`${queue.volume}%\`\n` +
+                      `${emojiText(bot, "player.loop_queue", "🔁")} **Repeat Mode:** \`${queue.repeatMode === 1 ? "Track" : queue.repeatMode === 2 ? "Queue" : "Off"}\`\n` +
+                      `${emojiText(bot, "player.autoplay", "🤖")} **Autoplay:** \`${queue.autoplay ? "On" : "Off"}\`\n` +
                       `🎙️ **Voice Channel:** <#${interaction.member.voice.channelId}>`,
                   ),
                 )
@@ -281,12 +354,22 @@ export default {
             const newTime = Math.max(0, currentTime - 10);
             await queue.seek(newTime);
             interaction.followUp({
-              content: `⏪ | Rewound 10s to: \`${newTime}s\``,
+              content: emojiLine(
+                bot,
+                "player.rewind10",
+                "⏪",
+                `Rewound 10s to: \`${newTime}s\``,
+              ),
               flags: MessageFlags.Ephemeral,
             });
           } catch (e) {
             interaction.followUp({
-              content: `❌ | Failed to rewind: ${e.message}`,
+              content: emojiLine(
+                bot,
+                "common.error",
+                "❌",
+                `Failed to rewind: ${e.message}`,
+              ),
               flags: MessageFlags.Ephemeral,
             });
           }
@@ -299,12 +382,22 @@ export default {
             const newTime = Math.min(duration, currentTime + 10);
             await queue.seek(newTime);
             interaction.followUp({
-              content: `⏩ | Forwarded 10s to: \`${newTime}s\``,
+              content: emojiLine(
+                bot,
+                "player.forward10",
+                "⏩",
+                `Forwarded 10s to: \`${newTime}s\``,
+              ),
               flags: MessageFlags.Ephemeral,
             });
           } catch (e) {
             interaction.followUp({
-              content: `❌ | Failed to forward: ${e.message}`,
+              content: emojiLine(
+                bot,
+                "common.error",
+                "❌",
+                `Failed to forward: ${e.message}`,
+              ),
               flags: MessageFlags.Ephemeral,
             });
           }
@@ -312,7 +405,7 @@ export default {
 
         default:
           interaction.followUp({
-            content: "❌ | Unknown action",
+            content: emojiLine(bot, "common.error", "❌", "Unknown action"),
             flags: MessageFlags.Ephemeral,
           });
           return;

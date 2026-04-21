@@ -15,6 +15,27 @@ export const data = new SlashCommandBuilder()
   .setName("dashboard")
   .setDescription("Manage your music bots");
 
+function resolveBotEmoji(mainController, botId, key, fallback, options = {}) {
+  return mainController?.emojiService?.get?.(botId, key, fallback, options) || fallback;
+}
+
+function resolveSubscriptionEmoji(
+  mainController,
+  subscription,
+  key,
+  fallback,
+  options = {},
+) {
+  return (
+    mainController?.emojiService?.getForSubscription?.(
+      subscription,
+      key,
+      fallback,
+      options,
+    ) || fallback
+  );
+}
+
 function truncate(value, maxLength) {
   if (!value) {
     return "";
@@ -51,6 +72,7 @@ export async function run({ interaction, client }) {
     }
 
     const options = [];
+    const primarySubscription = subscriptions[0] || null;
     for (const sub of subscriptions) {
       const bots = sub.bots || (sub.botId ? [{ botId: sub.botId }] : []);
 
@@ -68,7 +90,13 @@ export async function run({ interaction, client }) {
             sub.end_date || sub.endDate,
           ).toLocaleDateString()}`,
           value: botId,
-          emoji: "🎵",
+          emoji: resolveBotEmoji(
+            mainController,
+            botId,
+            "common.bot",
+            "🎵",
+            { asComponent: true },
+          ),
         });
       }
     }
@@ -80,7 +108,14 @@ export async function run({ interaction, client }) {
     const container = new ContainerBuilder()
       .setAccentColor(Colors.Green)
       .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent("## 🤖 Music Bot Dashboard"),
+        new TextDisplayBuilder().setContent(
+          `## ${resolveSubscriptionEmoji(
+            mainController,
+            primarySubscription,
+            "common.bot",
+            "🤖",
+          )} Music Bot Dashboard`,
+        ),
         new TextDisplayBuilder().setContent(
           hasSelectableBots
             ? `You have **${totalBots}** active bots.${isTruncated ? ` Showing the first **${selectOptions.length}** here.` : ""} Select one below to manage, or view by subscription.`
@@ -92,7 +127,15 @@ export async function run({ interaction, client }) {
       .setCustomId("dash_view_subs")
       .setLabel("View by subscription")
       .setStyle(ButtonStyle.Secondary)
-      .setEmoji("📋");
+      .setEmoji(
+        resolveSubscriptionEmoji(
+          mainController,
+          primarySubscription,
+          "dashboard.view_subscriptions",
+          "📋",
+          { asComponent: true },
+        ),
+      );
 
     container
       .addSeparatorComponents(new SeparatorBuilder())
