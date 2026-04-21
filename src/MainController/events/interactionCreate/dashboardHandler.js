@@ -40,6 +40,58 @@ function clampSelectOptions(options) {
     }));
 }
 
+function chunkItems(items, size = 5) {
+  const chunks = [];
+  for (let index = 0; index < items.length; index += size) {
+    chunks.push(items.slice(index, index + size));
+  }
+  return chunks;
+}
+
+function buildInviteButtonRows(invites) {
+  return chunkItems(invites, 5).map((inviteChunk) =>
+    new ActionRowBuilder().addComponents(
+      ...inviteChunk.map((invite) =>
+        new ButtonBuilder()
+          .setStyle(ButtonStyle.Link)
+          .setLabel(`Invite ${truncate(invite.botName || invite.botId, 60)}`)
+          .setURL(invite.inviteUrl),
+      ),
+    ),
+  );
+}
+
+function buildInviteTextChunks(title, invites) {
+  const lines = [
+    title,
+    ...invites.map(
+      (invite) =>
+        `${invite.botName} (${invite.botId})\nSubscription: ${invite.subscriptionId}\nGuild: ${invite.guildId || "Unassigned"}\n${invite.inviteUrl}`,
+    ),
+  ];
+  const chunks = [];
+  let currentChunk = "";
+
+  for (const line of lines) {
+    const nextEntry = currentChunk ? `\n\n${line}` : line;
+    if ((currentChunk + nextEntry).length > 1800) {
+      if (currentChunk) {
+        chunks.push(currentChunk);
+      }
+      currentChunk = line;
+      continue;
+    }
+
+    currentChunk += nextEntry;
+  }
+
+  if (currentChunk) {
+    chunks.push(currentChunk);
+  }
+
+  return chunks.length > 0 ? chunks : [title];
+}
+
 export default async function (interaction, client) {
   if (
     !interaction.isStringSelectMenu() &&
@@ -95,6 +147,14 @@ export default async function (interaction, client) {
     if (customId.startsWith("dash_token_edit_")) {
       const botId = customId.replace("dash_token_edit_", "");
       await showTokenModal(interaction, mainController, botId);
+    }
+    if (customId.startsWith("dash_copy_invite_")) {
+      const botId = customId.replace("dash_copy_invite_", "");
+      await handleCopyBotInvite(interaction, mainController, botId);
+    }
+    if (customId.startsWith("dash_copy_sub_invites_")) {
+      const subId = customId.replace("dash_copy_sub_invites_", "");
+      await handleCopySubscriptionInvites(interaction, mainController, subId);
     }
     if (customId.startsWith("confirm_migrate_")) {
       const actor =
@@ -258,6 +318,9 @@ async function showSubscriptionView(interaction, mainController, subId) {
     actor,
     CAPABILITIES.SUBSCRIPTION_MANAGE,
   );
+  const invites = canManageSubscription
+    ? await mainController.inviteService.getSubscriptionInvites(sub.id)
+    : [];
 
   const container = new ContainerBuilder()
     .setAccentColor(Colors.Blurple)
@@ -299,6 +362,15 @@ async function showSubscriptionView(interaction, mainController, subId) {
         .setStyle(ButtonStyle.Secondary)
         .setEmoji("🎫"),
     );
+    if (invites.length > 0) {
+      row.addComponents(
+        new ButtonBuilder()
+          .setCustomId(`dash_copy_sub_invites_${sub.id}`)
+          .setLabel("Copy All Invite URLs")
+          .setStyle(ButtonStyle.Primary)
+          .setEmoji("🔗"),
+      );
+    }
     container.addActionRowComponents(row);
 
     if (botCount < maxBots) {
@@ -312,6 +384,10 @@ async function showSubscriptionView(interaction, mainController, subId) {
         ),
       );
     }
+  }
+
+  for (const inviteRow of buildInviteButtonRows(invites)) {
+    container.addActionRowComponents(inviteRow);
   }
 
   await interaction.editReply({
@@ -401,6 +477,12 @@ Use the buttons below to control this bot.
     interaction,
     { subscriptionId: sub.id },
   );
+  const invite = mainController.authorizationService.hasCapability(
+    actor,
+    CAPABILITIES.SUBSCRIPTION_BOT_OPERATE,
+  )
+    ? await mainController.inviteService.getBotInvite(botId)
+    : null;
   const isSystemOwner = mainController.authorizationService.hasCapability(
     actor,
     CAPABILITIES.SYSTEM_TOKEN_MANAGE,
@@ -418,6 +500,21 @@ Use the buttons below to control this bot.
       .setStyle(ButtonStyle.Secondary)
       .setEmoji("⚙️"),
   );
+
+  if (invite) {
+    actionRow2.addComponents(
+      new ButtonBuilder()
+        .setStyle(ButtonStyle.Link)
+        .setLabel("Open Invite")
+        .setURL(invite.inviteUrl)
+        .setEmoji("🌐"),
+      new ButtonBuilder()
+        .setCustomId(`dash_copy_invite_${botId}`)
+        .setLabel("Copy Invite URL")
+        .setStyle(ButtonStyle.Primary)
+        .setEmoji("🔗"),
+    );
+  }
 
   if (isSystemOwner) {
     actionRow2.addComponents(
@@ -498,6 +595,89 @@ Use the buttons below to control this bot.
     components: [container],
     flags: MessageFlags.IsComponentsV2,
   });
+}
+
+async function handleCopyBotInvite(interaction, mainController, botId) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    const sub = await mainController.subscriptionManager.getSubscription(botId);
+    if (!sub) {
+      throw new Error("Subscription not found");
+    }
+
+    const actor =
+      await mainController.authorizationService.requireSubscriptionCapability(
+        interaction,
+        CAPABILITIES.SUBSCRIPTION_BOT_OPERATE,
+        {
+          subscriptionId: sub.id,
+          denyMessage:
+            "❌ You do not have permission to retrieve this bot invite.",
+        },
+      );
+    if (!actor) {
+      return;
+    }
+
+    const invite = await mainController.inviteService.getBotInvite(botId);
+    const chunks = buildInviteTextChunks(
+      `Invite URL for ${invite.botName}`,
+      [invite],
+    );
+
+    await interaction.editReply({ content: chunks[0], components: [] });
+    for (const chunk of chunks.slice(1)) {
+      await interaction.followUp({
+        content: chunk,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+  } catch (error) {
+    await interaction.editReply(`❌ Error: ${error.message}`);
+  }
+}
+
+async function handleCopySubscriptionInvites(interaction, mainController, subId) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  try {
+    const actor =
+      await mainController.authorizationService.requireSubscriptionCapability(
+        interaction,
+        CAPABILITIES.SUBSCRIPTION_MANAGE,
+        {
+          subscriptionId: subId,
+          denyMessage:
+            "❌ You do not have permission to retrieve subscription invites.",
+        },
+      );
+    if (!actor) {
+      return;
+    }
+
+    const invites =
+      await mainController.inviteService.getSubscriptionInvites(subId);
+    if (invites.length === 0) {
+      await interaction.editReply("❌ This subscription does not have any bots yet.");
+      return;
+    }
+
+    const chunks = buildInviteTextChunks(
+      `Invite URLs for subscription ${subId}`,
+      invites,
+    );
+
+    await interaction.editReply({ content: chunks[0], components: [] });
+    for (const chunk of chunks.slice(1)) {
+      await interaction.followUp({
+        content: chunk,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+  } catch (error) {
+    await interaction.editReply(`❌ Error: ${error.message}`);
+  }
 }
 
 async function handleBotAction(interaction, mainController, botId, action) {

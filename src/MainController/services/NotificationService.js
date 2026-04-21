@@ -567,10 +567,17 @@ export class NotificationService {
         resolvedRecipients.length > 0 ? resolvedRecipients : recipients;
       const botDetails = await Promise.all(
         uniqueBotIds.map(async (botId) => {
+          const invite =
+            await this.mainController.inviteService?.getBotInvite(botId);
           const bot = await this._getBotDetails(botId);
           return {
             ...bot,
-            inviteUrl: buildBotInvite({ botId, guildId }),
+            name: invite?.botName || bot.name,
+            subscriptionId: invite?.subscriptionId || subscriptionId,
+            guildId: invite?.guildId || guildId || null,
+            inviteUrl:
+              invite?.inviteUrl ||
+              buildBotInvite({ botId, guildId: invite?.guildId || guildId }),
           };
         }),
       );
@@ -621,6 +628,8 @@ export class NotificationService {
                 botId: bot.id,
                 botName: bot.name,
                 inviteUrl: bot.inviteUrl,
+                subscriptionId: bot.subscriptionId,
+                guildId: bot.guildId,
               })),
             },
           },

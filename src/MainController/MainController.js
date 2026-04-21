@@ -26,6 +26,7 @@ import TokenLifecycleService from "./services/TokenLifecycleService.js";
 import BotControlService from "./services/BotControlService.js";
 import SystemControlService from "./services/SystemControlService.js";
 import HelpService from "./services/HelpService.js";
+import InviteService from "./services/InviteService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
 import SystemSettingsRepository from "../shared/database/repositories/SystemSettingsRepository.js";
 
@@ -51,6 +52,7 @@ export class MainController {
     this.botControlService = null;
     this.systemControlService = null;
     this.helpService = null;
+    this.inviteService = null;
 
     // Managers
     this.subscriptionManager = null;
@@ -273,6 +275,10 @@ export class MainController {
     // Interactive help surface
     this.helpService = new HelpService(this);
     await this.helpService.initialize();
+
+    // Invite retrieval surface
+    this.inviteService = new InviteService(this);
+    await this.inviteService.initialize();
 
     logger.success("All services initialized", "MainController");
   }
