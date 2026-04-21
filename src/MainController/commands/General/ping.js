@@ -8,7 +8,7 @@ export function run({ interaction, client }) {
   interaction.reply(
     `Pong! 🏓\nLatency: ${
       Date.now() - interaction.createdTimestamp
-    }ms\nAPI Latency: ${Math.round(client.ws.ping)}ms`
+    }ms\nAPI Latency: ${Math.round(client.ws.ping)}ms`,
   );
 }
 

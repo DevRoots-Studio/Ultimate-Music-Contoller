@@ -33,13 +33,15 @@ const ROOT_OPTIONS = [
   },
   {
     label: "Users",
-    description: "Guest access, public slash commands, redeem, and music commands.",
+    description:
+      "Guest access, public slash commands, redeem, and music commands.",
     value: "section:users",
     emoji: "👤",
   },
   {
     label: "Administrators",
-    description: "Subscription admin capabilities, limits, and managed subscriptions.",
+    description:
+      "Subscription admin capabilities, limits, and managed subscriptions.",
     value: "section:administrators",
     emoji: "🛡️",
   },
@@ -190,9 +192,7 @@ function buildTextChunks(sections = [], maxLength = 3500) {
   let currentChunk = "";
 
   for (const section of normalizedSections) {
-    const nextChunk = currentChunk
-      ? `${currentChunk}\n\n${section}`
-      : section;
+    const nextChunk = currentChunk ? `${currentChunk}\n\n${section}` : section;
 
     if (nextChunk.length <= maxLength) {
       currentChunk = nextChunk;
@@ -290,14 +290,18 @@ class HelpService {
         interaction,
       );
     const subscriptions =
-      await this.mainController.subscriptionManager.getUserSubscriptions(userId);
+      await this.mainController.subscriptionManager.getUserSubscriptions(
+        userId,
+      );
     const ownedSubscriptions = subscriptions.filter(
       (subscription) =>
-        String(subscription.owner_id || subscription.ownerId) === String(userId),
+        String(subscription.owner_id || subscription.ownerId) ===
+        String(userId),
     );
     const adminSubscriptions = subscriptions.filter(
       (subscription) =>
-        String(subscription.owner_id || subscription.ownerId) !== String(userId),
+        String(subscription.owner_id || subscription.ownerId) !==
+        String(userId),
     );
 
     return {
@@ -416,8 +420,12 @@ class HelpService {
   }
 
   async _buildHomeNode(context) {
-    const { baseActor, ownedSubscriptions, adminSubscriptions, accessibleBots } =
-      context;
+    const {
+      baseActor,
+      ownedSubscriptions,
+      adminSubscriptions,
+      accessibleBots,
+    } = context;
     const body = [
       `**Current user:** <@${context.userId}>`,
       `**System owner:** ${baseActor.isSystemOwner ? "`yes`" : "`no`"}\n` +
@@ -491,19 +499,22 @@ class HelpService {
       options: [
         {
           label: "Subscription model",
-          description: "What a subscription stores and how it drives the system.",
+          description:
+            "What a subscription stores and how it drives the system.",
           value: "topic:subscriptions:overview",
           emoji: "🧭",
         },
         {
           label: "My subscriptions",
-          description: "Inspect your live subscriptions and drill into their bots.",
+          description:
+            "Inspect your live subscriptions and drill into their bots.",
           value: "subscriptions:mine",
           emoji: "📋",
         },
         {
           label: "Status and enforcement",
-          description: "Active, frozen, cancelled, expired, and runtime effects.",
+          description:
+            "Active, frozen, cancelled, expired, and runtime effects.",
           value: "topic:subscriptions:status",
           emoji: "⏱️",
         },
@@ -540,7 +551,8 @@ class HelpService {
       options: [
         {
           label: "Token model",
-          description: "How tokens map to bots, subscriptions, and encrypted storage.",
+          description:
+            "How tokens map to bots, subscriptions, and encrypted storage.",
           value: "topic:tokens:overview",
           emoji: "🧱",
         },
@@ -552,13 +564,15 @@ class HelpService {
         },
         {
           label: "Lifecycle",
-          description: "Add, validate, assign, rotate, reassign, swap, and revoke.",
+          description:
+            "Add, validate, assign, rotate, reassign, swap, and revoke.",
           value: "topic:tokens:lifecycle",
           emoji: "🔄",
         },
         {
           label: "Pool health",
-          description: "Live stock counts and integrity issues for system owners.",
+          description:
+            "Live stock counts and integrity issues for system owners.",
           value: "topic:tokens:health",
           emoji: "🩺",
         },
@@ -599,13 +613,15 @@ class HelpService {
         },
         {
           label: "Dashboard controls",
-          description: "Bot actions exposed through /dashboard and its buttons.",
+          description:
+            "Bot actions exposed through /dashboard and its buttons.",
           value: "topic:bots:dashboard",
           emoji: "🧰",
         },
         {
           label: "Routing behavior",
-          description: "Permanent channels, temporary channels, and channel affinity.",
+          description:
+            "Permanent channels, temporary channels, and channel affinity.",
           value: "topic:bots:routing",
           emoji: "🧭",
         },
@@ -628,7 +644,8 @@ class HelpService {
       options: [
         {
           label: "Guest and no-role access",
-          description: "What someone can and cannot do without any special role.",
+          description:
+            "What someone can and cannot do without any special role.",
           value: "topic:users:guest",
           emoji: "🚪",
         },
@@ -652,7 +669,8 @@ class HelpService {
         },
         {
           label: "Voice routing behavior",
-          description: "How bots decide which one answers in each guild or channel.",
+          description:
+            "How bots decide which one answers in each guild or channel.",
           value: "topic:users:routing",
           emoji: "📡",
         },
@@ -861,7 +879,8 @@ class HelpService {
         options: [
           {
             label: "Overview",
-            description: "Stored fields, state, and live summary for this subscription.",
+            description:
+              "Stored fields, state, and live summary for this subscription.",
             value: `subscription:${subscription.id}:overview`,
             emoji: "ℹ️",
           },
@@ -873,13 +892,15 @@ class HelpService {
           },
           {
             label: "Actions",
-            description: "See the commands and dashboard actions available on this subscription.",
+            description:
+              "See the commands and dashboard actions available on this subscription.",
             value: `subscription:${subscription.id}:actions`,
             emoji: "🧰",
           },
           {
             label: "Admins",
-            description: "Inspect owner and admin membership for this subscription.",
+            description:
+              "Inspect owner and admin membership for this subscription.",
             value: `subscription:${subscription.id}:admins`,
             emoji: "🛡️",
           },
@@ -1095,13 +1116,7 @@ class HelpService {
         state,
         title: `Bot ${botId}`,
         color: Colors.Blurple,
-        breadcrumbs: [
-          "Help",
-          "Subscriptions",
-          subscription.id,
-          "Bots",
-          botId,
-        ],
+        breadcrumbs: ["Help", "Subscriptions", subscription.id, "Bots", botId],
         backState,
         body: [
           `**Running:** \`${inspection.running ? "yes" : "no"}\`\n` +
@@ -1120,13 +1135,15 @@ class HelpService {
         options: [
           {
             label: "Overview",
-            description: "Live bot inspection and subscription attachment details.",
+            description:
+              "Live bot inspection and subscription attachment details.",
             value: `bot:${botId}:overview`,
             emoji: "ℹ️",
           },
           {
             label: "Controls",
-            description: "User, dashboard, and system-owner controls for this bot.",
+            description:
+              "User, dashboard, and system-owner controls for this bot.",
             value: `bot:${botId}:controls`,
             emoji: "🎛️",
           },
@@ -1138,7 +1155,8 @@ class HelpService {
           },
           {
             label: "Routing",
-            description: "Permanent channel, temp channel, and voice allocation behavior.",
+            description:
+              "Permanent channel, temp channel, and voice allocation behavior.",
             value: `bot:${botId}:routing`,
             emoji: "🧭",
           },
@@ -1180,11 +1198,10 @@ class HelpService {
     }
 
     if (view === "controls") {
-      const canOperate =
-        this.mainController.authorizationService.hasCapability(
-          actor,
-          CAPABILITIES.SUBSCRIPTION_BOT_OPERATE,
-        );
+      const canOperate = this.mainController.authorizationService.hasCapability(
+        actor,
+        CAPABILITIES.SUBSCRIPTION_BOT_OPERATE,
+      );
       const canManageProfiles =
         this.mainController.authorizationService.hasCapability(
           actor,
@@ -1429,19 +1446,19 @@ class HelpService {
           });
         }
 
-        const health = await this.mainController.tokenLifecycleService.getPoolHealth();
+        const health =
+          await this.mainController.tokenLifecycleService.getPoolHealth();
         const stateCounts =
           health.stateCounts.length === 0
             ? "No token rows found."
             : health.stateCounts
                 .map((row) => `• \`${row.status}\`: ${row.count}`)
                 .join("\n");
-        const integrity =
-          health.integrity.ok
-            ? "No integrity issues detected."
-            : health.integrity.issues
-                .map((issue) => `• \`${issue.type}\`: ${issue.count}`)
-                .join("\n");
+        const integrity = health.integrity.ok
+          ? "No integrity issues detected."
+          : health.integrity.issues
+              .map((issue) => `• \`${issue.type}\`: ${issue.count}`)
+              .join("\n");
         return buildNode({
           state,
           title: "Token Pool Health",
@@ -1561,7 +1578,8 @@ class HelpService {
           options: [
             {
               label: "Playback commands",
-              description: "Play, pause, resume, stop, skip, loop, autoplay, and volume.",
+              description:
+                "Play, pause, resume, stop, skip, loop, autoplay, and volume.",
               value: "topic:users:music-playback",
               emoji: "▶️",
             },
@@ -1603,7 +1621,12 @@ class HelpService {
           state,
           title: "Music Channel Commands",
           color: Colors.Blurple,
-          breadcrumbs: ["Help", "Users", "Music Commands", "Channel Assignment"],
+          breadcrumbs: [
+            "Help",
+            "Users",
+            "Music Commands",
+            "Channel Assignment",
+          ],
           backState: "topic:users:music",
           body: MUSIC_COMMAND_GROUPS.channel,
         });

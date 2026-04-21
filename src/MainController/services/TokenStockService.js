@@ -52,7 +52,8 @@ class TokenStockService {
     logger.info("Starting token stock health check...", "TokenStockService");
 
     try {
-      const tokens = await this.mainController.tokenManager.getTokensForHealthCheck();
+      const tokens =
+        await this.mainController.tokenManager.getTokensForHealthCheck();
       let invalidCount = 0;
 
       for (const tokenData of tokens) {

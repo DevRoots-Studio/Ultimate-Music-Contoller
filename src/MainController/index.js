@@ -48,7 +48,7 @@ async function main() {
     logger.custom(
       "🎵",
       "System online and ready to manage music bots!",
-      "Main"
+      "Main",
     );
   } catch (error) {
     logger.failure("Fatal error during startup", "Main", error);

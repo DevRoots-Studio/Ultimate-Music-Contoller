@@ -48,13 +48,15 @@ class LicenseService {
       );
     }
 
-    const result = await this.mainController.licenseManager.consumeLicenseUsage({
-      code,
-      actorUserId,
-      beneficiaryUserId,
-      subscriptionId,
-      operation: "create_subscription",
-    });
+    const result = await this.mainController.licenseManager.consumeLicenseUsage(
+      {
+        code,
+        actorUserId,
+        beneficiaryUserId,
+        subscriptionId,
+        operation: "create_subscription",
+      },
+    );
     await this._logConsumption({
       code,
       actorUserId,
@@ -74,13 +76,15 @@ class LicenseService {
   }) {
     await this.validateRedeemableCode(code, beneficiaryUserId);
 
-    const result = await this.mainController.licenseManager.consumeLicenseUsage({
-      code,
-      actorUserId,
-      beneficiaryUserId,
-      subscriptionId,
-      operation: "extend_subscription",
-    });
+    const result = await this.mainController.licenseManager.consumeLicenseUsage(
+      {
+        code,
+        actorUserId,
+        beneficiaryUserId,
+        subscriptionId,
+        operation: "extend_subscription",
+      },
+    );
     await this._logConsumption({
       code,
       actorUserId,
@@ -95,9 +99,8 @@ class LicenseService {
   async rollbackConsumption({ usageId, code, beneficiaryUserId }) {
     let rolledBack = false;
     if (usageId) {
-      rolledBack = await this.mainController.licenseManager.revertUsageRecord(
-        usageId,
-      );
+      rolledBack =
+        await this.mainController.licenseManager.revertUsageRecord(usageId);
     }
 
     if (!rolledBack && code && beneficiaryUserId) {
@@ -164,9 +167,8 @@ class LicenseService {
   }
 
   async disableManagedCode({ code, actorUserId }) {
-    const license = this.mainController.licenseManager.licenseRepository.findByCode(
-      code,
-    );
+    const license =
+      this.mainController.licenseManager.licenseRepository.findByCode(code);
     if (!license) {
       throw new Error("License code not found.");
     }
@@ -178,13 +180,14 @@ class LicenseService {
       userId: actorUserId,
       details: { code },
     });
-    return this.mainController.licenseManager.licenseRepository.findByCode(code);
+    return this.mainController.licenseManager.licenseRepository.findByCode(
+      code,
+    );
   }
 
   async deleteManagedCode({ code, actorUserId }) {
-    const license = this.mainController.licenseManager.licenseRepository.findByCode(
-      code,
-    );
+    const license =
+      this.mainController.licenseManager.licenseRepository.findByCode(code);
     if (!license) {
       throw new Error("License code not found.");
     }
@@ -200,9 +203,8 @@ class LicenseService {
   }
 
   async inspectCode(code) {
-    const license = this.mainController.licenseManager.licenseRepository.findByCode(
-      code,
-    );
+    const license =
+      this.mainController.licenseManager.licenseRepository.findByCode(code);
     if (!license) {
       throw new Error("License code not found.");
     }
@@ -214,10 +216,11 @@ class LicenseService {
     const license = await this.inspectCode(code);
     return {
       license,
-      usage: this.mainController.licenseManager.licenseRepository.listUsageByCode(
-        code,
-        limit,
-      ),
+      usage:
+        this.mainController.licenseManager.licenseRepository.listUsageByCode(
+          code,
+          limit,
+        ),
     };
   }
 

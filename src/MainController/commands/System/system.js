@@ -332,7 +332,7 @@ export const data = new SlashCommandBuilder()
             option
               .setName("code")
               .setDescription("License code")
-          .setRequired(true),
+              .setRequired(true),
           ),
       ),
   )
@@ -477,10 +477,7 @@ export const data = new SlashCommandBuilder()
           .setName("inspect")
           .setDescription("Inspect a bot instance")
           .addStringOption((option) =>
-            option
-              .setName("bot_id")
-              .setDescription("Bot ID")
-              .setRequired(true),
+            option.setName("bot_id").setDescription("Bot ID").setRequired(true),
           ),
       )
       .addSubcommand((subcommand) =>
@@ -506,10 +503,7 @@ export const data = new SlashCommandBuilder()
           .setName("destroy")
           .setDescription("Destroy a bot instance and release its token")
           .addStringOption((option) =>
-            option
-              .setName("bot_id")
-              .setDescription("Bot ID")
-              .setRequired(true),
+            option.setName("bot_id").setDescription("Bot ID").setRequired(true),
           )
           .addStringOption((option) =>
             option
@@ -523,10 +517,7 @@ export const data = new SlashCommandBuilder()
           .setName("start")
           .setDescription("Start a bot instance")
           .addStringOption((option) =>
-            option
-              .setName("bot_id")
-              .setDescription("Bot ID")
-              .setRequired(true),
+            option.setName("bot_id").setDescription("Bot ID").setRequired(true),
           ),
       )
       .addSubcommand((subcommand) =>
@@ -534,10 +525,7 @@ export const data = new SlashCommandBuilder()
           .setName("stop")
           .setDescription("Stop a bot instance")
           .addStringOption((option) =>
-            option
-              .setName("bot_id")
-              .setDescription("Bot ID")
-              .setRequired(true),
+            option.setName("bot_id").setDescription("Bot ID").setRequired(true),
           ),
       )
       .addSubcommand((subcommand) =>
@@ -545,21 +533,17 @@ export const data = new SlashCommandBuilder()
           .setName("restart")
           .setDescription("Restart a bot instance")
           .addStringOption((option) =>
-            option
-              .setName("bot_id")
-              .setDescription("Bot ID")
-              .setRequired(true),
+            option.setName("bot_id").setDescription("Bot ID").setRequired(true),
           ),
       )
       .addSubcommand((subcommand) =>
         subcommand
           .setName("force-kill")
-          .setDescription("Force kill a bot runtime without subscription guards")
+          .setDescription(
+            "Force kill a bot runtime without subscription guards",
+          )
           .addStringOption((option) =>
-            option
-              .setName("bot_id")
-              .setDescription("Bot ID")
-              .setRequired(true),
+            option.setName("bot_id").setDescription("Bot ID").setRequired(true),
           ),
       )
       .addSubcommand((subcommand) =>
@@ -567,10 +551,7 @@ export const data = new SlashCommandBuilder()
           .setName("move")
           .setDescription("Move a bot into another subscription")
           .addStringOption((option) =>
-            option
-              .setName("bot_id")
-              .setDescription("Bot ID")
-              .setRequired(true),
+            option.setName("bot_id").setDescription("Bot ID").setRequired(true),
           )
           .addStringOption((option) =>
             option
@@ -623,10 +604,7 @@ export const data = new SlashCommandBuilder()
           .setName("inspect")
           .setDescription("Inspect a bot profile")
           .addStringOption((option) =>
-            option
-              .setName("bot_id")
-              .setDescription("Bot ID")
-              .setRequired(true),
+            option.setName("bot_id").setDescription("Bot ID").setRequired(true),
           ),
       )
       .addSubcommand((subcommand) =>
@@ -634,10 +612,7 @@ export const data = new SlashCommandBuilder()
           .setName("update")
           .setDescription("Update profile fields for a bot")
           .addStringOption((option) =>
-            option
-              .setName("bot_id")
-              .setDescription("Bot ID")
-              .setRequired(true),
+            option.setName("bot_id").setDescription("Bot ID").setRequired(true),
           )
           .addStringOption((option) =>
             option.setName("name").setDescription("Display name"),
@@ -675,10 +650,7 @@ export const data = new SlashCommandBuilder()
           .setName("clear")
           .setDescription("Clear profile fields to NULL")
           .addStringOption((option) =>
-            option
-              .setName("bot_id")
-              .setDescription("Bot ID")
-              .setRequired(true),
+            option.setName("bot_id").setDescription("Bot ID").setRequired(true),
           )
           .addStringOption((option) =>
             option
@@ -799,8 +771,7 @@ export async function run({ interaction, client }) {
   }
 
   const opensModal =
-    group === "token" &&
-    ["add", "replace", "rotate"].includes(subcommand);
+    group === "token" && ["add", "replace", "rotate"].includes(subcommand);
 
   if (!opensModal) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -893,7 +864,9 @@ async function handleSubscriptionCommand(
   if (subcommand === "delete") {
     const confirm = interaction.options.getString("confirm", true);
     if (confirm !== subscriptionId) {
-      throw new Error("Confirmation mismatch. Type the subscription ID exactly.");
+      throw new Error(
+        "Confirmation mismatch. Type the subscription ID exactly.",
+      );
     }
 
     const deleted =
@@ -913,7 +886,11 @@ async function handleSubscriptionCommand(
         subscriptionId,
         duration,
       });
-    return replySubscription(interaction, "Subscription Extended", subscription);
+    return replySubscription(
+      interaction,
+      "Subscription Extended",
+      subscription,
+    );
   }
 
   if (subcommand === "reduce") {
@@ -930,9 +907,8 @@ async function handleSubscriptionCommand(
     await mainController.subscriptionService.freezeManagedSubscription({
       subscriptionId,
     });
-    const subscription = await mainController.subscriptionManager.getSubscription(
-      subscriptionId,
-    );
+    const subscription =
+      await mainController.subscriptionManager.getSubscription(subscriptionId);
     return replySubscription(interaction, "Subscription Frozen", subscription);
   }
 
@@ -940,20 +916,26 @@ async function handleSubscriptionCommand(
     await mainController.subscriptionService.unfreezeManagedSubscription({
       subscriptionId,
     });
-    const subscription = await mainController.subscriptionManager.getSubscription(
-      subscriptionId,
+    const subscription =
+      await mainController.subscriptionManager.getSubscription(subscriptionId);
+    return replySubscription(
+      interaction,
+      "Subscription Unfrozen",
+      subscription,
     );
-    return replySubscription(interaction, "Subscription Unfrozen", subscription);
   }
 
   if (subcommand === "cancel") {
     await mainController.subscriptionService.cancelManagedSubscription({
       subscriptionId,
     });
-    const subscription = await mainController.subscriptionManager.getSubscription(
-      subscriptionId,
+    const subscription =
+      await mainController.subscriptionManager.getSubscription(subscriptionId);
+    return replySubscription(
+      interaction,
+      "Subscription Cancelled",
+      subscription,
     );
-    return replySubscription(interaction, "Subscription Cancelled", subscription);
   }
 
   if (subcommand === "restore") {
@@ -963,15 +945,20 @@ async function handleSubscriptionCommand(
         subscriptionId,
         duration,
       });
-    return replySubscription(interaction, "Subscription Restored", subscription);
+    return replySubscription(
+      interaction,
+      "Subscription Restored",
+      subscription,
+    );
   }
 
   if (subcommand === "set-max-bots") {
     const maxBots = interaction.options.getInteger("max_bots", true);
-    const subscription = await mainController.subscriptionService.setManagedMaxBots({
-      subscriptionId,
-      maxBots,
-    });
+    const subscription =
+      await mainController.subscriptionService.setManagedMaxBots({
+        subscriptionId,
+        maxBots,
+      });
     return replySubscription(
       interaction,
       "Subscription Capacity Updated",
@@ -996,11 +983,13 @@ async function handleSubscriptionCommand(
 
   if (subcommand === "add-admin") {
     const user = interaction.options.getUser("user", true);
-    const inspection = await mainController.subscriptionService.addManagedAdmin({
-      subscriptionId,
-      userId: user.id,
-      actorUserId: interaction.user.id,
-    });
+    const inspection = await mainController.subscriptionService.addManagedAdmin(
+      {
+        subscriptionId,
+        userId: user.id,
+        actorUserId: interaction.user.id,
+      },
+    );
     return replyInspection(interaction, "Subscription Admin Added", inspection);
   }
 
@@ -1012,7 +1001,11 @@ async function handleSubscriptionCommand(
         userId: user.id,
         actorUserId: interaction.user.id,
       });
-    return replyInspection(interaction, "Subscription Admin Removed", inspection);
+    return replyInspection(
+      interaction,
+      "Subscription Admin Removed",
+      inspection,
+    );
   }
 
   if (subcommand === "inspect") {
@@ -1074,10 +1067,8 @@ async function handleLicenseCommand(interaction, mainController, subcommand) {
 
   if (subcommand === "usage") {
     const limit = interaction.options.getInteger("limit") || 10;
-    const { license, usage } = await mainController.licenseService.getUsageByCode(
-      code,
-      limit,
-    );
+    const { license, usage } =
+      await mainController.licenseService.getUsageByCode(code, limit);
     const usageContent =
       usage.length === 0
         ? "No usage rows found."
@@ -1106,17 +1097,18 @@ async function handleTokenCommand(interaction, mainController, subcommand) {
   const tokenSelector = interaction.options.getString("token_id");
 
   if (subcommand === "inspect") {
-    const token = await mainController.tokenLifecycleService.inspectToken(
-      tokenSelector,
-    );
+    const token =
+      await mainController.tokenLifecycleService.inspectToken(tokenSelector);
     return replyToken(interaction, "Token Inspection", token);
   }
 
   if (subcommand === "add") {
-    return interaction.showModal(buildTokenSecretModal("modal_token_add", {
-      title: "Add Bot Token to Stock",
-      notes: true,
-    }));
+    return interaction.showModal(
+      buildTokenSecretModal("modal_token_add", {
+        title: "Add Bot Token to Stock",
+        notes: true,
+      }),
+    );
   }
 
   if (subcommand === "pool-health") {
@@ -1166,9 +1158,8 @@ async function handleTokenCommand(interaction, mainController, subcommand) {
   }
 
   if (subcommand === "replace") {
-    const token = await mainController.tokenLifecycleService.inspectToken(
-      tokenSelector,
-    );
+    const token =
+      await mainController.tokenLifecycleService.inspectToken(tokenSelector);
     return interaction.showModal(
       buildTokenSecretModal(`modal_token_replace_${token.client_id}`, {
         title: `Replace Token ${token.client_id}`,
@@ -1195,9 +1186,8 @@ async function handleTokenCommand(interaction, mainController, subcommand) {
   }
 
   if (subcommand === "rotate") {
-    const token = await mainController.tokenLifecycleService.inspectToken(
-      tokenSelector,
-    );
+    const token =
+      await mainController.tokenLifecycleService.inspectToken(tokenSelector);
     return interaction.showModal(
       buildTokenSecretModal(`modal_token_rotate_${token.client_id}`, {
         title: `Rotate Token ${token.client_id}`,
@@ -1252,7 +1242,10 @@ async function handleBotCommand(interaction, mainController, subcommand) {
   }
 
   if (subcommand === "create") {
-    const subscriptionId = interaction.options.getString("subscription_id", true);
+    const subscriptionId = interaction.options.getString(
+      "subscription_id",
+      true,
+    );
     const quantity = interaction.options.getInteger("quantity") || 1;
     const result = await mainController.botControlService.createBot({
       subscriptionId,
@@ -1375,30 +1368,32 @@ async function handleProfileCommand(interaction, mainController, subcommand) {
   const botId = interaction.options.getString("bot_id", true);
 
   if (subcommand === "inspect") {
-    const inspection = await mainController.profileService.inspectManagedProfile(
-      botId,
-    );
+    const inspection =
+      await mainController.profileService.inspectManagedProfile(botId);
     return replyProfile(interaction, "Profile Inspection", inspection);
   }
 
   if (subcommand === "update") {
-    const inspection = await mainController.profileService.updateManagedProfile({
-      botId,
-      actorUserId: interaction.user.id,
-      patch: {
-        name: interaction.options.getString("name") ?? undefined,
-        avatarUrl: interaction.options.getString("avatar_url") ?? undefined,
-        bannerUrl: interaction.options.getString("banner_url") ?? undefined,
-        statusText: interaction.options.getString("status_text") ?? undefined,
-        activity: interaction.options.getString("activity") ?? undefined,
-        permChannelId:
-          interaction.options.getString("perm_channel_id") ?? undefined,
-        tempChannelId:
-          interaction.options.getString("temp_channel_id") ?? undefined,
-        controlPanelImageUrl:
-          interaction.options.getString("control_panel_image_url") ?? undefined,
+    const inspection = await mainController.profileService.updateManagedProfile(
+      {
+        botId,
+        actorUserId: interaction.user.id,
+        patch: {
+          name: interaction.options.getString("name") ?? undefined,
+          avatarUrl: interaction.options.getString("avatar_url") ?? undefined,
+          bannerUrl: interaction.options.getString("banner_url") ?? undefined,
+          statusText: interaction.options.getString("status_text") ?? undefined,
+          activity: interaction.options.getString("activity") ?? undefined,
+          permChannelId:
+            interaction.options.getString("perm_channel_id") ?? undefined,
+          tempChannelId:
+            interaction.options.getString("temp_channel_id") ?? undefined,
+          controlPanelImageUrl:
+            interaction.options.getString("control_panel_image_url") ??
+            undefined,
+        },
       },
-    });
+    );
     return replyProfile(interaction, "Profile Updated", inspection);
   }
 
@@ -1428,13 +1423,12 @@ async function handleProfileCommand(interaction, mainController, subcommand) {
       return fieldMap[field];
     });
 
-    const inspection = await mainController.profileService.clearManagedProfileFields(
-      {
+    const inspection =
+      await mainController.profileService.clearManagedProfileFields({
         botId,
         fields: normalizedFields,
         actorUserId: interaction.user.id,
-      },
-    );
+      });
     return replyProfile(interaction, "Profile Fields Cleared", inspection);
   }
 }
@@ -1466,9 +1460,7 @@ async function handleAuditCommand(interaction, mainController, subcommand) {
           .join("\n");
 
   return interaction.editReply({
-    components: [
-      buildContainer(Colors.Blurple, "Recent Audit Logs", content),
-    ],
+    components: [buildContainer(Colors.Blurple, "Recent Audit Logs", content)],
     flags: MessageFlags.IsComponentsV2,
   });
 }
@@ -1481,17 +1473,19 @@ async function handleNotificationsCommand(
   if (subcommand === "list") {
     const limit = interaction.options.getInteger("limit") || 10;
     const type = interaction.options.getString("type");
-    const entries =
-      await mainController.systemControlService.listNotifications({
+    const entries = await mainController.systemControlService.listNotifications(
+      {
         limit,
         type,
-      });
+      },
+    );
     const content =
       entries.length === 0
         ? "No notifications found."
         : entries
             .map((entry) => {
-              const target = entry.bot_id || entry.subscription_id || entry.user_id;
+              const target =
+                entry.bot_id || entry.subscription_id || entry.user_id;
               return `• \`${entry.created_at}\` \`${entry.type}\` status=\`${entry.status || "sent"}\` target=\`${target || "system"}\``;
             })
             .join("\n");
@@ -1506,12 +1500,11 @@ async function handleNotificationsCommand(
 
   if (subcommand === "clear") {
     const type = interaction.options.getString("type");
-    const cleared = await mainController.systemControlService.clearNotifications(
-      {
+    const cleared =
+      await mainController.systemControlService.clearNotifications({
         type,
         actorUserId: interaction.user.id,
-      },
-    );
+      });
     return interaction.editReply(
       `✅ Cleared \`${cleared}\` notification row(s)${type ? ` for type \`${type}\`` : ""}.`,
     );
@@ -1558,15 +1551,15 @@ async function handleSystemCommand(interaction, mainController, subcommand) {
   }
 
   if (subcommand === "validate") {
-    const report = await mainController.systemControlService.getValidationReport();
+    const report =
+      await mainController.systemControlService.getValidationReport();
     const content = report.ok
       ? "No integrity violations detected."
       : report.issues
           .map((issue) => {
-            const sample =
-              issue.samples?.[0]
-                ? ` sample=\`${JSON.stringify(issue.samples[0])}\``
-                : "";
+            const sample = issue.samples?.[0]
+              ? ` sample=\`${JSON.stringify(issue.samples[0])}\``
+              : "";
             return `• \`${issue.type}\`: ${issue.count}${sample}`;
           })
           .join("\n");
@@ -1642,7 +1635,11 @@ function getRequiredCapability(group, subcommand) {
 function replySubscription(interaction, title, subscription) {
   return interaction.editReply({
     components: [
-      buildContainer(Colors.Green, title, formatSubscriptionSummary(subscription)),
+      buildContainer(
+        Colors.Green,
+        title,
+        formatSubscriptionSummary(subscription),
+      ),
     ],
     flags: MessageFlags.IsComponentsV2,
   });
@@ -1674,14 +1671,18 @@ function replyLicense(interaction, title, license) {
 
 function replyToken(interaction, title, token) {
   return interaction.editReply({
-    components: [buildContainer(Colors.Green, title, formatTokenSummary(token))],
+    components: [
+      buildContainer(Colors.Green, title, formatTokenSummary(token)),
+    ],
     flags: MessageFlags.IsComponentsV2,
   });
 }
 
 function replyBot(interaction, title, inspection) {
   return interaction.editReply({
-    components: [buildContainer(Colors.Green, title, formatBotSummary(inspection))],
+    components: [
+      buildContainer(Colors.Green, title, formatBotSummary(inspection)),
+    ],
     flags: MessageFlags.IsComponentsV2,
   });
 }
@@ -1731,7 +1732,8 @@ function buildTokenSecretModal(customId, { title, notes = false }) {
 }
 
 function formatSubscriptionSummary(subscription) {
-  const botCount = (subscription.bots || []).length || (subscription.botId ? 1 : 0);
+  const botCount =
+    (subscription.bots || []).length || (subscription.botId ? 1 : 0);
   const endDate = subscription.end_date || subscription.endDate;
   return (
     `**ID:** \`${subscription.id}\`\n` +
@@ -1771,7 +1773,8 @@ function formatTokenSummary(token) {
 }
 
 function formatBotSummary(inspection) {
-  const subscription = inspection.subscription || inspection.runtimeConfig?.subscription;
+  const subscription =
+    inspection.subscription || inspection.runtimeConfig?.subscription;
   const profile = inspection.runtimeConfig?.profile || null;
   const token = inspection.token || null;
   return (

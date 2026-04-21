@@ -100,17 +100,19 @@ class SubscriptionService {
 
     const subId = `sub_${Date.now()}_${ownerUserId}`;
     const legacyDuration = this._toDurationSpec(startDate, endDate);
-    this.mainController.subscriptionManager.subscriptionRepository.createContainer({
-      id: subId,
-      ownerId: ownerUserId,
-      serverId: guildId,
-      maxBots: normalizedMaxBots,
-      startDate: startDate.toISOString(),
-      endDate: endDate.toISOString(),
-      duration: legacyDuration,
-      status: SUBSCRIPTION_STATUS.ACTIVE,
-      prefix,
-    });
+    this.mainController.subscriptionManager.subscriptionRepository.createContainer(
+      {
+        id: subId,
+        ownerId: ownerUserId,
+        serverId: guildId,
+        maxBots: normalizedMaxBots,
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+        duration: legacyDuration,
+        status: SUBSCRIPTION_STATUS.ACTIVE,
+        prefix,
+      },
+    );
 
     await this.mainController.auditManager?.log({
       category: "high",
@@ -139,7 +141,9 @@ class SubscriptionService {
       throw new Error("Subscription not found.");
     }
 
-    const botIds = (subscription.bots || []).map((bot) => bot.bot_id || bot.botId);
+    const botIds = (subscription.bots || []).map(
+      (bot) => bot.bot_id || bot.botId,
+    );
     if (botIds.length > 0) {
       await this.mainController.subscriptionBotService.deprovisionBots({
         subscriptionId: subscription.id,

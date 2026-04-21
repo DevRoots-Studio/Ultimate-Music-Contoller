@@ -38,12 +38,13 @@ class BotControlService {
   }
 
   async createBot({ subscriptionId, quantity = 1, actorUserId }) {
-    const botIds = await this.mainController.subscriptionBotService.provisionBots({
-      subscriptionId,
-      quantity,
-      actorUserId,
-      source: "system_bot_create",
-    });
+    const botIds =
+      await this.mainController.subscriptionBotService.provisionBots({
+        subscriptionId,
+        quantity,
+        actorUserId,
+        source: "system_bot_create",
+      });
     const subscription =
       await this.mainController.subscriptionManager.getSubscription(
         subscriptionId,
@@ -86,11 +87,7 @@ class BotControlService {
     };
   }
 
-  async moveBot({
-    botId,
-    targetSubscriptionId,
-    actorUserId,
-  }) {
+  async moveBot({ botId, targetSubscriptionId, actorUserId }) {
     const currentSubscription =
       await this.mainController.subscriptionManager.getSubscription(botId);
     if (!currentSubscription) {
@@ -120,25 +117,32 @@ class BotControlService {
     }
 
     const targetBotCount =
-      (targetSubscription.bots || []).length || (targetSubscription.botId ? 1 : 0);
+      (targetSubscription.bots || []).length ||
+      (targetSubscription.botId ? 1 : 0);
     const targetMaxBots =
       targetSubscription.max_bots ?? targetSubscription.maxBots ?? 1;
     if (targetBotCount >= targetMaxBots) {
-      throw new Error("Target subscription is already at maximum bot capacity.");
+      throw new Error(
+        "Target subscription is already at maximum bot capacity.",
+      );
     }
 
     const wasRunning = this._isBotRunning(botId);
-    const currentToken = this.tokenRepository.findByAssignedBotId(botId) || null;
+    const currentToken =
+      this.tokenRepository.findByAssignedBotId(botId) || null;
 
     if (wasRunning) {
       await this.mainController.subControllerManager.stopBotInServer(botId);
     }
 
-    this.mainController.subscriptionManager.subscriptionRepository.upsertBotAssignment({
-      subscriptionId: targetSubscription.id,
-      botId,
-      serverId: targetSubscription.server_id || targetSubscription.serverId || null,
-    });
+    this.mainController.subscriptionManager.subscriptionRepository.upsertBotAssignment(
+      {
+        subscriptionId: targetSubscription.id,
+        botId,
+        serverId:
+          targetSubscription.server_id || targetSubscription.serverId || null,
+      },
+    );
 
     if (currentToken?.id) {
       this.tokenRepository.assignTokenToBot({
@@ -153,7 +157,9 @@ class BotControlService {
         await this.mainController.subscriptionManager.getSubscription(botId);
       await this.mainController.subControllerManager.startBotInServer(
         botId,
-        refreshedSubscription.server_id || refreshedSubscription.serverId || null,
+        refreshedSubscription.server_id ||
+          refreshedSubscription.serverId ||
+          null,
         refreshedSubscription,
         {
           actorUserId,
@@ -171,11 +177,7 @@ class BotControlService {
     return this.inspectBot(botId);
   }
 
-  async replaceBotIdentity({
-    botId,
-    replacementBotId,
-    actorUserId,
-  }) {
+  async replaceBotIdentity({ botId, replacementBotId, actorUserId }) {
     if (botId === replacementBotId) {
       throw new Error("Replacement bot ID must be different.");
     }
@@ -207,7 +209,9 @@ class BotControlService {
           actorUserId,
           source: "system_bot_replace_identity",
           serverId:
-            migratedSubscription.server_id || migratedSubscription.serverId || null,
+            migratedSubscription.server_id ||
+            migratedSubscription.serverId ||
+            null,
         },
       );
       await this.mainController.subControllerManager.startBotInServer(
@@ -231,11 +235,7 @@ class BotControlService {
     return this.inspectBot(replacementBotId);
   }
 
-  async swapBotIdentities({
-    firstBotId,
-    secondBotId,
-    actorUserId,
-  }) {
+  async swapBotIdentities({ firstBotId, secondBotId, actorUserId }) {
     if (firstBotId === secondBotId) {
       throw new Error("Choose two different bot IDs to swap.");
     }
@@ -243,7 +243,9 @@ class BotControlService {
     const firstSubscription =
       await this.mainController.subscriptionManager.getSubscription(firstBotId);
     const secondSubscription =
-      await this.mainController.subscriptionManager.getSubscription(secondBotId);
+      await this.mainController.subscriptionManager.getSubscription(
+        secondBotId,
+      );
     if (!firstSubscription || !secondSubscription) {
       throw new Error("Both bots must belong to subscriptions.");
     }
@@ -252,10 +254,14 @@ class BotControlService {
     const secondWasRunning = this._isBotRunning(secondBotId);
 
     if (firstWasRunning) {
-      await this.mainController.subControllerManager.stopBotInServer(firstBotId);
+      await this.mainController.subControllerManager.stopBotInServer(
+        firstBotId,
+      );
     }
     if (secondWasRunning) {
-      await this.mainController.subControllerManager.stopBotInServer(secondBotId);
+      await this.mainController.subControllerManager.stopBotInServer(
+        secondBotId,
+      );
     }
 
     const temporaryBotId = `swap_tmp_${Date.now()}`;
@@ -274,7 +280,9 @@ class BotControlService {
 
     if (firstWasRunning) {
       const migratedFirstSubscription =
-        await this.mainController.subscriptionManager.getSubscription(firstBotId);
+        await this.mainController.subscriptionManager.getSubscription(
+          firstBotId,
+        );
       await this.mainController.subscriptionService.ensureStartable(
         firstBotId,
         {
@@ -370,11 +378,15 @@ class BotControlService {
       context,
     );
 
-    await this._audit(force ? "System Bot Force Started" : "System Bot Started", actorUserId, {
-      botId,
-      subscriptionId: subscription.id,
-      serverId,
-    });
+    await this._audit(
+      force ? "System Bot Force Started" : "System Bot Started",
+      actorUserId,
+      {
+        botId,
+        subscriptionId: subscription.id,
+        serverId,
+      },
+    );
 
     return this.inspectBot(botId);
   }
@@ -394,11 +406,15 @@ class BotControlService {
       await this.mainController.subControllerManager.stopBotInServer(botId);
     }
 
-    await this._audit(force ? "System Bot Force Killed" : "System Bot Stopped", actorUserId, {
-      botId,
-      subscriptionId: subscription.id,
-      serverId: subscription.server_id || subscription.serverId || null,
-    });
+    await this._audit(
+      force ? "System Bot Force Killed" : "System Bot Stopped",
+      actorUserId,
+      {
+        botId,
+        subscriptionId: subscription.id,
+        serverId: subscription.server_id || subscription.serverId || null,
+      },
+    );
 
     return this.inspectBot(botId);
   }

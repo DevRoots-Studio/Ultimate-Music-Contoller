@@ -24,9 +24,7 @@ function truncate(value, maxLength) {
     return "";
   }
 
-  return value.length > maxLength
-    ? `${value.slice(0, maxLength - 1)}…`
-    : value;
+  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
 }
 
 function clampSelectOptions(options) {
@@ -310,14 +308,16 @@ async function showSubscriptionView(interaction, mainController, subId) {
   const frozen =
     (sub.status || "").toLowerCase() === "suspended" &&
     (sub.freeze_started_at || sub.freezeStartedAt);
-  const actor = await mainController.authorizationService.resolveInteractionActor(
-    interaction,
-    { subscriptionId: sub.id },
-  );
-  const canManageSubscription = mainController.authorizationService.hasCapability(
-    actor,
-    CAPABILITIES.SUBSCRIPTION_MANAGE,
-  );
+  const actor =
+    await mainController.authorizationService.resolveInteractionActor(
+      interaction,
+      { subscriptionId: sub.id },
+    );
+  const canManageSubscription =
+    mainController.authorizationService.hasCapability(
+      actor,
+      CAPABILITIES.SUBSCRIPTION_MANAGE,
+    );
   const invites = canManageSubscription
     ? await mainController.inviteService.getSubscriptionInvites(sub.id)
     : [];
@@ -473,10 +473,11 @@ Use the buttons below to control this bot.
     ),
   );
 
-  const actor = await mainController.authorizationService.resolveInteractionActor(
-    interaction,
-    { subscriptionId: sub.id },
-  );
+  const actor =
+    await mainController.authorizationService.resolveInteractionActor(
+      interaction,
+      { subscriptionId: sub.id },
+    );
   const invite = mainController.authorizationService.hasCapability(
     actor,
     CAPABILITIES.SUBSCRIPTION_BOT_OPERATE,
@@ -529,11 +530,10 @@ Use the buttons below to control this bot.
   const isFrozen =
     (sub.status || "").toLowerCase() === "suspended" &&
     (sub.freeze_started_at || sub.freezeStartedAt);
-  const canFreezeUnfreeze =
-    mainController.authorizationService.hasCapability(
-      actor,
-      CAPABILITIES.SUBSCRIPTION_MANAGE,
-    );
+  const canFreezeUnfreeze = mainController.authorizationService.hasCapability(
+    actor,
+    CAPABILITIES.SUBSCRIPTION_MANAGE,
+  );
 
   const actionRow3 = new ActionRowBuilder();
   if (canFreezeUnfreeze) {
@@ -621,10 +621,9 @@ async function handleCopyBotInvite(interaction, mainController, botId) {
     }
 
     const invite = await mainController.inviteService.getBotInvite(botId);
-    const chunks = buildInviteTextChunks(
-      `Invite URL for ${invite.botName}`,
-      [invite],
-    );
+    const chunks = buildInviteTextChunks(`Invite URL for ${invite.botName}`, [
+      invite,
+    ]);
 
     await interaction.editReply({ content: chunks[0], components: [] });
     for (const chunk of chunks.slice(1)) {
@@ -638,7 +637,11 @@ async function handleCopyBotInvite(interaction, mainController, botId) {
   }
 }
 
-async function handleCopySubscriptionInvites(interaction, mainController, subId) {
+async function handleCopySubscriptionInvites(
+  interaction,
+  mainController,
+  subId,
+) {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   try {
@@ -659,7 +662,9 @@ async function handleCopySubscriptionInvites(interaction, mainController, subId)
     const invites =
       await mainController.inviteService.getSubscriptionInvites(subId);
     if (invites.length === 0) {
-      await interaction.editReply("❌ This subscription does not have any bots yet.");
+      await interaction.editReply(
+        "❌ This subscription does not have any bots yet.",
+      );
       return;
     }
 
@@ -703,8 +708,7 @@ async function handleBotAction(interaction, mainController, botId, action) {
     const serverId = sub.server_id || sub.serverId;
     const startContext = {
       actorUserId: interaction.user.id,
-      source:
-        action === "RESTART" ? "dashboard_restart" : "dashboard_start",
+      source: action === "RESTART" ? "dashboard_restart" : "dashboard_start",
       serverId,
     };
 
@@ -793,8 +797,8 @@ async function handleAddBotToSubscription(interaction, mainController, subId) {
       return;
     }
 
-    const assignedBots = await mainController.subscriptionBotService.provisionBots(
-      {
+    const assignedBots =
+      await mainController.subscriptionBotService.provisionBots({
         subscriptionId: sub.id,
         quantity: 1,
         actorUserId: interaction.user.id,
@@ -802,8 +806,7 @@ async function handleAddBotToSubscription(interaction, mainController, subId) {
         serverId: sub.server_id || sub.serverId,
         auditAction: "Bot Added to Subscription",
         source: "dashboard_add_bot",
-      },
-    );
+      });
 
     await sendActionDone(
       interaction,

@@ -36,9 +36,7 @@ export async function run({ interaction, client }) {
 
     const lines = rows.map((r) => {
       const ext = r.duration ? ` · **${r.duration}**` : "";
-      return (
-        `• \`${r.code}\` → Sub \`${r.subscription_id}\` · ${r.redeemed_at}${ext}`
-      );
+      return `• \`${r.code}\` → Sub \`${r.subscription_id}\` · ${r.redeemed_at}${ext}`;
     });
 
     const container = new ContainerBuilder()

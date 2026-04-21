@@ -633,7 +633,9 @@ export class SubscriptionManager {
 
       const { value, unit } = parseDuration(reductionDuration);
       const currentEndDate = new Date(sub.end_date || sub.endDate);
-      const reducedEndDate = moment(currentEndDate).subtract(value, unit).toDate();
+      const reducedEndDate = moment(currentEndDate)
+        .subtract(value, unit)
+        .toDate();
       const now = new Date();
       const nextEndDate =
         reducedEndDate.getTime() <= now.getTime() ? now : reducedEndDate;
@@ -1109,11 +1111,15 @@ export class SubscriptionManager {
       }
 
       const restored = await this.getSubscription(sub.id);
-      const bots = restored?.bots || (restored?.botId ? [{ bot_id: restored.botId }] : []);
+      const bots =
+        restored?.bots || (restored?.botId ? [{ bot_id: restored.botId }] : []);
       for (const bot of bots) {
         const botId = bot.bot_id || bot.botId;
         const serverId =
-          bot.server_id || bot.serverId || restored.server_id || restored.serverId;
+          bot.server_id ||
+          bot.serverId ||
+          restored.server_id ||
+          restored.serverId;
         await this.mainController.subControllerManager.startBotInServer(
           botId,
           serverId,

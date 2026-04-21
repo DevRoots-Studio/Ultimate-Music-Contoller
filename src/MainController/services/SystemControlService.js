@@ -31,7 +31,10 @@ class SystemControlService {
   }
 
   async initialize() {
-    logger.info("Initializing System Control Service...", "SystemControlService");
+    logger.info(
+      "Initializing System Control Service...",
+      "SystemControlService",
+    );
     logger.success(
       "System Control Service initialized",
       "SystemControlService",
@@ -598,7 +601,10 @@ class SystemControlService {
   }
 
   _tableExists(tableName) {
-    return this.sqliteService?.initialized && this.sqliteService.tableExists(tableName);
+    return (
+      this.sqliteService?.initialized &&
+      this.sqliteService.tableExists(tableName)
+    );
   }
 }
 

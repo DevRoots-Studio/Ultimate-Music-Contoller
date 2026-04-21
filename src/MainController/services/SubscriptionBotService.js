@@ -48,9 +48,10 @@ class SubscriptionBotService {
       );
     }
 
-    const status = await this.mainController.subscriptionManager.checkSubscription(
-      subscriptionId,
-    );
+    const status =
+      await this.mainController.subscriptionManager.checkSubscription(
+        subscriptionId,
+      );
     if (!status.valid) {
       throw new Error(
         `Cannot provision bots while subscription is ${status.reason}.`,
@@ -187,8 +188,8 @@ class SubscriptionBotService {
     const allowedBotIds = new Set(
       (subscription.bots || []).map((bot) => bot.bot_id || bot.botId),
     );
-    const targets = [...new Set((botIds || []).filter(Boolean))].filter((botId) =>
-      allowedBotIds.has(botId),
+    const targets = [...new Set((botIds || []).filter(Boolean))].filter(
+      (botId) => allowedBotIds.has(botId),
     );
 
     if (targets.length === 0) {
@@ -236,15 +237,19 @@ class SubscriptionBotService {
     await this.mainController.subControllerManager
       .stopBotInServer(botId)
       .catch(() => {});
-    await this.mainController.tokenManager.releaseTokenFromBot(botId).catch(() => {
-      return null;
-    });
+    await this.mainController.tokenManager
+      .releaseTokenFromBot(botId)
+      .catch(() => {
+        return null;
+      });
     await this.mainController.subscriptionManager
       .removeBotFromSubscription(botId)
       .catch(() => {});
-    await this.mainController.botProfileManager.deleteBotProfile(botId).catch(() => {
-      return null;
-    });
+    await this.mainController.botProfileManager
+      .deleteBotProfile(botId)
+      .catch(() => {
+        return null;
+      });
   }
 
   _buildDefaultProfile(botId, profileTemplate = null) {

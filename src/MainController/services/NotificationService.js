@@ -22,9 +22,7 @@ function truncate(value, maxLength) {
     return "";
   }
 
-  return value.length > maxLength
-    ? `${value.slice(0, maxLength - 1)}…`
-    : value;
+  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
 }
 
 function chunkButtons(items, size = 5) {

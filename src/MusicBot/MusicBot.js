@@ -17,7 +17,10 @@ import logger from "../shared/utils/logger.js";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
-import { logInteraction, logInfraction } from "../shared/utils/interactionLogger.js";
+import {
+  logInteraction,
+  logInfraction,
+} from "../shared/utils/interactionLogger.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -504,30 +507,31 @@ export class MusicBot {
         if (scope === "voice") {
           const userVoiceChannel = message.member?.voice?.channel;
           const myChannelId = message.guild.members.me?.voice?.channelId;
-          
+
           if (!userVoiceChannel) {
-             const reason = "User is not in any voice channel.";
-             await logInfraction(this.client, {
-                userId: message.author.id,
-                guildName: message.guild.name,
-                guildId: message.guild.id,
-                action: `Command: ${cmdName}`,
-                reason,
-                botId: this.config.botId
-             });
-             return message.reply(`❌ | ${reason}`);
+            const reason = "User is not in any voice channel.";
+            await logInfraction(this.client, {
+              userId: message.author.id,
+              guildName: message.guild.name,
+              guildId: message.guild.id,
+              action: `Command: ${cmdName}`,
+              reason,
+              botId: this.config.botId,
+            });
+            return;
+            return message.reply(`❌ | ${reason}`);
           }
           if (myChannelId && myChannelId !== userVoiceChannel.id) {
-             const reason = "User is in a different voice channel.";
-             await logInfraction(this.client, {
-                userId: message.author.id,
-                guildName: message.guild.name,
-                guildId: message.guild.id,
-                action: `Command: ${cmdName}`,
-                reason,
-                botId: this.config.botId
-             });
-             return message.reply(`❌ | ${reason}`);
+            const reason = "User is in a different voice channel.";
+            await logInfraction(this.client, {
+              userId: message.author.id,
+              guildName: message.guild.name,
+              guildId: message.guild.id,
+              action: `Command: ${cmdName}`,
+              reason,
+              botId: this.config.botId,
+            });
+            return message.reply(`❌ | ${reason}`);
           }
         }
 
@@ -549,24 +553,26 @@ export class MusicBot {
       if (!interaction.isButton()) return;
       try {
         if (interaction.customId.startsWith("player_")) {
-           const vc = interaction.member?.voice?.channel;
-           const myVcId = interaction.guild?.members.me?.voice?.channelId;
-           
-           if (!vc || (myVcId && myVcId !== vc.id)) {
-             const reason = !vc ? "User is not in any voice channel." : "User is in a different voice channel.";
-             await logInfraction(this.client, {
-                userId: interaction.user.id,
-                guildName: interaction.guild?.name || "DM",
-                guildId: interaction.guild?.id || "DM",
-                action: `Button: ${interaction.customId}`,
-                reason,
-                botId: this.config.botId
-             });
-             return interaction.reply({
-               content: `❌ | ${reason}`,
-               ephemeral: true
-             });
-           }
+          const vc = interaction.member?.voice?.channel;
+          const myVcId = interaction.guild?.members.me?.voice?.channelId;
+
+          if (!vc || (myVcId && myVcId !== vc.id)) {
+            const reason = !vc
+              ? "User is not in any voice channel."
+              : "User is in a different voice channel.";
+            await logInfraction(this.client, {
+              userId: interaction.user.id,
+              guildName: interaction.guild?.name || "DM",
+              guildId: interaction.guild?.id || "DM",
+              action: `Button: ${interaction.customId}`,
+              reason,
+              botId: this.config.botId,
+            });
+            return interaction.reply({
+              content: `❌ | ${reason}`,
+              ephemeral: true,
+            });
+          }
         }
 
         const buttonsPath = path.join(__dirname, "buttons");
@@ -939,13 +945,16 @@ export class MusicBot {
     return null;
   }
 
-  async _auditGuildTenancy(action, {
-    actualGuildId = null,
-    source,
-    status = "success",
-    reason = null,
-    errorMessage = null,
-  } = {}) {
+  async _auditGuildTenancy(
+    action,
+    {
+      actualGuildId = null,
+      source,
+      status = "success",
+      reason = null,
+      errorMessage = null,
+    } = {},
+  ) {
     const auditManager =
       this.config.manager?.subController?.mainController?.auditManager;
     if (!auditManager?.log) {

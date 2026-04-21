@@ -162,17 +162,17 @@ export class MainController {
       logger.debug("Loading configuration from database...", "MainController");
 
       // Load other config as needed
-      const embedColor = this.systemSettingsRepository.getString(
-        "ui.embed_color",
-      );
+      const embedColor =
+        this.systemSettingsRepository.getString("ui.embed_color");
       if (embedColor) {
         Config.DISCORD.EMBED_COLORS.DEFAULT = embedColor;
       }
 
-      Config.PERMISSIONS.OWNER_IDS = this.systemSettingsRepository.getStringArray(
-        "system.owner_ids",
-        Config.PERMISSIONS.OWNER_IDS,
-      );
+      Config.PERMISSIONS.OWNER_IDS =
+        this.systemSettingsRepository.getStringArray(
+          "system.owner_ids",
+          Config.PERMISSIONS.OWNER_IDS,
+        );
       Config.FEATURES.RAMADAN_MODE_ENABLED =
         this.systemSettingsRepository.getBoolean(
           "feature.ramadan_mode_enabled",
@@ -454,8 +454,10 @@ export class MainController {
       return actor.isSystemOwner;
     }
 
-    const owners =
-      this.systemSettingsRepository.getStringArray("system.owner_ids", []);
+    const owners = this.systemSettingsRepository.getStringArray(
+      "system.owner_ids",
+      [],
+    );
     return owners.includes(userId);
   }
 

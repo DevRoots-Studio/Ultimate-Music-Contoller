@@ -81,7 +81,9 @@ class InviteService {
 
   _resolveGuildId(subscription) {
     const guildId =
-      subscription?.server_id || subscription?.serverId || subscription?.guildId;
+      subscription?.server_id ||
+      subscription?.serverId ||
+      subscription?.guildId;
     return typeof guildId === "string" && guildId.trim() !== ""
       ? guildId.trim()
       : null;

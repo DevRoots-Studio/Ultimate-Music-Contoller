@@ -50,10 +50,7 @@ class AuthorizationService {
       "Initializing Authorization Service...",
       "AuthorizationService",
     );
-    logger.success(
-      "Authorization Service initialized",
-      "AuthorizationService",
-    );
+    logger.success("Authorization Service initialized", "AuthorizationService");
   }
 
   async resolveInteractionActor(interaction, scope = {}) {
@@ -86,9 +83,10 @@ class AuthorizationService {
     }
 
     if (subscriptionId || botId) {
-      subscription = await this.mainController.subscriptionManager.getSubscription(
-        subscriptionId || botId,
-      );
+      subscription =
+        await this.mainController.subscriptionManager.getSubscription(
+          subscriptionId || botId,
+        );
 
       if (subscription) {
         const ownerId = String(

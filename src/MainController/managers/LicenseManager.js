@@ -193,9 +193,7 @@ export class LicenseManager {
 
       const newUsedCount = license.usedCount + 1;
       const newStatus =
-        newUsedCount >= license.maxUses
-          ? CODE_STATUS.USED
-          : CODE_STATUS.ACTIVE;
+        newUsedCount >= license.maxUses ? CODE_STATUS.USED : CODE_STATUS.ACTIVE;
 
       let timeExtensionMinutes = null;
       try {

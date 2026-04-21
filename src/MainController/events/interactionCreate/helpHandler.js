@@ -8,7 +8,10 @@ export default async function (interaction, client) {
     return;
   }
 
-  if (interaction.isStringSelectMenu() && interaction.customId === "help_select") {
+  if (
+    interaction.isStringSelectMenu() &&
+    interaction.customId === "help_select"
+  ) {
     const targetState = interaction.values[0];
     if (!targetState) {
       return;

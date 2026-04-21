@@ -79,7 +79,11 @@ export default {
 
                 currentSong._lastKnownPlaybackSeconds = Math.max(
                   0,
-                  Number(queue.currentTime || currentSong._lastKnownPlaybackSeconds || 0),
+                  Number(
+                    queue.currentTime ||
+                      currentSong._lastKnownPlaybackSeconds ||
+                      0,
+                  ),
                 );
 
                 logger.debug(

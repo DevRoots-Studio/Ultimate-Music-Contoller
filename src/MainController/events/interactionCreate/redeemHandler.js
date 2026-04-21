@@ -18,9 +18,7 @@ function truncate(value, maxLength) {
     return "";
   }
 
-  return value.length > maxLength
-    ? `${value.slice(0, maxLength - 1)}…`
-    : value;
+  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
 }
 
 function clampSelectOptions(options) {
@@ -52,9 +50,8 @@ export default async function (interaction, client) {
 
       try {
         // 1. Validate License (Without consuming it)
-        const license = await mainController.licenseService.validateRedeemableCode(
-          code,
-        );
+        const license =
+          await mainController.licenseService.validateRedeemableCode(code);
 
         // 2. Check Token Stock
         const availableToken =
@@ -114,11 +111,7 @@ export default async function (interaction, client) {
         });
         if (mainController.notificationService) {
           mainController.notificationService
-            .notifyCodeRedeemFailed(
-              interaction.user.id,
-              error.message,
-              code,
-            )
+            .notifyCodeRedeemFailed(interaction.user.id, error.message, code)
             .catch(() => {});
         }
         return interaction.reply({
@@ -231,28 +224,26 @@ export default async function (interaction, client) {
           );
 
         // 3. Consume the license against the new subscription
-        consumedLicense =
-          await mainController.licenseService.consumeForCreate({
-            code,
-            actorUserId: interaction.user.id,
-            beneficiaryUserId: ownerId,
-            subscriptionId: sub.id,
-            maxBots: botQuantity,
-          });
+        consumedLicense = await mainController.licenseService.consumeForCreate({
+          code,
+          actorUserId: interaction.user.id,
+          beneficiaryUserId: ownerId,
+          subscriptionId: sub.id,
+          maxBots: botQuantity,
+        });
         isLicenseUsed = true;
         usageId = consumedLicense.usageId;
 
         // 4. Provision the requested bots through the shared orchestration path
-        assignedBots = await mainController.subscriptionBotService.provisionBots(
-          {
+        assignedBots =
+          await mainController.subscriptionBotService.provisionBots({
             subscriptionId: sub.id,
             quantity: botQuantity,
             actorUserId: interaction.user.id,
             ownerId,
             serverId,
             source: "redeem_create",
-          },
-        );
+          });
 
         // 5. Audit Log: Success
         await mainController.auditManager.log({
@@ -340,8 +331,8 @@ export default async function (interaction, client) {
               .catch((err) =>
                 logger.debug(
                   `Rollback revertLicense error: ${err.message}`,
-                "redeemHandler",
-              ),
+                  "redeemHandler",
+                ),
               );
           }
         } catch (rollbackError) {
@@ -463,11 +454,7 @@ export default async function (interaction, client) {
         });
         if (mainController.notificationService) {
           mainController.notificationService
-            .notifyCodeRedeemFailed(
-              interaction.user.id,
-              error.message,
-              code,
-            )
+            .notifyCodeRedeemFailed(interaction.user.id, error.message, code)
             .catch(() => {});
         }
         await interaction.editReply(`❌ **Error:** ${error.message}`);

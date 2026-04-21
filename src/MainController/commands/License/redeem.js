@@ -33,13 +33,15 @@ export async function run({ interaction, client }) {
     const license = licenses.find((l) => l.code === code);
 
     if (!license) {
-      mainController.auditManager.log({
-        category: "redeems",
-        action: "Redeem failed (invalid code)",
-        userId: interaction.user.id,
-        status: "failed",
-        details: { code },
-      }).catch(() => {});
+      mainController.auditManager
+        .log({
+          category: "redeems",
+          action: "Redeem failed (invalid code)",
+          userId: interaction.user.id,
+          status: "failed",
+          details: { code },
+        })
+        .catch(() => {});
       if (mainController.notificationService) {
         mainController.notificationService
           .notifyCodeRedeemFailed(
@@ -57,13 +59,15 @@ export async function run({ interaction, client }) {
     // 2. Map status (handle SQLite names)
     const status = (license.status || "").toLowerCase();
     if (status !== "active") {
-      mainController.auditManager.log({
-        category: "redeems",
-        action: "Redeem failed (code not active)",
-        userId: interaction.user.id,
-        status: "failed",
-        details: { code, status },
-      }).catch(() => {});
+      mainController.auditManager
+        .log({
+          category: "redeems",
+          action: "Redeem failed (code not active)",
+          userId: interaction.user.id,
+          status: "failed",
+          details: { code, status },
+        })
+        .catch(() => {});
       if (mainController.notificationService) {
         mainController.notificationService
           .notifyCodeRedeemFailed(
@@ -79,13 +83,15 @@ export async function run({ interaction, client }) {
     const used = license.usedCount ?? license.used_count ?? 0;
     const max = license.maxUses ?? license.max_uses ?? 1;
     if (used >= max) {
-      mainController.auditManager.log({
-        category: "redeems",
-        action: "Redeem failed (code exhausted)",
-        userId: interaction.user.id,
-        status: "failed",
-        details: { code },
-      }).catch(() => {});
+      mainController.auditManager
+        .log({
+          category: "redeems",
+          action: "Redeem failed (code exhausted)",
+          userId: interaction.user.id,
+          status: "failed",
+          details: { code },
+        })
+        .catch(() => {});
       if (mainController.notificationService) {
         mainController.notificationService
           .notifyCodeRedeemFailed(

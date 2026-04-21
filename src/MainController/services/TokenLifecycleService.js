@@ -55,13 +55,16 @@ class TokenLifecycleService {
       token,
       actorUserId,
     );
-    const affectedBotId = updated?.used_by_bot_id || existing.used_by_bot_id || null;
+    const affectedBotId =
+      updated?.used_by_bot_id || existing.used_by_bot_id || null;
 
     if (restartAssignedBot && affectedBotId) {
       await this._restartAffectedBots([affectedBotId], actorUserId, source);
     }
 
-    return this.tokenRepository.findDetailedBySelector(updated?.id || existing.id);
+    return this.tokenRepository.findDetailedBySelector(
+      updated?.id || existing.id,
+    );
   }
 
   async removeToken({ tokenSelector, actorUserId }) {
