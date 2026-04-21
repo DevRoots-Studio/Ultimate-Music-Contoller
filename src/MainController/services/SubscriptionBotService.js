@@ -1,4 +1,5 @@
 import logger from "../../shared/utils/logger.js";
+import { resolveInviteRecipientUserIds } from "../../shared/utils/botInvite.js";
 
 class SubscriptionBotService {
   constructor(mainController) {
@@ -24,6 +25,7 @@ class SubscriptionBotService {
     serverId = null,
     profileTemplate = null,
     auditAction = "Bot Assigned to Subscription",
+    source = "subscription_bot_provision",
   }) {
     const requestedQuantity = Number(quantity);
     if (!Number.isInteger(requestedQuantity) || requestedQuantity <= 0) {
@@ -122,6 +124,39 @@ class SubscriptionBotService {
             },
           });
         }
+      }
+
+      const finalSubscription =
+        await this.mainController.subscriptionManager.getSubscription(
+          subscription.id,
+        );
+      const finalOwnerId =
+        finalSubscription?.owner_id ||
+        finalSubscription?.ownerId ||
+        resolvedOwnerId ||
+        null;
+      const finalGuildId =
+        finalSubscription?.server_id ||
+        finalSubscription?.serverId ||
+        resolvedServerId ||
+        null;
+      const recipientUserIds = resolveInviteRecipientUserIds({
+        ownerUserId: finalOwnerId,
+        actorUserId,
+      });
+
+      if (
+        recipientUserIds.length > 0 &&
+        this.mainController.notificationService?.notifyBotInvitesReady
+      ) {
+        await this.mainController.notificationService.notifyBotInvitesReady({
+          recipientUserIds,
+          subscriptionId: subscription.id,
+          guildId: finalGuildId,
+          botIds: createdBotIds,
+          actorUserId,
+          source,
+        });
       }
 
       return createdBotIds;

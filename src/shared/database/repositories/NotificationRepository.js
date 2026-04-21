@@ -14,6 +14,8 @@ export class NotificationRepository {
     botId = null,
     serverId = null,
     details = null,
+    status = "sent",
+    failureReason = null,
   }) {
     if (!this._isV2Schema()) {
       const serializedDetails =
@@ -53,6 +55,7 @@ export class NotificationRepository {
     });
     const targetUserId =
       this._normalizeText(userId) || this._normalizeText(ownerId) || "system";
+    const sentAt = status === "sent" ? new Date().toISOString() : null;
 
     return SQLiteService.run(
       `INSERT INTO notifications (
@@ -66,8 +69,17 @@ export class NotificationRepository {
         created_at,
         sent_at,
         read_at
-      ) VALUES (?, ?, 'sent', ?, ?, ?, NULL, datetime('now'), datetime('now'), NULL)`,
-      [targetUserId, type, resolvedSubscriptionId, stableBotId, payloadJson],
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, NULL)`,
+      [
+        targetUserId,
+        type,
+        status,
+        resolvedSubscriptionId,
+        stableBotId,
+        payloadJson,
+        failureReason,
+        sentAt,
+      ],
     );
   }
 

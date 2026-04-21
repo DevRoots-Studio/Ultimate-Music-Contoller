@@ -250,17 +250,11 @@ export default async function (interaction, client) {
             actorUserId: interaction.user.id,
             ownerId,
             serverId,
+            source: "redeem_create",
           },
         );
 
-        // 5. Notification
-        await mainController.notificationService.notifyBotCreated(
-          assignedBots[0], // Primary bot for notification
-          interaction.user.id,
-          consumedLicense.duration,
-        );
-
-        // 6. Audit Log: Success
+        // 5. Audit Log: Success
         await mainController.auditManager.log({
           category: "redeems",
           action: "Subscription Activated",

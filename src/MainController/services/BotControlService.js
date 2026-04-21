@@ -42,6 +42,7 @@ class BotControlService {
       subscriptionId,
       quantity,
       actorUserId,
+      source: "system_bot_create",
     });
     const subscription =
       await this.mainController.subscriptionManager.getSubscription(

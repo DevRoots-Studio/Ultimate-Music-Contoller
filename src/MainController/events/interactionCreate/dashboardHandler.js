@@ -621,6 +621,7 @@ async function handleAddBotToSubscription(interaction, mainController, subId) {
         ownerId: sub.owner_id || sub.ownerId,
         serverId: sub.server_id || sub.serverId,
         auditAction: "Bot Added to Subscription",
+        source: "dashboard_add_bot",
       },
     );
 

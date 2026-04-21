@@ -1,14 +1,39 @@
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   Colors,
   ContainerBuilder,
-  TextDisplayBuilder,
   MediaGalleryBuilder,
   MessageFlags,
+  TextDisplayBuilder,
 } from "discord.js";
 import logger from "../../shared/utils/logger.js";
 import Config from "../../config/config.js";
 import { NOTIFICATION_EVENT_TYPES } from "../../shared/utils/constants.js";
 import NotificationRepository from "../../shared/database/repositories/NotificationRepository.js";
+import {
+  buildBotInvite,
+  resolveInviteRecipientUserIds,
+} from "../../shared/utils/botInvite.js";
+
+function truncate(value, maxLength) {
+  if (!value) {
+    return "";
+  }
+
+  return value.length > maxLength
+    ? `${value.slice(0, maxLength - 1)}…`
+    : value;
+}
+
+function chunkButtons(items, size = 5) {
+  const chunks = [];
+  for (let index = 0; index < items.length; index += size) {
+    chunks.push(items.slice(index, index + size));
+  }
+  return chunks;
+}
 
 export class NotificationService {
   constructor(mainController) {
@@ -70,7 +95,7 @@ export class NotificationService {
    * Optionally persist a notification to the notifications table (for future dashboard views).
    * @private
    */
-  async _persistNotification(type, payload) {
+  async _persistNotification(type, payload, options = {}) {
     try {
       const db = this.mainController?.sqliteService;
       if (!db?.initialized || !db.tableExists?.("notifications")) return;
@@ -82,6 +107,8 @@ export class NotificationService {
         botId: payload.bot_id ?? null,
         serverId: payload.server_id ?? null,
         details: payload.details ?? null,
+        status: options.status ?? "sent",
+        failureReason: options.failureReason ?? null,
       });
     } catch (e) {
       logger.debug(
@@ -505,6 +532,123 @@ export class NotificationService {
     } catch (error) {
       logger.error(
         `Failed to log to Discord [${category}]`,
+        "NotificationService",
+        error,
+      );
+    }
+  }
+
+  async notifyBotInvitesReady({
+    recipientUserIds,
+    subscriptionId,
+    guildId,
+    botIds,
+    actorUserId = null,
+    source = "subscription_bot_provision",
+  }) {
+    try {
+      const recipients = [...new Set((recipientUserIds || []).filter(Boolean))];
+      const uniqueBotIds = [...new Set((botIds || []).filter(Boolean))];
+      if (recipients.length === 0 || uniqueBotIds.length === 0) {
+        return;
+      }
+
+      const subscription =
+        await this.mainController.subscriptionManager?.getSubscription(
+          subscriptionId,
+        );
+      const ownerUserId =
+        subscription?.owner_id || subscription?.ownerId || null;
+      const resolvedRecipients = resolveInviteRecipientUserIds({
+        ownerUserId,
+        actorUserId,
+      }).filter((userId) => recipients.includes(userId));
+      const finalRecipients =
+        resolvedRecipients.length > 0 ? resolvedRecipients : recipients;
+      const botDetails = await Promise.all(
+        uniqueBotIds.map(async (botId) => {
+          const bot = await this._getBotDetails(botId);
+          return {
+            ...bot,
+            inviteUrl: buildBotInvite({ botId, guildId }),
+          };
+        }),
+      );
+      const botList = botDetails
+        .map((bot) => `• **${bot.name}** — \`${bot.id}\``)
+        .join("\n");
+
+      for (const recipientUserId of finalRecipients) {
+        const container = new ContainerBuilder()
+          .setAccentColor(Colors.Green)
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent("## Bot Invite Links Ready"),
+            new TextDisplayBuilder().setContent(
+              `**Subscription:** \`${subscriptionId}\`\n**Target Guild:** \`${guildId}\`\n**Provisioned Bots:** \`${botDetails.length}\`\n**Source:** \`${source}\``,
+            ),
+            new TextDisplayBuilder().setContent(botList),
+            new TextDisplayBuilder().setContent(
+              "Use the invite buttons below to add each bot to the assigned home guild.",
+            ),
+          );
+
+        for (const buttonChunk of chunkButtons(botDetails)) {
+          container.addActionRowComponents(
+            new ActionRowBuilder().addComponents(
+              ...buttonChunk.map((bot) =>
+                new ButtonBuilder()
+                  .setStyle(ButtonStyle.Link)
+                  .setLabel(`Invite ${truncate(bot.name, 60)}`)
+                  .setURL(bot.inviteUrl),
+              ),
+            ),
+          );
+        }
+
+        const delivered = await this._sendToUser(recipientUserId, container);
+        await this._persistNotification(
+          NOTIFICATION_EVENT_TYPES.BOT_INVITES_READY,
+          {
+            user_id: recipientUserId,
+            owner_id: ownerUserId,
+            subscription_id: subscriptionId,
+            server_id: guildId,
+            details: {
+              actorUserId,
+              source,
+              botIds: botDetails.map((bot) => bot.id),
+              invites: botDetails.map((bot) => ({
+                botId: bot.id,
+                botName: bot.name,
+                inviteUrl: bot.inviteUrl,
+              })),
+            },
+          },
+          {
+            status: delivered ? "sent" : "failed",
+            failureReason: delivered ? null : "DM delivery failed",
+          },
+        );
+      }
+
+      await this.mainController.auditManager?.log({
+        category: "high",
+        action: "Bot Invite Links Sent",
+        userId: actorUserId,
+        serverId: guildId,
+        details: {
+          subscriptionId,
+          actorUserId,
+          source,
+          recipientUserIds: finalRecipients,
+          botIds: botDetails.map((bot) => bot.id),
+          expectedGuildId: guildId,
+          actualGuildId: null,
+        },
+      });
+    } catch (error) {
+      logger.error(
+        "Failed to send bot invite notifications",
         "NotificationService",
         error,
       );
