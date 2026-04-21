@@ -253,6 +253,16 @@ export class MusicBot {
     return this.isReady && this.client?.isReady();
   }
 
+  getEmoji(key, fallback, options = {}) {
+    const emojiService =
+      this.config.manager?.subController?.mainController?.emojiService;
+    if (!emojiService?.get) {
+      return fallback;
+    }
+
+    return emojiService.get(this.config.botId, key, fallback, options);
+  }
+
   /**
    * Helper to get all files in a directory recursively
    * @private
@@ -376,6 +386,15 @@ export class MusicBot {
 
       // updateProfile will handle joining persistent channel if set
       await this.updateProfile(this.config.profile);
+
+      await this.config.manager?.subController?.mainController?.emojiService
+        ?.syncMusicBot(this)
+        .catch((error) => {
+          logger.warn(
+            `Failed to sync custom emojis on ready: ${error.message}`,
+            this.loggerPrefix,
+          );
+        });
     });
 
     this.client.on("error", (err) =>

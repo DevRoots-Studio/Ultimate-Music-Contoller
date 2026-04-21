@@ -90,6 +90,10 @@ export class Config {
     RAMADAN_MODE_ENABLED: true,
   };
 
+  static EMOJIS = {
+    DIRECTORY: "./src/Assets/emojis",
+  };
+
   static STARTUP = {
     // Stagger bot logins to reduce memory spike
     // 'parallel' - Start all bots at once (fastest, highest memory spike)

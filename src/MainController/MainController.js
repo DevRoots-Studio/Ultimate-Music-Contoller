@@ -27,6 +27,7 @@ import BotControlService from "./services/BotControlService.js";
 import SystemControlService from "./services/SystemControlService.js";
 import HelpService from "./services/HelpService.js";
 import InviteService from "./services/InviteService.js";
+import EmojiService from "../shared/services/EmojiService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
 import SystemSettingsRepository from "../shared/database/repositories/SystemSettingsRepository.js";
 
@@ -53,6 +54,7 @@ export class MainController {
     this.systemControlService = null;
     this.helpService = null;
     this.inviteService = null;
+    this.emojiService = null;
 
     // Managers
     this.subscriptionManager = null;
@@ -279,6 +281,11 @@ export class MainController {
     // Invite retrieval surface
     this.inviteService = new InviteService(this);
     await this.inviteService.initialize();
+
+    // Custom emoji registry and sync surface
+    this.emojiService = new EmojiService(this);
+    await this.emojiService.initialize();
+    await this.emojiService.syncAllRunningBots();
 
     logger.success("All services initialized", "MainController");
   }

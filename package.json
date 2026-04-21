@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node scripts/validate/no-legacy-storage.js && node scripts/validate/db-integrity.js && node scripts/tests/unit-core-managers.js && node scripts/tests/integration-redeem-and-assignment.js && node scripts/tests/invite-delivery.js && node scripts/tests/dashboard-invites.js && node scripts/tests/musicbot-playback-recovery.js && node scripts/tests/musicbot-guild-guard.js && node scripts/tests/help-surface-smoke.js && node scripts/tests/command-surface-smoke.js",
+    "test": "node scripts/validate/no-legacy-storage.js && node scripts/validate/db-integrity.js && node scripts/tests/unit-core-managers.js && node scripts/tests/integration-redeem-and-assignment.js && node scripts/tests/invite-delivery.js && node scripts/tests/dashboard-invites.js && node scripts/tests/musicbot-playback-recovery.js && node scripts/tests/musicbot-guild-guard.js && node scripts/tests/emoji-service.js && node scripts/tests/help-surface-smoke.js && node scripts/tests/command-surface-smoke.js",
     "test:no-legacy-storage": "node scripts/validate/no-legacy-storage.js",
     "test:db-integrity": "node scripts/validate/db-integrity.js",
     "test:unit": "node scripts/tests/unit-core-managers.js",
@@ -13,6 +13,7 @@
     "test:dashboard-invites": "node scripts/tests/dashboard-invites.js",
     "test:playback-recovery": "node scripts/tests/musicbot-playback-recovery.js",
     "test:guild-guard": "node scripts/tests/musicbot-guild-guard.js",
+    "test:emoji-service": "node scripts/tests/emoji-service.js",
     "test:help": "node scripts/tests/help-surface-smoke.js",
     "test:commands": "node scripts/tests/command-surface-smoke.js",
     "dev": "nodemon .",
