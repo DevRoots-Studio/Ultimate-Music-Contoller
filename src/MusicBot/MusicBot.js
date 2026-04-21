@@ -339,6 +339,8 @@ export class MusicBot {
         this.loggerPrefix,
       );
 
+      await this._reconcileAuthorizedGuilds("ready_guild_reconcile");
+
       // Reset tempChannelId on startup (in memory and database)
       this.config.profile.tempChannelId = null;
 
@@ -370,6 +372,12 @@ export class MusicBot {
     this.client.on("error", (err) =>
       logger.error("Discord Client Error", this.loggerPrefix, err),
     );
+
+    this.client.on("guildCreate", async (guild) => {
+      await this._enforceAuthorizedGuildMembership(guild, "guild_join_guard", {
+        logJoin: true,
+      });
+    });
 
     // Message Command Handler (Enhanced Multi-Bot Logic)
     this.client.on("messageCreate", async (message) => {
@@ -896,6 +904,126 @@ export class MusicBot {
     }
 
     return false;
+  }
+
+  _resolveExpectedGuildId() {
+    const rawServerId =
+      this.config.serverId ??
+      this.config.subscription?.serverId ??
+      this.config.subscription?.server_id ??
+      null;
+
+    if (!rawServerId) {
+      return null;
+    }
+
+    if (typeof rawServerId === "string") {
+      const normalized = rawServerId.trim();
+      return normalized === "" ? null : normalized;
+    }
+
+    if (typeof rawServerId === "object") {
+      const nested =
+        rawServerId.server_id || rawServerId.serverId || rawServerId.id || null;
+      if (typeof nested === "string" && nested.trim() !== "") {
+        return nested.trim();
+      }
+    }
+
+    return null;
+  }
+
+  async _auditGuildTenancy(action, {
+    actualGuildId = null,
+    source,
+    status = "success",
+    reason = null,
+    errorMessage = null,
+  } = {}) {
+    const auditManager =
+      this.config.manager?.subController?.mainController?.auditManager;
+    if (!auditManager?.log) {
+      return;
+    }
+
+    await auditManager.log({
+      category: "high",
+      action,
+      serverId: actualGuildId,
+      botId: this.config.botId,
+      status,
+      details: {
+        botId: this.config.botId,
+        subscriptionId: this.config.subscription?.id || null,
+        expectedGuildId: this._resolveExpectedGuildId(),
+        actualGuildId,
+        actorUserId: null,
+        source,
+        reason,
+        errorMessage,
+      },
+    });
+  }
+
+  async _leaveUnauthorizedGuild(guild, source, reason = null) {
+    try {
+      await guild.leave();
+      await this._auditGuildTenancy("Bot Left Unauthorized Guild", {
+        actualGuildId: guild.id,
+        source,
+        reason,
+      });
+    } catch (error) {
+      await this._auditGuildTenancy("Bot Left Unauthorized Guild", {
+        actualGuildId: guild.id,
+        source,
+        reason,
+        status: "failed",
+        errorMessage: error?.message || "Unknown error",
+      });
+    }
+  }
+
+  async _enforceAuthorizedGuildMembership(
+    guild,
+    source = "guild_join_guard",
+    { logJoin = false } = {},
+  ) {
+    if (!guild?.id) {
+      return true;
+    }
+
+    const expectedGuildId = this._resolveExpectedGuildId();
+    if (expectedGuildId && guild.id === expectedGuildId) {
+      return true;
+    }
+
+    const reason = expectedGuildId
+      ? "guild_not_assigned_to_subscription"
+      : "missing_expected_guild_assignment";
+
+    if (logJoin) {
+      await this._auditGuildTenancy("Unauthorized Guild Join Detected", {
+        actualGuildId: guild.id,
+        source,
+        status: "failed",
+        reason,
+      });
+    }
+
+    await this._leaveUnauthorizedGuild(guild, source, reason);
+    return false;
+  }
+
+  async _reconcileAuthorizedGuilds(source = "ready_guild_reconcile") {
+    const guildCache = this.client?.guilds?.cache;
+    if (!guildCache?.values) {
+      return;
+    }
+
+    for (const guild of guildCache.values()) {
+      await this._enforceAuthorizedGuildMembership(guild, source);
+    }
   }
 
   /**
