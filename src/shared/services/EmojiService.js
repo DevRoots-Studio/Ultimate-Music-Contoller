@@ -122,13 +122,15 @@ class EmojiService {
       return null;
     }
 
-    const emojiCollection = await client.application.emojis.fetch().catch((error) => {
-      logger.warn(
-        `Failed to fetch emojis for bot ${botId}: ${error.message}`,
-        "EmojiService",
-      );
-      return null;
-    });
+    const emojiCollection = await client.application.emojis
+      .fetch()
+      .catch((error) => {
+        logger.warn(
+          `Failed to fetch emojis for bot ${botId}: ${error.message}`,
+          "EmojiService",
+        );
+        return null;
+      });
     if (!emojiCollection) {
       return null;
     }
@@ -137,7 +139,6 @@ class EmojiService {
     const nextRegistry = {};
     let created = 0;
     let reused = 0;
-    let refreshed = 0;
 
     for (const definition of this.definitions.values()) {
       let emoji =
@@ -149,18 +150,6 @@ class EmojiService {
         Boolean(definition.sourceHash) &&
         Boolean(currentEntry?.sourceHash) &&
         currentEntry.sourceHash !== definition.sourceHash;
-
-      if (emoji && sourceChanged) {
-        await emoji.delete(MANAGED_EMOJI_REASON).catch((error) => {
-          logger.warn(
-            `Failed to refresh emoji ${definition.emojiName} for bot ${botId}: ${error.message}`,
-            "EmojiService",
-          );
-        });
-        emojiCollection.delete(emoji.id);
-        emoji = null;
-        refreshed += 1;
-      }
 
       if (!emoji && definition.asset) {
         emoji = await this._createEmojiWithRateLimit(
@@ -200,7 +189,7 @@ class EmojiService {
     this._saveRegistry(botId, nextRegistry);
 
     logger.info(
-      `Emoji sync complete for bot ${botId}: created=${created} reused=${reused} refreshed=${refreshed} registered=${Object.keys(nextRegistry).length}`,
+      `Emoji sync complete for bot ${botId}: created=${created} reused=${reused} registered=${Object.keys(nextRegistry).length}`,
       "EmojiService",
     );
 
@@ -208,7 +197,6 @@ class EmojiService {
       botId,
       created,
       reused,
-      refreshed,
       registered: Object.keys(nextRegistry).length,
     };
   }
@@ -414,7 +402,9 @@ class EmojiService {
       }
     }
 
-    return this._normalizeId(subscription?.bot_id || subscription?.botId || null);
+    return this._normalizeId(
+      subscription?.bot_id || subscription?.botId || null,
+    );
   }
 
   _normalizeId(value) {
