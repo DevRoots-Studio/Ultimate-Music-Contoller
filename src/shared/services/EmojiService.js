@@ -1,9 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  PermissionFlagsBits,
-} from "discord.js";
 import Config from "../../config/config.js";
 import SystemSettingsRepository from "../database/repositories/SystemSettingsRepository.js";
 import logger from "../utils/logger.js";
@@ -11,6 +8,8 @@ import logger from "../utils/logger.js";
 const EMOJI_REGISTRY_KEY_PREFIX = "emoji.registry.";
 const MANAGED_EMOJI_REASON = "UMC managed emoji sync";
 const MAX_EMOJI_SIZE_BYTES = 256 * 1024;
+const RATE_LIMIT_RETRY_INITIAL_MS = 1000;
+const RATE_LIMIT_RETRY_MAX_MS = 60000;
 
 function isHttpUrl(value) {
   try {
@@ -114,27 +113,18 @@ class EmojiService {
       return null;
     }
 
-    const guildId = this._resolveGuildId(musicBot);
-    if (!guildId) {
+    const client = musicBot?.client;
+    if (!client?.application) {
       logger.warn(
-        `Skipping emoji sync for bot ${botId}: no assigned guild`,
+        `Skipping emoji sync for bot ${botId}: no application client available`,
         "EmojiService",
       );
       return null;
     }
 
-    const guild = await this._fetchGuild(musicBot, guildId);
-    if (!guild) {
+    const emojiCollection = await client.application.emojis.fetch().catch((error) => {
       logger.warn(
-        `Skipping emoji sync for bot ${botId}: guild ${guildId} not reachable`,
-        "EmojiService",
-      );
-      return null;
-    }
-
-    const emojiCollection = await guild.emojis.fetch().catch((error) => {
-      logger.warn(
-        `Failed to fetch emojis for guild ${guildId}: ${error.message}`,
+        `Failed to fetch emojis for bot ${botId}: ${error.message}`,
         "EmojiService",
       );
       return null;
@@ -142,14 +132,6 @@ class EmojiService {
     if (!emojiCollection) {
       return null;
     }
-
-    const me = guild.members?.me || (await guild.members.fetchMe().catch(() => null));
-    const canManageExpressions = Boolean(
-      me?.permissions?.any?.([
-        PermissionFlagsBits.CreateGuildExpressions,
-        PermissionFlagsBits.ManageGuildExpressions,
-      ]),
-    );
 
     const currentRegistry = this._getRegistry(botId);
     const nextRegistry = {};
@@ -168,7 +150,7 @@ class EmojiService {
         Boolean(currentEntry?.sourceHash) &&
         currentEntry.sourceHash !== definition.sourceHash;
 
-      if (emoji && sourceChanged && canManageExpressions) {
+      if (emoji && sourceChanged) {
         await emoji.delete(MANAGED_EMOJI_REASON).catch((error) => {
           logger.warn(
             `Failed to refresh emoji ${definition.emojiName} for bot ${botId}: ${error.message}`,
@@ -180,19 +162,13 @@ class EmojiService {
         refreshed += 1;
       }
 
-      if (!emoji && definition.asset && canManageExpressions) {
-        emoji = await guild.emojis
-          .create({
-            attachment: definition.asset.buffer,
-            name: definition.emojiName,
-          })
-          .catch((error) => {
-            logger.warn(
-              `Failed to create emoji ${definition.emojiName} for bot ${botId}: ${error.message}`,
-              "EmojiService",
-            );
-            return null;
-          });
+      if (!emoji && definition.asset) {
+        emoji = await this._createEmojiWithRateLimit(
+          client,
+          definition,
+          botId,
+          emojiCollection,
+        );
 
         if (emoji) {
           emojiCollection.set(emoji.id, emoji);
@@ -215,7 +191,6 @@ class EmojiService {
           animated: emoji.animated,
         }),
         animated: emoji.animated === true,
-        guildId: guild.id,
         sourceRef: definition.sourceRef,
         sourceHash: definition.sourceHash,
         updatedAt: new Date().toISOString(),
@@ -231,7 +206,6 @@ class EmojiService {
 
     return {
       botId,
-      guildId,
       created,
       reused,
       refreshed,
@@ -397,14 +371,6 @@ class EmojiService {
     };
   }
 
-  _fetchGuild(musicBot, guildId) {
-    return (
-      musicBot?.client?.guilds?.cache?.get?.(guildId) ||
-      musicBot?.client?.guilds?.fetch?.(guildId).catch(() => null) ||
-      null
-    );
-  }
-
   _getRegistry(botId) {
     const normalizedBotId = this._normalizeId(botId);
     if (!normalizedBotId) {
@@ -439,26 +405,6 @@ class EmojiService {
     return this._normalizeId(musicBot?.config?.botId);
   }
 
-  _resolveGuildId(musicBot) {
-    const raw =
-      musicBot?.config?.serverId ??
-      musicBot?.config?.subscription?.serverId ??
-      musicBot?.config?.subscription?.server_id ??
-      null;
-
-    if (typeof raw === "string") {
-      const value = raw.trim();
-      return value === "" ? null : value;
-    }
-
-    if (raw && typeof raw === "object") {
-      const nested = raw.serverId || raw.server_id || raw.id || null;
-      return this._normalizeId(nested);
-    }
-
-    return null;
-  }
-
   _extractPrimaryBotId(subscription) {
     const bots = Array.isArray(subscription?.bots) ? subscription.bots : [];
     for (const bot of bots) {
@@ -478,6 +424,109 @@ class EmojiService {
 
     const normalized = value.trim();
     return normalized === "" ? null : normalized;
+  }
+
+  _isRateLimitError(error) {
+    if (!error) return false;
+
+    const message = String(error?.message || "").toLowerCase();
+    const statusCode = error?.status || error?.code;
+
+    // Check for 429 status code (Too Many Requests)
+    if (statusCode === 429) return true;
+
+    // Check for rate limit indicators in error message
+    if (message.includes("rate limit") || message.includes("429")) return true;
+
+    // Check for Discord.js specific rate limit error
+    if (error?.retry_after !== undefined) return true;
+
+    return false;
+  }
+
+  _getRetryAfterMs(error) {
+    if (!error) return null;
+
+    // Discord.js stores retry_after in milliseconds
+    if (typeof error.retry_after === "number") {
+      return Math.min(error.retry_after, RATE_LIMIT_RETRY_MAX_MS);
+    }
+
+    // Check for Retry-After header value (in seconds)
+    const retryAfter = error.headers?.get?.("retry-after");
+    if (retryAfter) {
+      const ms = parseInt(retryAfter, 10) * 1000;
+      return Number.isFinite(ms) ? Math.min(ms, RATE_LIMIT_RETRY_MAX_MS) : null;
+    }
+
+    return null;
+  }
+
+  async _sleepWithLogging(ms, botId, reason = "") {
+    const seconds = Math.ceil(ms / 1000);
+    const reasonText = reason ? ` (${reason})` : "";
+    logger.warn(
+      `Rate limit detected for bot ${botId}${reasonText}. Pausing emoji sync for ${seconds} seconds...`,
+      "EmojiService",
+    );
+
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        logger.info(
+          `Rate limit pause complete for bot ${botId}. Resuming emoji sync...`,
+          "EmojiService",
+        );
+        resolve();
+      }, ms);
+    });
+  }
+
+  async _createEmojiWithRateLimit(
+    client,
+    definition,
+    botId,
+    emojiCollection,
+    attempt = 1,
+  ) {
+    const maxAttempts = 3;
+
+    try {
+      return await client.application.emojis.create({
+        attachment: definition.asset.buffer,
+        name: definition.emojiName,
+      });
+    } catch (error) {
+      if (this._isRateLimitError(error)) {
+        const retryAfterMs =
+          this._getRetryAfterMs(error) || RATE_LIMIT_RETRY_INITIAL_MS;
+        const reason = `Attempt ${attempt}/${maxAttempts}`;
+
+        await this._sleepWithLogging(retryAfterMs, botId, reason);
+
+        if (attempt < maxAttempts) {
+          return this._createEmojiWithRateLimit(
+            client,
+            definition,
+            botId,
+            emojiCollection,
+            attempt + 1,
+          );
+        } else {
+          logger.error(
+            `Failed to create emoji ${definition.emojiName} for bot ${botId} after ${maxAttempts} attempts due to persistent rate limiting`,
+            "EmojiService",
+          );
+          return null;
+        }
+      } else {
+        // Non-rate-limit error
+        logger.warn(
+          `Failed to create emoji ${definition.emojiName} for bot ${botId}: ${error.message}`,
+          "EmojiService",
+        );
+        return null;
+      }
+    }
   }
 }
 
