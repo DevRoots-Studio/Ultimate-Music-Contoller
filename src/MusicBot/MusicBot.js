@@ -539,9 +539,10 @@ export class MusicBot {
               reason,
               botId: this.config.botId,
             });
-            return message.reply(
-              `${this.getEmoji("common.error", "❌")} | ${reason}`,
-            );
+            return;
+            // return message.reply(
+            //   `${this.getEmoji("common.error", "❌")} | ${reason}`,
+            // );
           }
           if (myChannelId && myChannelId !== userVoiceChannel.id) {
             const reason = "User is in a different voice channel.";
