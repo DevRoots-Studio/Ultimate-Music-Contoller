@@ -23,6 +23,8 @@
   "common.stats": "common_stats.png",
   "common.notifications": "common_notifications.png",
   "common.audit": "common_audit.png",
+  "common.youtube": "common_youtube.png",
+  "common.like": "common_like.png",
   "player.now_playing": "player_now_playing.png",
   "player.prev": "player_prev.png",
   "player.rewind10": "player_rewind10.png",
