@@ -114,5 +114,10 @@ Playback uses `YouTubePlugin` (youtubei.js) with a pinned **player ID** to avoid
 2. **Apply it**  
    - Either set `player_id` in the bot config passed to `YouTubePlugin`, or change the default in `src/shared/utils/YouTubePlugin.js` in the `init()` config (e.g. `player_id: this.configs.player_id || "0004de42"`).
 
-3. **Fallback**  
+3. **Optional: force a specific audio itag**
+   - Set `preferred_itag` or `preferredItag` in the bot config passed to `YouTubePlugin`.
+   - Or set `YT_PREFERRED_ITAG` / `YOUTUBE_PREFERRED_ITAG` in the environment.
+   - Leave it unset, or use `auto`, `best`, `default`, `off`, or `none` to keep automatic selection.
+
+4. **Fallback**  
    - DisTube also registers `YtDlpPlugin` (yt-dlp binary) as the last plugin; if the YouTube plugin fails, yt-dlp may still resolve the stream.

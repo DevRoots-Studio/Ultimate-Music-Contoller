@@ -29,6 +29,61 @@ const STREAMING_ATTEMPTS = [
 ];
 const MAX_SEARCH_CANDIDATES = 5;
 
+function parsePreferredItag(value) {
+  if (value == null || value === "") return undefined;
+  if (value === false) return null;
+
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (!normalized) return undefined;
+    if (
+      normalized === "auto" ||
+      normalized === "best" ||
+      normalized === "default" ||
+      normalized === "off" ||
+      normalized === "none" ||
+      normalized === "false"
+    ) {
+      return null;
+    }
+
+    const parsed = Number.parseInt(normalized, 10);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+  }
+
+  if (typeof value === "number" && Number.isInteger(value) && value > 0) {
+    return value;
+  }
+
+  return undefined;
+}
+
+function resolvePreferredItag(configs) {
+  const configCandidates = [
+    configs?.preferred_itag,
+    configs?.preferredItag,
+    configs?.youtube_preferred_itag,
+    configs?.youtubePreferredItag,
+  ];
+
+  for (const candidate of configCandidates) {
+    const parsed = parsePreferredItag(candidate);
+    if (parsed !== undefined) return parsed;
+  }
+
+  const envCandidates = [
+    process.env.YT_PREFERRED_ITAG,
+    process.env.YOUTUBE_PREFERRED_ITAG,
+  ];
+
+  for (const candidate of envCandidates) {
+    const parsed = parsePreferredItag(candidate);
+    if (parsed !== undefined) return parsed;
+  }
+
+  return null;
+}
+
 function cacheResolvedStreamUrl(song, streamUrl, extractorLabel) {
   if (!song || typeof streamUrl !== "string" || !streamUrl.startsWith("http")) {
     return streamUrl;
@@ -69,7 +124,8 @@ function getSearchCandidateId(item) {
 class YoutubePlugin extends ExtractorPlugin {
   constructor(configs) {
     super();
-    this.configs = configs;
+    this.configs = configs ?? {};
+    this.preferredItag = resolvePreferredItag(this.configs);
     this.yt = null;
   }
 
@@ -140,6 +196,33 @@ class YoutubePlugin extends ExtractorPlugin {
     );
   }
 
+  _getYtDlpFormatSelector() {
+    return this.preferredItag ? `${this.preferredItag}/ba/ba*` : "ba/ba*";
+  }
+
+  _chooseAudioFormat(info, videoId, attemptLabel) {
+    if (this.preferredItag) {
+      try {
+        const preferredFormat = info.chooseFormat({
+          type: "audio",
+          quality: "best",
+          itag: this.preferredItag,
+        });
+
+        if (preferredFormat) {
+          return preferredFormat;
+        }
+      } catch (error) {
+        logger.debug(
+          `Preferred itag ${this.preferredItag} was unavailable for ${videoId} during ${attemptLabel}; falling back to best audio.`,
+          SEARCH_LOG_MODULE,
+        );
+      }
+    }
+
+    return info.chooseFormat({ type: "audio", quality: "best" });
+  }
+
   async getStreamURL(song) {
     if (!song.url) throw new DisTubeError("ERROR WITH SONG URL");
     const check = isYoutubeUrl(song.url);
@@ -153,7 +236,7 @@ class YoutubePlugin extends ExtractorPlugin {
         preferFreeFormats: true,
         skipDownload: true,
         simulate: true,
-        format: "ba/ba*",
+        format: this._getYtDlpFormatSelector(),
       });
 
       if (typeof info?.url === "string" && info.url.startsWith("http")) {
@@ -176,7 +259,7 @@ class YoutubePlugin extends ExtractorPlugin {
     for (const attempt of STREAMING_ATTEMPTS) {
       try {
         const info = await this.yt.getBasicInfo(videoId, attempt.options);
-        const format = info.chooseFormat({ type: "audio", quality: "best" });
+        const format = this._chooseAudioFormat(info, videoId, attempt.label);
 
         if (!format) {
           logger.debug(
@@ -244,7 +327,7 @@ class YoutubePlugin extends ExtractorPlugin {
           preferFreeFormats: true,
           skipDownload: true,
           simulate: true,
-          format: "ba/ba*",
+          format: this._getYtDlpFormatSelector(),
         });
 
         if (typeof info?.url === "string" && info.url.startsWith("http")) {
@@ -265,7 +348,7 @@ class YoutubePlugin extends ExtractorPlugin {
       for (const attempt of STREAMING_ATTEMPTS) {
         try {
           const info = await this.yt.getBasicInfo(videoId, attempt.options);
-          const format = info.chooseFormat({ type: "audio", quality: "best" });
+          const format = this._chooseAudioFormat(info, videoId, attempt.label);
 
           if (!format) continue;
 
