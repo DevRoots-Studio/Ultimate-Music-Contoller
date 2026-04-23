@@ -121,7 +121,7 @@ export class NotificationService {
       const bot = await this._getBotDetails(botId);
 
       const container = new ContainerBuilder()
-        .setAccentColor(Colors.Green)
+        .setAccentColor(Colors.Aqua)
         .addMediaGalleryComponents(
           new MediaGalleryBuilder().addItems({
             media: { url: bot.avatar },
@@ -152,7 +152,7 @@ export class NotificationService {
       const ts = Math.floor(new Date(newEndDate).getTime() / 1000);
 
       const container = new ContainerBuilder()
-        .setAccentColor(Colors.Green)
+        .setAccentColor(Colors.Aqua)
         .addMediaGalleryComponents(
           new MediaGalleryBuilder().addItems({
             media: { url: bot.avatar },
@@ -242,7 +242,7 @@ export class NotificationService {
       const bot = await this._getBotDetails(botId);
 
       const container = new ContainerBuilder()
-        .setAccentColor(Colors.Blue)
+        .setAccentColor(Colors.Aqua)
         .addMediaGalleryComponents(
           new MediaGalleryBuilder().addItems({
             media: { url: bot.avatar },
@@ -280,7 +280,7 @@ export class NotificationService {
       const ts = Math.floor(new Date(newEndDate).getTime() / 1000);
 
       const container = new ContainerBuilder()
-        .setAccentColor(Colors.Green)
+        .setAccentColor(Colors.Aqua)
         .addMediaGalleryComponents(
           new MediaGalleryBuilder().addItems({
             media: { url: bot.avatar },
@@ -351,7 +351,7 @@ export class NotificationService {
     try {
       const { code, duration, maxUses, maxBotsPerUse, note } = data;
       const container = new ContainerBuilder()
-        .setAccentColor(Colors.Green)
+        .setAccentColor(Colors.Aqua)
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent("## License code created"),
           new TextDisplayBuilder().setContent(
@@ -498,7 +498,7 @@ export class NotificationService {
       if (!channel) return;
 
       // 2. Format Embed based on category and status
-      const color = logData.status === "success" ? Colors.Blue : Colors.Red;
+      const color = logData.status === "success" ? Colors.Aqua : Colors.Red;
       const emoji = logData.status === "success" ? "✅" : "❌";
 
       const container = new ContainerBuilder()
@@ -585,7 +585,7 @@ export class NotificationService {
 
       for (const recipientUserId of finalRecipients) {
         const container = new ContainerBuilder()
-          .setAccentColor(Colors.Green)
+          .setAccentColor(Colors.Aqua)
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent("## Bot Invite Links Ready"),
             new TextDisplayBuilder().setContent(

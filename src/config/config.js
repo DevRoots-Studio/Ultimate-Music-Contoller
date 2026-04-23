@@ -3,6 +3,8 @@
  * Centralized configuration for the Main Controller
  */
 
+import { Colors } from "discord.js";
+
 export class Config {
   static MONITORING = {
     SUBSCRIPTION_CHECK_INTERVAL: 60 * 60 * 1000, // 1 hour
@@ -65,11 +67,11 @@ export class Config {
       ],
     },
     EMBED_COLORS: {
-      SUCCESS: "#57F287",
-      ERROR: "#ED4245",
-      WARNING: "#FEE75C",
-      INFO: "#5865F2",
-      DEFAULT: "#2b2d31",
+      SUCCESS: Colors.Aqua,
+      ERROR: Colors.Red,
+      WARNING: Colors.Yellow,
+      INFO: Colors.Aqua,
+      DEFAULT: Colors.Aqua,
     },
   };
 

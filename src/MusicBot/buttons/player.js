@@ -144,12 +144,7 @@ export default {
               ),
             );
           interaction.followUp({
-            content: emojiLine(
-              bot,
-              "player.disconnect",
-              "❌",
-              "Disconnected!",
-            ),
+            content: emojiLine(bot, "player.disconnect", "❌", "Disconnected!"),
             flags: MessageFlags.Ephemeral,
           });
           return;
@@ -269,7 +264,7 @@ export default {
             .join("\n");
 
           const container = new ContainerBuilder()
-            .setAccentColor(Colors.Blurple)
+            .setAccentColor(Colors.Aqua)
             .addTextDisplayComponents(
               new TextDisplayBuilder().setContent(
                 `## ${emojiText(bot, "player.queue", "📑")} Current Queue`,
@@ -318,7 +313,7 @@ export default {
         case "player_info": {
           const song = queue.songs[0];
           const container = new ContainerBuilder()
-            .setAccentColor(Colors.Blue)
+            .setAccentColor(Colors.Aqua)
             .addTextDisplayComponents(
               new TextDisplayBuilder().setContent(
                 `## ${emojiText(bot, "player.info", "ℹ️")} Player Information`,

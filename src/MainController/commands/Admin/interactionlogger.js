@@ -158,7 +158,7 @@ export async function run({ interaction, client }) {
         configData,
       );
       const container = new ContainerBuilder()
-        .setAccentColor(Colors.Green)
+        .setAccentColor(Colors.Aqua)
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(responseText),
         );

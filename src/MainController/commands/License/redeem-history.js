@@ -40,7 +40,7 @@ export async function run({ interaction, client }) {
     });
 
     const container = new ContainerBuilder()
-      .setAccentColor(Colors.Green)
+      .setAccentColor(Colors.Aqua)
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent("## Your redemption history"),
         new TextDisplayBuilder().setContent(lines.join("\n")),

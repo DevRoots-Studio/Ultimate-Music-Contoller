@@ -852,7 +852,7 @@ async function handleSubscriptionCommand(
     return interaction.editReply({
       components: [
         buildContainer(
-          Colors.Green,
+          Colors.Aqua,
           "Subscription Created",
           formatSubscriptionSummary(subscription),
         ),
@@ -1083,7 +1083,7 @@ async function handleLicenseCommand(interaction, mainController, subcommand) {
     return interaction.editReply({
       components: [
         buildContainer(
-          Colors.Blurple,
+          Colors.Aqua,
           `License Usage: ${license.code}`,
           `${formatLicenseSummary(license)}\n\n### Usage\n${usageContent}`,
         ),
@@ -1129,7 +1129,7 @@ async function handleTokenCommand(interaction, mainController, subcommand) {
     return interaction.editReply({
       components: [
         buildContainer(
-          Colors.Blurple,
+          Colors.Aqua,
           "Token Pool Health",
           `### Stock\n` +
             `**Total:** \`${pool.stock.total}\`\n` +
@@ -1223,7 +1223,7 @@ async function handleTokenCommand(interaction, mainController, subcommand) {
     return interaction.editReply({
       components: [
         buildContainer(
-          Colors.Green,
+          Colors.Aqua,
           "Tokens Swapped",
           `${formatTokenSummary(result.firstToken)}\n\n${formatTokenSummary(result.secondToken)}`,
         ),
@@ -1256,7 +1256,7 @@ async function handleBotCommand(interaction, mainController, subcommand) {
     return interaction.editReply({
       components: [
         buildContainer(
-          Colors.Green,
+          Colors.Aqua,
           "Bot Instances Created",
           `**Subscription:** \`${result.subscription.id}\`\n` +
             `**Created:** \`${result.botIds.length}\`\n` +
@@ -1354,7 +1354,7 @@ async function handleBotCommand(interaction, mainController, subcommand) {
     return interaction.editReply({
       components: [
         buildContainer(
-          Colors.Green,
+          Colors.Aqua,
           "Bot Identities Swapped",
           `${formatBotSummary(result.first)}\n\n${formatBotSummary(result.second)}`,
         ),
@@ -1460,7 +1460,7 @@ async function handleAuditCommand(interaction, mainController, subcommand) {
           .join("\n");
 
   return interaction.editReply({
-    components: [buildContainer(Colors.Blurple, "Recent Audit Logs", content)],
+    components: [buildContainer(Colors.Aqua, "Recent Audit Logs", content)],
     flags: MessageFlags.IsComponentsV2,
   });
 }
@@ -1492,7 +1492,7 @@ async function handleNotificationsCommand(
 
     return interaction.editReply({
       components: [
-        buildContainer(Colors.Blurple, "Recent Notifications", content),
+        buildContainer(Colors.Aqua, "Recent Notifications", content),
       ],
       flags: MessageFlags.IsComponentsV2,
     });
@@ -1530,7 +1530,7 @@ async function handleSystemCommand(interaction, mainController, subcommand) {
     return interaction.editReply({
       components: [
         buildContainer(
-          Colors.Blurple,
+          Colors.Aqua,
           "Live System Stats",
           `### Subscriptions\n` +
             `**Active:** \`${stats.subscriptions.active}\`\n` +
@@ -1567,7 +1567,7 @@ async function handleSystemCommand(interaction, mainController, subcommand) {
     return interaction.editReply({
       components: [
         buildContainer(
-          report.ok ? Colors.Green : Colors.Orange,
+          report.ok ? Colors.Aqua : Colors.Orange,
           "Integrity Validation",
           content,
         ),
@@ -1636,7 +1636,7 @@ function replySubscription(interaction, title, subscription) {
   return interaction.editReply({
     components: [
       buildContainer(
-        Colors.Green,
+        Colors.Aqua,
         title,
         formatSubscriptionSummary(subscription),
       ),
@@ -1655,7 +1655,7 @@ function replyInspection(interaction, title, inspection) {
     `### Admins\n${admins}`;
 
   return interaction.editReply({
-    components: [buildContainer(Colors.Blurple, title, content)],
+    components: [buildContainer(Colors.Aqua, title, content)],
     flags: MessageFlags.IsComponentsV2,
   });
 }
@@ -1663,7 +1663,7 @@ function replyInspection(interaction, title, inspection) {
 function replyLicense(interaction, title, license) {
   return interaction.editReply({
     components: [
-      buildContainer(Colors.Green, title, formatLicenseSummary(license)),
+      buildContainer(Colors.Aqua, title, formatLicenseSummary(license)),
     ],
     flags: MessageFlags.IsComponentsV2,
   });
@@ -1671,9 +1671,7 @@ function replyLicense(interaction, title, license) {
 
 function replyToken(interaction, title, token) {
   return interaction.editReply({
-    components: [
-      buildContainer(Colors.Green, title, formatTokenSummary(token)),
-    ],
+    components: [buildContainer(Colors.Aqua, title, formatTokenSummary(token))],
     flags: MessageFlags.IsComponentsV2,
   });
 }
@@ -1681,7 +1679,7 @@ function replyToken(interaction, title, token) {
 function replyBot(interaction, title, inspection) {
   return interaction.editReply({
     components: [
-      buildContainer(Colors.Green, title, formatBotSummary(inspection)),
+      buildContainer(Colors.Aqua, title, formatBotSummary(inspection)),
     ],
     flags: MessageFlags.IsComponentsV2,
   });
@@ -1690,7 +1688,7 @@ function replyBot(interaction, title, inspection) {
 function replyProfile(interaction, title, inspection) {
   return interaction.editReply({
     components: [
-      buildContainer(Colors.Green, title, formatProfileSummary(inspection)),
+      buildContainer(Colors.Aqua, title, formatProfileSummary(inspection)),
     ],
     flags: MessageFlags.IsComponentsV2,
   });

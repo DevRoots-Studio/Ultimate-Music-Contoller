@@ -115,7 +115,7 @@ export async function run({ interaction, client }) {
     // 4. Prepare UI Container
     const maxBots = license.maxBotsPerUse || license.max_bots_per_use || 1;
     const container = new ContainerBuilder()
-      .setAccentColor(Colors.Green)
+      .setAccentColor(Colors.Aqua)
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent("## 🎫 License Code Valid!"),
         new TextDisplayBuilder().setContent(

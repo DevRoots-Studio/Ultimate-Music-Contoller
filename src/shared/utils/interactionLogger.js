@@ -75,7 +75,7 @@ export const logInteraction = async (interaction) => {
     const customId = interaction.customId;
     if (customId && noLogIds.includes(customId)) return;
 
-    const container = new ContainerBuilder().setAccentColor(Colors.Blurple);
+    const container = new ContainerBuilder().setAccentColor(Colors.Aqua);
     let logChannel = null;
 
     if (interaction.isButton()) {
@@ -109,18 +109,22 @@ export const logInteraction = async (interaction) => {
           `> - Command: **/${interaction.commandName}**`;
 
         container.addTextDisplayComponents(
-          new TextDisplayBuilder().setContent("# **💬 Slash Command Interaction**"),
+          new TextDisplayBuilder().setContent(
+            "# **💬 Slash Command Interaction**",
+          ),
           new TextDisplayBuilder().setContent(content),
         );
       }
     } // You can add others (selectMenu, modal) as needed.
 
     if (logChannel) {
-      await logChannel.send({
-        components: [container],
-        allowedMentions: { parse: [] },
-        flags: MessageFlags.IsComponentsV2,
-      }).catch(() => {});
+      await logChannel
+        .send({
+          components: [container],
+          allowedMentions: { parse: [] },
+          flags: MessageFlags.IsComponentsV2,
+        })
+        .catch(() => {});
     }
   } catch (e) {
     logger.error("Devroot InteractionLog Error", "InteractionLogger", e);
@@ -151,11 +155,13 @@ export const logInfraction = async (client, details) => {
       new TextDisplayBuilder().setContent(content),
     );
 
-    await logChannel.send({
-      components: [container],
-      allowedMentions: { parse: [] },
-      flags: MessageFlags.IsComponentsV2,
-    }).catch(() => {});
+    await logChannel
+      .send({
+        components: [container],
+        allowedMentions: { parse: [] },
+        flags: MessageFlags.IsComponentsV2,
+      })
+      .catch(() => {});
   } catch (e) {
     logger.error("Devroot InfractionLog Error", "InteractionLogger", e);
   }

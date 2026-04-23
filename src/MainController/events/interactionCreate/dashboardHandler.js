@@ -91,7 +91,10 @@ function buildInviteTextChunks(title, invites) {
 }
 
 function resolveBotEmoji(mainController, botId, key, fallback, options = {}) {
-  return mainController?.emojiService?.get?.(botId, key, fallback, options) || fallback;
+  return (
+    mainController?.emojiService?.get?.(botId, key, fallback, options) ||
+    fallback
+  );
 }
 
 function resolveSubscriptionEmoji(
@@ -197,7 +200,7 @@ export default async function (interaction, client) {
         await mainController.tokenManager.migrateBotData(oldId, newId, token);
 
         const migrateSuccess = new ContainerBuilder()
-          .setAccentColor(Colors.Green)
+          .setAccentColor(Colors.Aqua)
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent("## ✅ Migration Successful!"),
             new TextDisplayBuilder().setContent(
@@ -287,7 +290,7 @@ export default async function (interaction, client) {
         });
       }
       const container = new ContainerBuilder()
-        .setAccentColor(Colors.Blurple)
+        .setAccentColor(Colors.Aqua)
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(
             `## ${resolveSubscriptionEmoji(
@@ -365,7 +368,7 @@ async function showSubscriptionView(interaction, mainController, subId) {
     : [];
 
   const container = new ContainerBuilder()
-    .setAccentColor(Colors.Blurple)
+    .setAccentColor(Colors.Aqua)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
         `## ${resolveSubscriptionEmoji(
@@ -502,7 +505,7 @@ async function showBotControls(interaction, mainController, botId) {
   const maxBots = sub.max_bots ?? sub.maxBots ?? 1;
 
   const container = new ContainerBuilder()
-    .setAccentColor(Colors.Green)
+    .setAccentColor(Colors.Aqua)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
         `## ${resolveBotEmoji(
@@ -554,39 +557,27 @@ Use the buttons below to control this bot.
         .setLabel("Start")
         .setStyle(ButtonStyle.Success)
         .setEmoji(
-          resolveBotEmoji(
-            mainController,
-            botId,
-            "dashboard.start",
-            "▶️",
-            { asComponent: true },
-          ),
+          resolveBotEmoji(mainController, botId, "dashboard.start", "▶️", {
+            asComponent: true,
+          }),
         ),
       new ButtonBuilder()
         .setCustomId(`dash_stop_${botId}`)
         .setLabel("Stop")
         .setStyle(ButtonStyle.Danger)
         .setEmoji(
-          resolveBotEmoji(
-            mainController,
-            botId,
-            "dashboard.stop",
-            "⏹️",
-            { asComponent: true },
-          ),
+          resolveBotEmoji(mainController, botId, "dashboard.stop", "⏹️", {
+            asComponent: true,
+          }),
         ),
       new ButtonBuilder()
         .setCustomId(`dash_restart_${botId}`)
         .setLabel("Restart")
         .setStyle(ButtonStyle.Primary)
         .setEmoji(
-          resolveBotEmoji(
-            mainController,
-            botId,
-            "dashboard.restart",
-            "🔄",
-            { asComponent: true },
-          ),
+          resolveBotEmoji(mainController, botId, "dashboard.restart", "🔄", {
+            asComponent: true,
+          }),
         ),
     ),
   );
@@ -613,26 +604,18 @@ Use the buttons below to control this bot.
       .setLabel("Edit Profile")
       .setStyle(ButtonStyle.Secondary)
       .setEmoji(
-        resolveBotEmoji(
-          mainController,
-          botId,
-          "dashboard.profile",
-          "✏️",
-          { asComponent: true },
-        ),
+        resolveBotEmoji(mainController, botId, "dashboard.profile", "✏️", {
+          asComponent: true,
+        }),
       ),
     new ButtonBuilder()
       .setCustomId(`dash_settings_edit_${botId}`)
       .setLabel("Edit Settings")
       .setStyle(ButtonStyle.Secondary)
       .setEmoji(
-        resolveBotEmoji(
-          mainController,
-          botId,
-          "dashboard.settings",
-          "⚙️",
-          { asComponent: true },
-        ),
+        resolveBotEmoji(mainController, botId, "dashboard.settings", "⚙️", {
+          asComponent: true,
+        }),
       ),
   );
 
@@ -643,13 +626,9 @@ Use the buttons below to control this bot.
         .setLabel("Open Invite")
         .setURL(invite.inviteUrl)
         .setEmoji(
-          resolveBotEmoji(
-            mainController,
-            botId,
-            "dashboard.invite",
-            "🌐",
-            { asComponent: true },
-          ),
+          resolveBotEmoji(mainController, botId, "dashboard.invite", "🌐", {
+            asComponent: true,
+          }),
         ),
       new ButtonBuilder()
         .setCustomId(`dash_copy_invite_${botId}`)
@@ -674,13 +653,9 @@ Use the buttons below to control this bot.
         .setLabel("Update Token (Admin)")
         .setStyle(ButtonStyle.Danger)
         .setEmoji(
-          resolveBotEmoji(
-            mainController,
-            botId,
-            "common.token",
-            "🔑",
-            { asComponent: true },
-          ),
+          resolveBotEmoji(mainController, botId, "common.token", "🔑", {
+            asComponent: true,
+          }),
         ),
     );
   }
@@ -1174,13 +1149,9 @@ async function showSettingsModal(interaction, mainController, botId) {
           .setValue("none")
           .setDescription("Bot must be online to fetch channels")
           .setEmoji(
-            resolveBotEmoji(
-              mainController,
-              botId,
-              "common.warning",
-              "⚠️",
-              { asComponent: true },
-            ),
+            resolveBotEmoji(mainController, botId, "common.warning", "⚠️", {
+              asComponent: true,
+            }),
           ),
       );
     }
@@ -1516,7 +1487,7 @@ This will move all remaining time and settings to the new profile.`,
 
 async function sendActionDone(interaction, title, description) {
   const container = new ContainerBuilder()
-    .setAccentColor(Colors.Green)
+    .setAccentColor(Colors.Aqua)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(`## ✅ ${title}`),
       new TextDisplayBuilder().setContent(description),

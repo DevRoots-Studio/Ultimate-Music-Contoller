@@ -225,7 +225,7 @@ function buildNode({
   state,
   title,
   body,
-  color = Colors.Blurple,
+  color = Colors.Aqua,
   options = [],
   backState = "home",
   breadcrumbs = ["Help"],
@@ -440,7 +440,7 @@ class HelpService {
     return buildNode({
       state: "home",
       title: "System Help",
-      color: Colors.Blurple,
+      color: Colors.Aqua,
       body,
       options: ROOT_OPTIONS,
       backState: null,
@@ -489,7 +489,7 @@ class HelpService {
     return buildNode({
       state: "section:subscriptions",
       title: "Subscriptions",
-      color: Colors.Green,
+      color: Colors.Aqua,
       breadcrumbs: ["Help", "Subscriptions"],
       backState: "home",
       body: [
@@ -591,7 +591,7 @@ class HelpService {
     return buildNode({
       state: "section:bots",
       title: "Bots",
-      color: Colors.Blurple,
+      color: Colors.Aqua,
       breadcrumbs: ["Help", "Bots"],
       backState: "home",
       body: [
@@ -634,7 +634,7 @@ class HelpService {
     return buildNode({
       state: "section:users",
       title: "Users",
-      color: Colors.Blurple,
+      color: Colors.Aqua,
       breadcrumbs: ["Help", "Users"],
       backState: "home",
       body: [
@@ -793,7 +793,7 @@ class HelpService {
     return buildNode({
       state: "subscriptions:mine",
       title: "My Subscriptions",
-      color: Colors.Green,
+      color: Colors.Aqua,
       breadcrumbs: ["Help", "Subscriptions", "My Subscriptions"],
       backState: "section:subscriptions",
       body,
@@ -856,7 +856,7 @@ class HelpService {
       return buildNode({
         state,
         title: `Subscription ${subscription.id}`,
-        color: Colors.Green,
+        color: Colors.Aqua,
         breadcrumbs: [
           "Help",
           "Subscriptions",
@@ -919,7 +919,7 @@ class HelpService {
       return buildNode({
         state,
         title: `Subscription Overview`,
-        color: Colors.Green,
+        color: Colors.Aqua,
         breadcrumbs: [
           "Help",
           "Subscriptions",
@@ -953,7 +953,7 @@ class HelpService {
       return buildNode({
         state,
         title: "Subscription Bots",
-        color: Colors.Green,
+        color: Colors.Aqua,
         breadcrumbs: [
           "Help",
           "Subscriptions",
@@ -1000,7 +1000,7 @@ class HelpService {
       return buildNode({
         state,
         title: "Subscription Actions",
-        color: Colors.Green,
+        color: Colors.Aqua,
         breadcrumbs: [
           "Help",
           "Subscriptions",
@@ -1032,7 +1032,7 @@ class HelpService {
       return buildNode({
         state,
         title: "Subscription Membership",
-        color: Colors.Green,
+        color: Colors.Aqua,
         breadcrumbs: [
           "Help",
           "Subscriptions",
@@ -1064,7 +1064,7 @@ class HelpService {
     return buildNode({
       state: "bots:managed",
       title: "My Manageable Bots",
-      color: Colors.Blurple,
+      color: Colors.Aqua,
       breadcrumbs: ["Help", "Bots", "My Manageable Bots"],
       backState: "section:bots",
       body: [
@@ -1115,7 +1115,7 @@ class HelpService {
       return buildNode({
         state,
         title: `Bot ${botId}`,
-        color: Colors.Blurple,
+        color: Colors.Aqua,
         breadcrumbs: ["Help", "Subscriptions", subscription.id, "Bots", botId],
         backState,
         body: [
@@ -1169,7 +1169,7 @@ class HelpService {
       return buildNode({
         state,
         title: "Bot Overview",
-        color: Colors.Blurple,
+        color: Colors.Aqua,
         breadcrumbs: [
           "Help",
           "Subscriptions",
@@ -1216,7 +1216,7 @@ class HelpService {
       return buildNode({
         state,
         title: "Bot Controls",
-        color: Colors.Blurple,
+        color: Colors.Aqua,
         breadcrumbs: [
           "Help",
           "Subscriptions",
@@ -1243,7 +1243,7 @@ class HelpService {
       return buildNode({
         state,
         title: "Bot Profile",
-        color: Colors.Blurple,
+        color: Colors.Aqua,
         breadcrumbs: [
           "Help",
           "Subscriptions",
@@ -1277,7 +1277,7 @@ class HelpService {
       return buildNode({
         state,
         title: "Bot Routing",
-        color: Colors.Blurple,
+        color: Colors.Aqua,
         breadcrumbs: [
           "Help",
           "Subscriptions",
@@ -1344,7 +1344,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Subscription Model",
-          color: Colors.Green,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Subscriptions", "Subscription Model"],
           backState: "section:subscriptions",
           body: [
@@ -1356,7 +1356,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Subscription Status And Enforcement",
-          color: Colors.Green,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Subscriptions", "Status And Enforcement"],
           backState: "section:subscriptions",
           body: [
@@ -1370,7 +1370,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Ownership And Admin Roles",
-          color: Colors.Green,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Subscriptions", "Ownership And Admin Roles"],
           backState: "section:subscriptions",
           body: [
@@ -1383,7 +1383,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Capacity And Scaling",
-          color: Colors.Green,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Subscriptions", "Capacity And Scaling"],
           backState: "section:subscriptions",
           body: [
@@ -1491,7 +1491,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Bot Runtime Model",
-          color: Colors.Blurple,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Bots", "Runtime Model"],
           backState: "section:bots",
           body: [
@@ -1503,7 +1503,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Dashboard Controls",
-          color: Colors.Blurple,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Bots", "Dashboard Controls"],
           backState: "section:bots",
           body: [
@@ -1515,7 +1515,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Bot Routing",
-          color: Colors.Blurple,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Bots", "Routing"],
           backState: "section:bots",
           body: [
@@ -1528,7 +1528,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Guest And No-Role Access",
-          color: Colors.Blurple,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Users", "Guest And No-Role Access"],
           backState: "section:users",
           body: [
@@ -1540,7 +1540,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Public Slash Commands",
-          color: Colors.Blurple,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Users", "Public Slash Commands"],
           backState: "section:users",
           body: [
@@ -1555,7 +1555,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Redeem Flow",
-          color: Colors.Blurple,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Users", "Redeem Flow"],
           backState: "section:users",
           body: [
@@ -1568,7 +1568,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Music Commands",
-          color: Colors.Blurple,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Users", "Music Commands"],
           backState: "section:users",
           body: [
@@ -1602,7 +1602,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Music Playback Commands",
-          color: Colors.Blurple,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Users", "Music Commands", "Playback"],
           backState: "topic:users:music",
           body: MUSIC_COMMAND_GROUPS.playback,
@@ -1611,7 +1611,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Music Queue And Utility Commands",
-          color: Colors.Blurple,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Users", "Music Commands", "Queue And Utility"],
           backState: "topic:users:music",
           body: MUSIC_COMMAND_GROUPS.queue,
@@ -1620,7 +1620,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Music Channel Commands",
-          color: Colors.Blurple,
+          color: Colors.Aqua,
           breadcrumbs: [
             "Help",
             "Users",
@@ -1634,7 +1634,7 @@ class HelpService {
         return buildNode({
           state,
           title: "Voice Routing Behavior",
-          color: Colors.Blurple,
+          color: Colors.Aqua,
           breadcrumbs: ["Help", "Users", "Voice Routing Behavior"],
           backState: "section:users",
           body: [

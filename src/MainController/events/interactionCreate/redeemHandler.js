@@ -262,7 +262,7 @@ export default async function (interaction, client) {
         });
 
         const successContainer = new ContainerBuilder()
-          .setAccentColor(Colors.Green)
+          .setAccentColor(Colors.Aqua)
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent("## ✅ Activation Successful!"),
             new TextDisplayBuilder().setContent(
@@ -415,7 +415,7 @@ export default async function (interaction, client) {
         }
 
         const extendContainer = new ContainerBuilder()
-          .setAccentColor(Colors.Green)
+          .setAccentColor(Colors.Aqua)
           .addTextDisplayComponents(
             new TextDisplayBuilder().setContent("## ✅ Subscription Updated!"),
             new TextDisplayBuilder().setContent(

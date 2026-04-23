@@ -5,6 +5,7 @@ This document audits the current Music Bot SaaS implementation against the core 
 The system is built on **Node.js (ESM)** with **discord.js v14**, `commandkit` for slash commands, and **SQLite** via `better-sqlite3`, orchestrated by `index.js` and `src/MainController/MainController.js`. Data has been migrated (or is migrating) from legacy JSON files into normalized SQL tables under `database/migrations`, with managers and services in `src/MainController` and runtime logic in `src/SubController` and `src/MusicBot`.
 
 At a high level, the current implementation already supports:
+
 - A token stock pool for bot tokens (`tokens` table + `TokenManager`).
 - A subscription model with multi-bot support, expiration worker, and license-based creation/extension (`subscriptions`, `SubscriptionManager`, `LicenseManager`).
 - A code/license system for time-based subscription codes (`license_codes`, `license_usage`, `LicenseManager`, `/generate`, `/redeem`).
@@ -49,12 +50,14 @@ However, there are gaps relative to the target TODO architecture—especially ar
 ### 2.2 Alignment with TODO
 
 The TODO specifies a `bot token` model with:
+
 - `id`
 - `token`
 - `status` (`available | assigned | broken | disabled`)
 - `subscription_id` (nullable)
 
 Alignment:
+
 - **Token identity**: The `tokens` table has an implicit `id` primary key and a `token` field, matching the basic identity requirement.
 - **Status**:
   - The current model uses a combination of flags:
@@ -198,6 +201,7 @@ Alignment:
 ### 3.2 Alignment with TODO
 
 The TODO specifies a subscription model with:
+
 - `id`
 - `user_id`
 - `server_id`
@@ -451,6 +455,7 @@ Alignment:
 ### 4.2 Alignment with TODO
 
 The TODO specifies a code model and API surface:
+
 - Model fields:
   - `code`
   - `uses`
@@ -638,11 +643,13 @@ Overall, the existing code system already meets the **functional** requirements 
 ### 5.2 Alignment with TODO
 
 The TODO specifies that bot config must be scoped by:
+
 - `subscription_id`
 - `bot_id`
 - `server_id`
 
 And config fields should include:
+
 - `panel_channel`
 - `owners[]`
 - `color`
@@ -670,7 +677,7 @@ Alignment:
       - `subscription_admins` table (`user_id` per subscription) – not yet exposed in dashboard commands but available in the schema.
     - Runtime permission checks in `dashboardHandler` enforce that only `owner_id` can start/stop/restart a bot.
   - `color`:
-    - There is no per-bot color field today; dashboard UI uses static colors (e.g., `Colors.Green`).
+    - There is no per-bot color field today; dashboard UI uses static colors (e.g., `Colors.Aqua`).
   - `panel_image`:
     - `bot_profiles.control_panel_image_url` exists and is used as the “control panel image” field conceptually.
   - `prefix`:
@@ -767,6 +774,7 @@ Alignment:
 ### 6.2 Integration points
 
 Currently integrated:
+
 - Stock:
   - Owner notifications on low stock/health via `TokenStockService.notifyOwners` (custom DM implementation).
 - Subscriptions:
@@ -779,6 +787,7 @@ Currently integrated:
   - Audit-driven log messages to configured Discord channels via `logToDiscord`.
 
 Planned/ideal (per TODO and overall architecture):
+
 - Stock/inventory:
   - Token added/removed.
   - Token marked as broken/disabled.
@@ -896,6 +905,7 @@ Planned/ideal (per TODO and overall architecture):
 ### 7.2 Alignment with TODO dashboard goals
 
 The TODO for the dashboard layer includes:
+
 - Build API layer:
   - Subscription endpoints.
   - Bot management endpoints.
@@ -1073,5 +1083,3 @@ Alignment:
   - Authenticated subscription, bot, and code endpoints scoped by owner and subscription.
   - Expose audit logs and notification events in a dashboard UI for both clients and admins.
 - Gradually move from Discord-only dashboard interactions to a full web-based dashboard, reusing the same domain services and hardening guarantees established in earlier phases.
-
-

@@ -28,7 +28,7 @@ export default {
     const song = queue.songs[0];
 
     const container = new ContainerBuilder()
-      .setAccentColor(Colors.Blue)
+      .setAccentColor(Colors.Aqua)
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
           `## ${emojiText(bot, "player.now_playing", "🎵")} ${song.name}`,

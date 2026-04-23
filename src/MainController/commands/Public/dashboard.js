@@ -16,7 +16,10 @@ export const data = new SlashCommandBuilder()
   .setDescription("Manage your music bots");
 
 function resolveBotEmoji(mainController, botId, key, fallback, options = {}) {
-  return mainController?.emojiService?.get?.(botId, key, fallback, options) || fallback;
+  return (
+    mainController?.emojiService?.get?.(botId, key, fallback, options) ||
+    fallback
+  );
 }
 
 function resolveSubscriptionEmoji(
@@ -90,13 +93,9 @@ export async function run({ interaction, client }) {
             sub.end_date || sub.endDate,
           ).toLocaleDateString()}`,
           value: botId,
-          emoji: resolveBotEmoji(
-            mainController,
-            botId,
-            "common.bot",
-            "🎵",
-            { asComponent: true },
-          ),
+          emoji: resolveBotEmoji(mainController, botId, "common.bot", "🎵", {
+            asComponent: true,
+          }),
         });
       }
     }
@@ -106,7 +105,7 @@ export async function run({ interaction, client }) {
     const hasSelectableBots = selectOptions.length > 0;
     const isTruncated = totalBots > selectOptions.length;
     const container = new ContainerBuilder()
-      .setAccentColor(Colors.Green)
+      .setAccentColor(Colors.Aqua)
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
           `## ${resolveSubscriptionEmoji(
