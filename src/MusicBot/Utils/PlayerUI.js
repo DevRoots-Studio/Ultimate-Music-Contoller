@@ -339,7 +339,7 @@ async function buildControlsAttachment(queue, playback) {
     drawVolumeIndicator(ctx, canvas.width - 410, 103, 190, volume);
 
     const timelineCenterY = 219;
-    const timelineFontSize = 30;
+    const timelineFontSize = 34;
     const timelinePadding = 84;
     const currentWidth = measureTimelineText(
       ctx,
@@ -586,28 +586,18 @@ function drawSkipIcon(ctx, size, previous) {
 }
 
 function drawSeekIcon(ctx, size, rewind) {
-  const direction = rewind ? -1 : 1;
-  const radius = size * 0.68;
+  const glyph = rewind ? "↺" : "↻";
   ctx.save();
-  ctx.scale(direction, 1);
-  ctx.lineWidth = Math.max(3.5, size * 0.095);
-  ctx.beginPath();
-  ctx.arc(0, 0, radius, Math.PI * 0.78, Math.PI * 2.28, false);
-  ctx.stroke();
-
-  const headBaseX = -radius * 0.9;
-  const headBaseY = -radius * 0.62;
-  ctx.beginPath();
-  ctx.moveTo(headBaseX + size * 0.06, headBaseY + size * 0.2);
-  ctx.lineTo(headBaseX - size * 0.22, headBaseY);
-  ctx.lineTo(headBaseX + size * 0.14, headBaseY - size * 0.18);
-  ctx.stroke();
+  ctx.font = `400 ${Math.round(size * 1.95)}px "Segoe UI Symbol", "Segoe UI", Arial`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(glyph, 0, -size * 0.03);
   ctx.restore();
 
   ctx.font = `700 ${Math.round(size * 0.42)}px "Segoe UI", Arial`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("10", 0, size * 0.08);
+  ctx.fillText("10", 0, size * 0.16);
 }
 
 function drawPlayIcon(ctx, size) {
