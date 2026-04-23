@@ -11,7 +11,7 @@ import RedactionService from "../security/RedactionService.js";
 class Logger {
   constructor() {
     this.level =
-      LOG_LEVELS[Config.LOGGING.LEVEL.toUpperCase()] || LOG_LEVELS.INFO;
+      LOG_LEVELS[Config.LOGGING.LEVEL.toUpperCase()] ?? LOG_LEVELS.INFO;
     this.useColors = Config.LOGGING.COLORS;
     this.useTimestamp = Config.LOGGING.TIMESTAMP;
   }

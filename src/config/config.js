@@ -18,7 +18,7 @@ export class Config {
   };
 
   static LOGGING = {
-    LEVEL: "info", // 'debug', 'info', 'warn', 'error'
+    LEVEL: "DEBUG", // 'debug', 'info', 'warn', 'error'
     COLORS: true,
     TIMESTAMP: true,
   };
