@@ -81,6 +81,7 @@ describe("Nest API backend", () => {
     process.env.API_DB_NAME = dbName;
     process.env.API_JWT_SECRET = "test-jwt-secret";
     process.env.API_OWNER_IDS = "owner-1";
+    process.env.API_FRONTEND_URL = "http://localhost:4173";
     process.env.API_SERVICE_SECRET_CURRENT_VERSION = "v1";
     process.env.API_SERVICE_SECRET_KEY_V1 =
       "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -506,5 +507,22 @@ describe("Nest API backend", () => {
       .post("/api/v1/auth/logout")
       .send({ refreshToken: ownerSessionRefreshed.refreshToken })
       .expect(201);
+  });
+
+  it("returns an html handoff page for browser discord auth callbacks", async () => {
+    const response = await api
+      .get("/api/v1/auth/discord/callback")
+      .query({
+        mock_discord_id: "browser-user",
+        mock_username: "browser-user",
+        mock_global_name: "Browser User",
+        return_to: "http://localhost:4173/auth/complete",
+      })
+      .expect(200);
+
+    expect(response.headers["content-type"]).toContain("text/html");
+    expect(response.text).toContain("Session captured");
+    expect(response.text).toContain("umc:auth:discord");
+    expect(response.text).toContain("http://localhost:4173/auth/complete");
   });
 });
