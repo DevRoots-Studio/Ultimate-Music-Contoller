@@ -10,6 +10,7 @@ import {
   AttachmentBuilder,
   ThumbnailBuilder,
   MediaGalleryItemBuilder,
+  Colors,
 } from "discord.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { emojiComponent, emojiText } from "./emoji.js";
@@ -82,33 +83,71 @@ export async function updatePlayingMessage(queue) {
     mediaFiles.push(createStaticControlsAttachment());
   }
 
-  const mediaContainer = new ContainerBuilder().addMediaGalleryComponents(
-    new MediaGalleryBuilder().addItems(
-      new MediaGalleryItemBuilder().setURL(thumbnailMediaUrl),
-    ),
-    new MediaGalleryBuilder().addItems(
-      new MediaGalleryItemBuilder().setURL(
-        `attachment://${CONTROLS_ATTACHMENT_NAME}`,
+  const mediaContainer = new ContainerBuilder()
+    .setAccentColor(Colors.Aqua)
+    .addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems(
+        new MediaGalleryItemBuilder().setURL(thumbnailMediaUrl),
       ),
-    ),
-  );
-
-  const infoContainer = new ContainerBuilder().addSectionComponents(
-    new SectionBuilder()
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          `## ${videoData?.title || song.name}\n` +
-            `${emojiText(bot, "common.youtube", "📺")} ${videoData?.channelTitle || song.user}\n` +
-            `${emojiText(bot, "common.like", "👍")} ${formatCount(videoData?.likes ?? song.likes ?? 0)}`,
-        ),
-      )
-      .setThumbnailAccessory(
-        new ThumbnailBuilder().setURL(
-          channelImage || "https://i.imgur.com/Default.png",
+      new MediaGalleryBuilder().addItems(
+        new MediaGalleryItemBuilder().setURL(
+          `attachment://${CONTROLS_ATTACHMENT_NAME}`,
         ),
       ),
-  );
+    );
 
+  const infoContainer = new ContainerBuilder()
+    .setAccentColor(Colors.Aqua)
+    .addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `## ${videoData?.title || song.name}\n` +
+              `${emojiText(bot, "common.youtube", "📺")} ${videoData?.channelTitle || song.user}\n` +
+              `${emojiText(bot, "common.like", "👍")} ${formatCount(videoData?.likes ?? song.likes ?? 0)}`,
+          ),
+        )
+        .setThumbnailAccessory(
+          new ThumbnailBuilder().setURL(
+            channelImage || "https://i.imgur.com/Default.png",
+          ),
+        ),
+    );
+
+  const makePad = (labels) => {
+    const max = Math.max(...labels.map((l) => l.length));
+    const space = "\u2800";
+
+    return (text) => {
+      const total = max - text.length;
+      const left = Math.floor(total / 2);
+      const right = total - left;
+      return space.repeat(left) + text + space.repeat(right);
+    };
+  };
+
+  // const pad1 = makePad([
+  //   "Previous",
+  //   "Back 10s",
+  //   "Play",
+  //   "Pause",
+  //   "Forward",
+  //   "Skip",
+  // ]);
+
+  // const pad2 = makePad([
+  //   "Loop All",
+  //   "Loop One",
+  //   "Shuffle",
+  //   "Autoplay",
+  //   "Queue",
+  // ]);
+
+  // const pad3 = makePad(["Vol Down", "Vol Up", "Info", "Stop", "Disconnect"]);
+
+  const pad1 = (text) => text;
+  const pad2 = (text) => text;
+  const pad3 = (text) => text;
   const btn = (id, key, fallback, state = "off", label = undefined) =>
     (() => {
       const button = new ButtonBuilder()
@@ -130,45 +169,57 @@ export async function updatePlayingMessage(queue) {
     })();
 
   const row1 = new ActionRowBuilder().addComponents(
-    btn("player_prev", "player.prev", "⏮️"),
-    btn("player_rewind10", "player.rewind10", "⏪"),
+    btn("player_prev", "player.prev", "⏮️", "off", pad1("Previous")),
+    btn("player_rewind10", "player.rewind10", "⏪", "off", pad1("Back 10s")),
     btn(
       "player_pause",
       queue.paused ? "player.play" : "player.pause",
       queue.paused ? "▶️" : "⏸️",
       queue.paused ? "danger" : "on",
+      pad1(queue.paused ? "Play" : "Pause"),
     ),
-    btn("player_forward10", "player.forward10", "⏩"),
-    btn("player_skip", "player.skip", "⏭️"),
+    btn("player_forward10", "player.forward10", "⏩", "off", pad1("Forward")),
+    btn("player_skip", "player.skip", "⏭️", "off", pad1("Skip")),
   );
+
   const row2 = new ActionRowBuilder().addComponents(
     btn(
       "player_loop_queue",
       "player.loop_queue",
       "🔁",
       queue.repeatMode === 2 ? "on" : "off",
+      pad2("Loop All"),
     ),
     btn(
       "player_loop_track",
       "player.loop_track",
       "🔂",
       queue.repeatMode === 1 ? "on" : "off",
+      pad2("Loop One"),
     ),
-    btn("player_shuffle", "player.shuffle", "🔀"),
+    btn("player_shuffle", "player.shuffle", "🔀", "off", pad2("Shuffle")),
     btn(
       "player_autoplay",
       "player.autoplay",
       "🤖",
       queue.autoplay ? "on" : "off",
+      pad2("Autoplay"),
     ),
-    btn("player_queue", "player.queue", "📑"),
+    btn("player_queue", "player.queue", "📑", "off", pad2("Queue")),
   );
+
   const row3 = new ActionRowBuilder().addComponents(
-    btn("player_vol_down", "player.volume_down", "🔉"),
-    btn("player_vol_up", "player.volume_up", "🔊"),
-    btn("player_info", "player.info", "ℹ️"),
-    btn("player_stop", "player.stop", "🛑", "danger"),
-    btn("player_disconnect", "player.disconnect", "❌", "danger"),
+    btn("player_vol_down", "player.volume_down", "🔉", "off", pad3("Vol Down")),
+    btn("player_vol_up", "player.volume_up", "🔊", "off", pad3("Vol Up")),
+    btn("player_info", "player.info", "ℹ️", "off", pad3("Info")),
+    btn("player_stop", "player.stop", "🛑", "danger", pad3("Stop")),
+    btn(
+      "player_disconnect",
+      "player.disconnect",
+      "❌",
+      "danger",
+      pad3("Disconnect"),
+    ),
   );
 
   const payload = {
