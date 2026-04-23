@@ -293,15 +293,18 @@ async function buildThumbnailAttachment(song, thumbnailUrl, durationText) {
     const badgeY = canvas.height - badgeHeight - margin;
 
     ctx.fillStyle = "rgba(15, 15, 15, 0.92)";
-    drawRoundedRect(ctx, badgeX, badgeY, badgeWidth, badgeHeight, badgeHeight / 3);
+    drawRoundedRect(
+      ctx,
+      badgeX,
+      badgeY,
+      badgeWidth,
+      badgeHeight,
+      badgeHeight / 3,
+    );
     ctx.fill();
 
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(
-      durationText,
-      badgeX + padX,
-      badgeY + badgeHeight / 2 + 1,
-    );
+    ctx.fillText(durationText, badgeX + padX, badgeY + badgeHeight / 2 + 1);
 
     const png = Buffer.from(await canvas.encode("png"));
     song._playerUiThumbnailCache = {
@@ -524,9 +527,7 @@ function parseYouTubeDuration(value) {
   const hours = Number(/(\d+)H/i.exec(value)?.[1] || 0);
   const minutes = Number(/(\d+)M/i.exec(value)?.[1] || 0);
   const seconds = Number(/(\d+)S/i.exec(value)?.[1] || 0);
-  return (
-    days * 86400 + hours * 3600 + minutes * 60 + seconds
-  );
+  return days * 86400 + hours * 3600 + minutes * 60 + seconds;
 }
 
 function clamp(value, min, max) {
@@ -540,7 +541,12 @@ function drawRoundedRect(ctx, x, y, width, height, radius) {
   ctx.lineTo(x + width - safeRadius, y);
   ctx.quadraticCurveTo(x + width, y, x + width, y + safeRadius);
   ctx.lineTo(x + width, y + height - safeRadius);
-  ctx.quadraticCurveTo(x + width, y + height, x + width - safeRadius, y + height);
+  ctx.quadraticCurveTo(
+    x + width,
+    y + height,
+    x + width - safeRadius,
+    y + height,
+  );
   ctx.lineTo(x + safeRadius, y + height);
   ctx.quadraticCurveTo(x, y + height, x, y + height - safeRadius);
   ctx.lineTo(x, y + safeRadius);
@@ -600,7 +606,7 @@ function drawTransportButton(ctx, cx, cy, size, type, emphasize = false) {
 }
 
 function drawSkipIcon(ctx, size, previous) {
-  const direction = previous ? -1 : 1;
+  const direction = previous ? 1 : -1;
   ctx.save();
   ctx.scale(direction, 1);
   const triangleWidth = size * 0.7;
