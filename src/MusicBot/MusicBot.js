@@ -8,6 +8,7 @@ import {
   GatewayIntentBits,
   Collection,
   ActivityType,
+  MessageFlags,
 } from "discord.js";
 import { getVoiceConnection } from "@discordjs/voice";
 import { DisTube } from "distube";
@@ -597,7 +598,7 @@ export class MusicBot {
             });
             return interaction.reply({
               content: `${this.getEmoji("common.error", "❌")} | ${reason}`,
-              ephemeral: true,
+              flags: MessageFlags.Ephemeral,
             });
           }
         }
