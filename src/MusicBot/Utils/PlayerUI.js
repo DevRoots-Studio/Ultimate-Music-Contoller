@@ -338,35 +338,54 @@ async function buildControlsAttachment(queue, playback) {
     const volume = clamp(Number(queue.volume || 0), 0, 100);
     drawVolumeIndicator(ctx, canvas.width - 410, 103, 190, volume);
 
-    const progressX = 188;
-    const progressY = 214;
-    const progressWidth = canvas.width - progressX * 2;
+    const timelineCenterY = 219;
+    const timelineFontSize = 30;
+    const timelinePadding = 84;
+    const currentWidth = measureTimelineText(
+      ctx,
+      playback.currentText,
+      timelineFontSize,
+    );
+    const durationWidth = measureTimelineText(
+      ctx,
+      playback.durationText,
+      timelineFontSize,
+    );
+    const progressGap = 42;
+    const progressX = timelinePadding + currentWidth + progressGap;
+    const progressEndX =
+      canvas.width - timelinePadding - durationWidth - progressGap;
+    const progressWidth = Math.max(320, progressEndX - progressX);
     const currentX = progressX + progressWidth * playback.progress;
 
     ctx.lineCap = "round";
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 9;
     ctx.strokeStyle = CONTROL_TRACK_COLOR;
     ctx.beginPath();
-    ctx.moveTo(progressX, progressY);
-    ctx.lineTo(progressX + progressWidth, progressY);
+    ctx.moveTo(progressX, timelineCenterY);
+    ctx.lineTo(progressX + progressWidth, timelineCenterY);
     ctx.stroke();
 
     if (playback.progress > 0) {
       ctx.strokeStyle = CONTROL_FILL_COLOR;
       ctx.beginPath();
-      ctx.moveTo(progressX, progressY);
-      ctx.lineTo(currentX, progressY);
+      ctx.moveTo(progressX, timelineCenterY);
+      ctx.lineTo(currentX, timelineCenterY);
       ctx.stroke();
     }
 
-    ctx.font = `600 26px "Segoe UI", Arial`;
+    ctx.font = `600 ${timelineFontSize}px "Segoe UI", Arial`;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     ctx.fillStyle = CONTROL_TEXT_COLOR;
-    ctx.fillText(playback.currentText, 83, progressY + 4);
+    ctx.fillText(playback.currentText, timelinePadding, timelineCenterY);
 
     ctx.textAlign = "right";
-    ctx.fillText(playback.durationText, canvas.width - 83, progressY + 4);
+    ctx.fillText(
+      playback.durationText,
+      canvas.width - timelinePadding,
+      timelineCenterY,
+    );
 
     const png = Buffer.from(await canvas.encode("png"));
     return new AttachmentBuilder(Buffer.from(png), {
@@ -567,32 +586,28 @@ function drawSkipIcon(ctx, size, previous) {
 }
 
 function drawSeekIcon(ctx, size, rewind) {
-  const radius = size * 0.78;
-  ctx.lineWidth = Math.max(3, size * 0.1);
+  const direction = rewind ? -1 : 1;
+  const radius = size * 0.68;
+  ctx.save();
+  ctx.scale(direction, 1);
+  ctx.lineWidth = Math.max(3.5, size * 0.095);
   ctx.beginPath();
-  if (rewind) {
-    ctx.arc(0, 0, radius, Math.PI * 0.14, Math.PI * 1.6, true);
-  } else {
-    ctx.arc(0, 0, radius, Math.PI * 0.86, Math.PI * 0.4, true);
-  }
+  ctx.arc(0, 0, radius, Math.PI * 0.78, Math.PI * 2.28, false);
   ctx.stroke();
 
+  const headBaseX = -radius * 0.9;
+  const headBaseY = -radius * 0.62;
   ctx.beginPath();
-  if (rewind) {
-    ctx.moveTo(-radius, -size * 0.14);
-    ctx.lineTo(-radius - size * 0.2, -size * 0.58);
-    ctx.lineTo(-radius + size * 0.22, -size * 0.5);
-  } else {
-    ctx.moveTo(radius, -size * 0.14);
-    ctx.lineTo(radius + size * 0.2, -size * 0.58);
-    ctx.lineTo(radius - size * 0.22, -size * 0.5);
-  }
+  ctx.moveTo(headBaseX + size * 0.06, headBaseY + size * 0.2);
+  ctx.lineTo(headBaseX - size * 0.22, headBaseY);
+  ctx.lineTo(headBaseX + size * 0.14, headBaseY - size * 0.18);
   ctx.stroke();
+  ctx.restore();
 
-  ctx.font = `700 ${Math.round(size * 0.48)}px "Segoe UI", Arial`;
+  ctx.font = `700 ${Math.round(size * 0.42)}px "Segoe UI", Arial`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("10", 0, size * 0.07);
+  ctx.fillText("10", 0, size * 0.08);
 }
 
 function drawPlayIcon(ctx, size) {
@@ -701,6 +716,14 @@ function drawVolumeIcon(ctx, x, y, volume) {
     ctx.arc(x + 9, y, 34, -0.9, 0.9);
     ctx.stroke();
   }
+}
+
+function measureTimelineText(ctx, text, fontSize) {
+  ctx.save();
+  ctx.font = `600 ${fontSize}px "Segoe UI", Arial`;
+  const width = ctx.measureText(text).width;
+  ctx.restore();
+  return Math.ceil(width);
 }
 
 export default updatePlayingMessage;
