@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
   NotFoundException,
   Param,
   Patch,
@@ -38,7 +39,9 @@ const updateServiceAccountSchema = z.object({
 @Controller("service-accounts")
 export class ServiceAccountsController {
   constructor(
+    @Inject(AccessControlService)
     private readonly accessControl: AccessControlService,
+    @Inject(ApiAuthService)
     private readonly authService: ApiAuthService,
   ) {}
 

@@ -1,10 +1,13 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import SQLiteService from "../../../../shared/database/SQLiteService.js";
 import { ApiRuntimeService } from "../../runtime/api-runtime.service.js";
 
 @Injectable()
 export class SubscriptionsService {
-  constructor(private readonly runtime: ApiRuntimeService) {}
+  constructor(
+    @Inject(ApiRuntimeService)
+    private readonly runtime: ApiRuntimeService,
+  ) {}
 
   async listAll() {
     const rows = SQLiteService.all(

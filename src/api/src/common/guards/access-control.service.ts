@@ -1,5 +1,6 @@
 import {
   ForbiddenException,
+  Inject,
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
@@ -80,7 +81,9 @@ const VIEWER_PERMISSIONS: Permission[] = [PERMISSIONS.SYSTEM_AUDIT_READ];
 @Injectable()
 export class AccessControlService {
   constructor(
+    @Inject(ApiRuntimeService)
     private readonly runtime: ApiRuntimeService,
+    @Inject(ApiAuthService)
     private readonly authService: ApiAuthService,
   ) {}
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Param, Patch, Post } from "@nestjs/common";
 import { z } from "zod";
 import { CurrentActor } from "../../common/decorators/current-actor.decorator.js";
 import {
@@ -41,7 +41,9 @@ const clearProfileSchema = z.object({
 @Controller("profiles")
 export class ProfilesController {
   constructor(
+    @Inject(AccessControlService)
     private readonly accessControl: AccessControlService,
+    @Inject(ProfilesService)
     private readonly profiles: ProfilesService,
   ) {}
 

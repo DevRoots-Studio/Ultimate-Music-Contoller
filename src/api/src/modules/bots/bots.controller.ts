@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
   Param,
   Post,
 } from "@nestjs/common";
@@ -36,7 +37,9 @@ const swapIdentitySchema = z.object({
 @Controller("bots")
 export class BotsController {
   constructor(
+    @Inject(AccessControlService)
     private readonly accessControl: AccessControlService,
+    @Inject(BotsService)
     private readonly bots: BotsService,
   ) {}
 

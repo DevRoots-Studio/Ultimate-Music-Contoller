@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  Inject,
   Injectable,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
@@ -10,7 +11,9 @@ import { ApiAuthService } from "../../modules/auth/api-auth.service.js";
 @Injectable()
 export class ApiAuthGuard implements CanActivate {
   constructor(
+    @Inject(Reflector)
     private readonly reflector: Reflector,
+    @Inject(ApiAuthService)
     private readonly authService: ApiAuthService,
   ) {}
 

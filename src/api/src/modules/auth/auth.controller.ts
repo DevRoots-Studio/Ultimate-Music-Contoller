@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Post, Req, UseGuards } from "@nestjs/common";
 import { AuthGuard } from "@nestjs/passport";
 import type { Request } from "express";
 import { Public } from "../../common/decorators/public.decorator.js";
@@ -13,7 +13,10 @@ const refreshSchema = z.object({
 
 @Controller("auth")
 export class AuthController {
-  constructor(private readonly authService: ApiAuthService) {}
+  constructor(
+    @Inject(ApiAuthService)
+    private readonly authService: ApiAuthService,
+  ) {}
 
   @Public()
   @Get("discord")
@@ -44,6 +47,7 @@ export class AuthController {
     return actor;
   }
 
+  @Public()
   @Post("logout")
   async logout(
     @Body(new ZodValidationPipe(refreshSchema))

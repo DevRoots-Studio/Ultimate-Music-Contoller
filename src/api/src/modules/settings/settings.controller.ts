@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Put } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Inject, Param, Put } from "@nestjs/common";
 import { z } from "zod";
 import { CurrentActor } from "../../common/decorators/current-actor.decorator.js";
 import {
@@ -21,7 +21,9 @@ const upsertSettingSchema = z.object({
 @Controller("settings")
 export class SettingsController {
   constructor(
+    @Inject(AccessControlService)
     private readonly accessControl: AccessControlService,
+    @Inject(SettingsService)
     private readonly settings: SettingsService,
   ) {}
 

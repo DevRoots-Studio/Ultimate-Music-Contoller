@@ -1,17 +1,29 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import SQLiteService from "../../../../shared/database/SQLiteService.js";
+import BotRepository from "../../../../shared/database/repositories/BotRepository.js";
 import { ApiRuntimeService } from "../../runtime/api-runtime.service.js";
 
 @Injectable()
 export class BotsService {
-  constructor(private readonly runtime: ApiRuntimeService) {}
+  private readonly botRepository = new BotRepository();
+
+  constructor(
+    @Inject(ApiRuntimeService)
+    private readonly runtime: ApiRuntimeService,
+  ) {}
 
   async listAll() {
-    const rows = SQLiteService.all(
-      `SELECT discord_client_id AS bot_id
-       FROM bots
-       ORDER BY created_at DESC, discord_client_id ASC`,
-    );
+    const rows = this.botRepository.isV2Schema()
+      ? SQLiteService.all(
+          `SELECT discord_client_id AS bot_id
+           FROM bots
+           ORDER BY created_at DESC, discord_client_id ASC`,
+        )
+      : SQLiteService.all(
+          `SELECT bot_id
+           FROM bots
+           ORDER BY created_at DESC, bot_id ASC`,
+        );
 
     return Promise.all(
       rows.map((row) =>

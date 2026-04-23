@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
   Param,
   Patch,
   Post,
@@ -43,7 +44,9 @@ const swapTokensSchema = z.object({
 @Controller("tokens")
 export class TokensController {
   constructor(
+    @Inject(AccessControlService)
     private readonly accessControl: AccessControlService,
+    @Inject(TokensService)
     private readonly tokens: TokensService,
   ) {}
 

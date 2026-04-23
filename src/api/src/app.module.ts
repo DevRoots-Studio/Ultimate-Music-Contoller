@@ -10,6 +10,7 @@ import { TokensModule } from "./modules/tokens/tokens.module.js";
 import { SettingsModule } from "./modules/settings/settings.module.js";
 import { SystemModule } from "./modules/system/system.module.js";
 import { LicensesModule } from "./modules/licenses/licenses.module.js";
+import { ApiAuthModule } from "./modules/auth/api-auth.module.js";
 import { ApiRuntimeModule } from "./runtime/api-runtime.module.js";
 import { ApiAuthGuard } from "./common/guards/api-auth.guard.js";
 import { AccessControlModule } from "./common/guards/access-control.module.js";
@@ -17,6 +18,7 @@ import { AccessControlModule } from "./common/guards/access-control.module.js";
 @Module({
   imports: [
     ApiRuntimeModule,
+    ApiAuthModule,
     AuthModule,
     AccessControlModule,
     UsersModule,

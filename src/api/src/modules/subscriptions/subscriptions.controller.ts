@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
   Param,
   Patch,
   Post,
@@ -50,7 +51,9 @@ const adminSchema = z.object({
 @Controller("subscriptions")
 export class SubscriptionsController {
   constructor(
+    @Inject(AccessControlService)
     private readonly accessControl: AccessControlService,
+    @Inject(SubscriptionsService)
     private readonly subscriptions: SubscriptionsService,
   ) {}
 

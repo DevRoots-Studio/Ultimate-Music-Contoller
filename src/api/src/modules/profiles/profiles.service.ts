@@ -1,9 +1,12 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { ApiRuntimeService } from "../../runtime/api-runtime.service.js";
 
 @Injectable()
 export class ProfilesService {
-  constructor(private readonly runtime: ApiRuntimeService) {}
+  constructor(
+    @Inject(ApiRuntimeService)
+    private readonly runtime: ApiRuntimeService,
+  ) {}
 
   async inspect(botId: string) {
     return this.runtime.getContext().profileService.inspectManagedProfile(botId);

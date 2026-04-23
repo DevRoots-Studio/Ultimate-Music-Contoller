@@ -1,4 +1,5 @@
 import {
+  Inject,
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
@@ -29,9 +30,13 @@ function nowIso() {
 }
 
 function buildClientSignaturePayload(request: Request, timestamp: string, nonce: string) {
+  const rawBody = (request as Request & { rawBody?: Buffer }).rawBody;
   const bodyBuffer =
-    (request as Request & { rawBody?: Buffer }).rawBody ||
-    Buffer.from(JSON.stringify(request.body || {}));
+    rawBody !== undefined
+      ? Buffer.from(rawBody)
+      : request.body == null
+        ? Buffer.alloc(0)
+        : Buffer.from(JSON.stringify(request.body));
   const bodyHash = Buffer.from(bodyBuffer).length
     ? Buffer.from(bodyBuffer).toString("base64url")
     : "";
@@ -53,7 +58,9 @@ export class ApiAuthService {
   private readonly requestNonces = new RequestNonceRepository();
 
   constructor(
+    @Inject(JwtService)
     private readonly jwtService: JwtService,
+    @Inject(ApiCryptoService)
     private readonly cryptoService: ApiCryptoService,
   ) {}
 

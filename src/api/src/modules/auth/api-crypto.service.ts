@@ -59,10 +59,11 @@ export class ApiCryptoService {
       cipher.setAAD(Buffer.from(SERVICE_AAD, "utf8"));
       const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
       const authTag = cipher.getAuthTag();
+      const persistedIv = Buffer.from(iv);
 
       return {
         ciphertext,
-        iv,
+        iv: persistedIv,
         authTag,
         keyVersion,
         fingerprint: this.createFingerprint(secret),

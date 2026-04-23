@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Inject, Param, Post, Query } from "@nestjs/common";
 import { z } from "zod";
 import { CurrentActor } from "../../common/decorators/current-actor.decorator.js";
 import {
@@ -19,7 +19,9 @@ const createLicenseSchema = z.object({
 @Controller("licenses")
 export class LicensesController {
   constructor(
+    @Inject(AccessControlService)
     private readonly accessControl: AccessControlService,
+    @Inject(LicensesService)
     private readonly licenses: LicensesService,
   ) {}
 

@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Patch, Body, NotFoundException } from "@nestjs/common";
+import { Controller, Get, Param, Patch, Body, Inject, NotFoundException } from "@nestjs/common";
 import { z } from "zod";
 import { CurrentActor } from "../../common/decorators/current-actor.decorator.js";
 import { AccessControlService } from "../../common/guards/access-control.service.js";
@@ -12,7 +12,9 @@ const userRoleSchema = z.object({
 @Controller("users")
 export class UsersController {
   constructor(
+    @Inject(AccessControlService)
     private readonly accessControl: AccessControlService,
+    @Inject(ApiAuthService)
     private readonly authService: ApiAuthService,
   ) {}
 

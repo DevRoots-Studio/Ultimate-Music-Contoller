@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import TokenRepository from "../../../../shared/database/repositories/TokenRepository.js";
 import { ApiRuntimeService } from "../../runtime/api-runtime.service.js";
 
@@ -6,7 +6,10 @@ import { ApiRuntimeService } from "../../runtime/api-runtime.service.js";
 export class TokensService {
   private readonly tokenRepository = new TokenRepository();
 
-  constructor(private readonly runtime: ApiRuntimeService) {}
+  constructor(
+    @Inject(ApiRuntimeService)
+    private readonly runtime: ApiRuntimeService,
+  ) {}
 
   list(filter = "all") {
     return this.tokenRepository

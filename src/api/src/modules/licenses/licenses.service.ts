@@ -1,9 +1,12 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { ApiRuntimeService } from "../../runtime/api-runtime.service.js";
 
 @Injectable()
 export class LicensesService {
-  constructor(private readonly runtime: ApiRuntimeService) {}
+  constructor(
+    @Inject(ApiRuntimeService)
+    private readonly runtime: ApiRuntimeService,
+  ) {}
 
   listAll() {
     return this.runtime.getContext().licenseManager.getAllLicenses();

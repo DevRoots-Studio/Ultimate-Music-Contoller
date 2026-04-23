@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
   Post,
   Query,
 } from "@nestjs/common";
@@ -33,7 +34,9 @@ const resetSchema = z.object({
 @Controller("system")
 export class SystemController {
   constructor(
+    @Inject(AccessControlService)
     private readonly accessControl: AccessControlService,
+    @Inject(SystemService)
     private readonly system: SystemService,
   ) {}
 
