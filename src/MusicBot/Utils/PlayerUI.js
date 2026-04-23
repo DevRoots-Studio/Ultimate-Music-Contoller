@@ -22,7 +22,11 @@ const THUMBNAIL_ATTACHMENT_NAME = "player-thumbnail.png";
 const CONTROLS_ATTACHMENT_NAME = "player-controls.png";
 const CONTROLS_WIDTH = 2297;
 const CONTROLS_HEIGHT = 305;
-const PANEL_ACCENT = "#ff0033";
+const BADGE_BACKGROUND = "rgba(88, 88, 88, 0.92)";
+const CONTROL_ICON_COLOR = "#b8b8b8";
+const CONTROL_TEXT_COLOR = "#8d8d8d";
+const CONTROL_TRACK_COLOR = "#666666";
+const CONTROL_FILL_COLOR = "#f6f6f6";
 
 export async function updatePlayingMessage(queue) {
   if (!queue?.textChannel) return;
@@ -268,21 +272,10 @@ async function buildThumbnailAttachment(song, thumbnailUrl, durationText) {
 
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
 
-    const gradient = ctx.createLinearGradient(
-      0,
-      canvas.height * 0.62,
-      0,
-      canvas.height,
-    );
-    gradient.addColorStop(0, "rgba(0, 0, 0, 0)");
-    gradient.addColorStop(1, "rgba(0, 0, 0, 0.52)");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, canvas.height * 0.62, canvas.width, canvas.height * 0.38);
-
-    const fontSize = Math.max(28, Math.round(canvas.width * 0.032));
-    const margin = Math.max(18, Math.round(canvas.width * 0.02));
-    const padX = Math.max(14, Math.round(fontSize * 0.38));
-    const padY = Math.max(10, Math.round(fontSize * 0.2));
+    const fontSize = Math.max(16, Math.round(canvas.width * 0.019));
+    const margin = Math.max(10, Math.round(canvas.width * 0.012));
+    const padX = Math.max(10, Math.round(fontSize * 0.34));
+    const padY = Math.max(5, Math.round(fontSize * 0.12));
     ctx.font = `700 ${fontSize}px "Segoe UI", Arial`;
     ctx.textBaseline = "middle";
 
@@ -292,14 +285,14 @@ async function buildThumbnailAttachment(song, thumbnailUrl, durationText) {
     const badgeX = canvas.width - badgeWidth - margin;
     const badgeY = canvas.height - badgeHeight - margin;
 
-    ctx.fillStyle = "rgba(15, 15, 15, 0.92)";
+    ctx.fillStyle = BADGE_BACKGROUND;
     drawRoundedRect(
       ctx,
       badgeX,
       badgeY,
       badgeWidth,
       badgeHeight,
-      badgeHeight / 3,
+      Math.max(6, badgeHeight / 3.5),
     );
     ctx.fill();
 
@@ -327,103 +320,53 @@ async function buildControlsAttachment(queue, playback) {
     const canvas = createCanvas(CONTROLS_WIDTH, CONTROLS_HEIGHT);
     const ctx = canvas.getContext("2d");
 
-    const background = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    background.addColorStop(0, "#1a1a1a");
-    background.addColorStop(1, "#111111");
-    ctx.fillStyle = background;
-    drawRoundedRect(ctx, 0, 0, canvas.width, canvas.height, 22);
-    ctx.fill();
-
-    ctx.fillStyle = "rgba(255, 255, 255, 0.03)";
-    drawRoundedRect(ctx, 16, 16, canvas.width - 32, canvas.height - 32, 18);
-    ctx.fill();
-
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
-    ctx.lineWidth = 2;
-    drawRoundedRect(ctx, 1, 1, canvas.width - 2, canvas.height - 2, 22);
-    ctx.stroke();
-
-    const progressX = 114;
-    const progressY = 244;
-    const progressWidth = canvas.width - progressX * 2;
-    const progressHeight = 12;
-    const currentX = progressX + progressWidth * playback.progress;
-
-    ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
-    drawRoundedRect(
-      ctx,
-      progressX,
-      progressY,
-      progressWidth,
-      progressHeight,
-      progressHeight / 2,
-    );
-    ctx.fill();
-
-    const playedWidth = Math.max(progressHeight, currentX - progressX);
-    ctx.fillStyle = PANEL_ACCENT;
-    drawRoundedRect(
-      ctx,
-      progressX,
-      progressY,
-      Math.min(progressWidth, playedWidth),
-      progressHeight,
-      progressHeight / 2,
-    );
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(currentX, progressY + progressHeight / 2, 9, 0, Math.PI * 2);
-    ctx.fillStyle = "#ffffff";
-    ctx.fill();
-
-    ctx.fillStyle = "#f5f5f5";
-    ctx.font = `600 28px "Segoe UI", Arial`;
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "left";
-    ctx.fillText(playback.currentText, progressX, 209);
-
-    ctx.textAlign = "right";
-    ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-    ctx.fillText(playback.durationText, canvas.width - progressX, 209);
-
     const centerX = canvas.width / 2;
-    const buttonY = 118;
-    drawTransportButton(ctx, centerX - 314, buttonY, 40, "prev");
-    drawTransportButton(ctx, centerX - 152, buttonY, 48, "rewind");
+    const buttonY = 106;
+    drawTransportButton(ctx, centerX - 332, buttonY, 38, "prev");
+    drawTransportButton(ctx, centerX - 166, buttonY, 44, "rewind");
     drawTransportButton(
       ctx,
       centerX,
       buttonY,
-      62,
+      56,
       playback.paused ? "play" : "pause",
       true,
     );
-    drawTransportButton(ctx, centerX + 152, buttonY, 48, "forward");
-    drawTransportButton(ctx, centerX + 314, buttonY, 40, "next");
+    drawTransportButton(ctx, centerX + 166, buttonY, 44, "forward");
+    drawTransportButton(ctx, centerX + 332, buttonY, 38, "next");
 
-    drawSecondaryIcon(ctx, canvas.width - 340, buttonY, "volume");
-    drawSecondaryIcon(ctx, canvas.width - 250, buttonY, "captions");
-    drawSecondaryIcon(ctx, canvas.width - 160, buttonY, "settings");
+    const volume = clamp(Number(queue.volume || 0), 0, 100);
+    drawVolumeIndicator(ctx, canvas.width - 410, 103, 190, volume);
 
-    if (playback.paused) {
-      drawStatusPill(ctx, canvas.width - 620, 82, 178, 70, "PAUSED");
-    } else {
-      drawStatusPill(
-        ctx,
-        canvas.width - 620,
-        82,
-        220,
-        70,
-        playback.progress >= 1 ? "SYNCED" : "NOW PLAYING",
-      );
+    const progressX = 188;
+    const progressY = 214;
+    const progressWidth = canvas.width - progressX * 2;
+    const currentX = progressX + progressWidth * playback.progress;
+
+    ctx.lineCap = "round";
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = CONTROL_TRACK_COLOR;
+    ctx.beginPath();
+    ctx.moveTo(progressX, progressY);
+    ctx.lineTo(progressX + progressWidth, progressY);
+    ctx.stroke();
+
+    if (playback.progress > 0) {
+      ctx.strokeStyle = CONTROL_FILL_COLOR;
+      ctx.beginPath();
+      ctx.moveTo(progressX, progressY);
+      ctx.lineTo(currentX, progressY);
+      ctx.stroke();
     }
 
-    const volumeText = `${Math.max(0, Math.min(100, Number(queue.volume || 0)))}%`;
-    ctx.font = `600 24px "Segoe UI", Arial`;
+    ctx.font = `600 26px "Segoe UI", Arial`;
+    ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
-    ctx.fillText(volumeText, canvas.width - 390, 180);
+    ctx.fillStyle = CONTROL_TEXT_COLOR;
+    ctx.fillText(playback.currentText, 83, progressY + 4);
+
+    ctx.textAlign = "right";
+    ctx.fillText(playback.durationText, canvas.width - 83, progressY + 4);
 
     const png = Buffer.from(await canvas.encode("png"));
     return new AttachmentBuilder(Buffer.from(png), {
@@ -558,26 +501,18 @@ function drawTransportButton(ctx, cx, cy, size, type, emphasize = false) {
   ctx.save();
   ctx.translate(cx, cy);
 
-  const haloRadius = emphasize ? size + 18 : size + 10;
-  ctx.fillStyle = emphasize
-    ? "rgba(255, 255, 255, 0.12)"
-    : "rgba(255, 255, 255, 0.06)";
-  ctx.beginPath();
-  ctx.arc(0, 0, haloRadius, 0, Math.PI * 2);
-  ctx.fill();
-
-  if (emphasize) {
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, haloRadius, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  ctx.fillStyle = "#f8f8f8";
-  ctx.strokeStyle = "#f8f8f8";
+  ctx.fillStyle = emphasize ? CONTROL_FILL_COLOR : CONTROL_ICON_COLOR;
+  ctx.strokeStyle = emphasize ? CONTROL_FILL_COLOR : CONTROL_ICON_COLOR;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
+
+  if (emphasize) {
+    ctx.beginPath();
+    ctx.arc(0, 0, size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#111111";
+    ctx.strokeStyle = "#111111";
+  }
 
   switch (type) {
     case "prev":
@@ -609,9 +544,9 @@ function drawSkipIcon(ctx, size, previous) {
   const direction = previous ? 1 : -1;
   ctx.save();
   ctx.scale(direction, 1);
-  const triangleWidth = size * 0.7;
-  const triangleHeight = size * 0.88;
-  const leftX = -size * 0.65;
+  const triangleWidth = size * 0.8;
+  const triangleHeight = size * 0.86;
+  const leftX = -size * 0.3;
 
   ctx.beginPath();
   ctx.moveTo(leftX, 0);
@@ -621,17 +556,10 @@ function drawSkipIcon(ctx, size, previous) {
   ctx.fill();
 
   ctx.beginPath();
-  ctx.moveTo(leftX + triangleWidth * 0.76, 0);
-  ctx.lineTo(leftX + triangleWidth * 1.76, -triangleHeight / 2);
-  ctx.lineTo(leftX + triangleWidth * 1.76, triangleHeight / 2);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.beginPath();
   ctx.rect(
-    leftX - size * 0.28,
+    leftX - size * 0.26,
     -triangleHeight / 2,
-    size * 0.16,
+    size * 0.14,
     triangleHeight,
   );
   ctx.fill();
@@ -639,31 +567,32 @@ function drawSkipIcon(ctx, size, previous) {
 }
 
 function drawSeekIcon(ctx, size, rewind) {
-  ctx.lineWidth = size * 0.11;
+  const radius = size * 0.78;
+  ctx.lineWidth = Math.max(3, size * 0.1);
   ctx.beginPath();
   if (rewind) {
-    ctx.arc(0, 0, size * 0.82, Math.PI * 0.18, Math.PI * 1.62, true);
+    ctx.arc(0, 0, radius, Math.PI * 0.14, Math.PI * 1.6, true);
   } else {
-    ctx.arc(0, 0, size * 0.82, Math.PI * 0.82, Math.PI * 0.38, true);
+    ctx.arc(0, 0, radius, Math.PI * 0.86, Math.PI * 0.4, true);
   }
   ctx.stroke();
 
   ctx.beginPath();
   if (rewind) {
-    ctx.moveTo(-size * 0.82, -size * 0.18);
-    ctx.lineTo(-size * 1.08, -size * 0.72);
-    ctx.lineTo(-size * 0.52, -size * 0.62);
+    ctx.moveTo(-radius, -size * 0.14);
+    ctx.lineTo(-radius - size * 0.2, -size * 0.58);
+    ctx.lineTo(-radius + size * 0.22, -size * 0.5);
   } else {
-    ctx.moveTo(size * 0.82, -size * 0.18);
-    ctx.lineTo(size * 1.08, -size * 0.72);
-    ctx.lineTo(size * 0.52, -size * 0.62);
+    ctx.moveTo(radius, -size * 0.14);
+    ctx.lineTo(radius + size * 0.2, -size * 0.58);
+    ctx.lineTo(radius - size * 0.22, -size * 0.5);
   }
   ctx.stroke();
 
-  ctx.font = `700 ${Math.round(size * 0.86)}px "Segoe UI", Arial`;
+  ctx.font = `700 ${Math.round(size * 0.48)}px "Segoe UI", Arial`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("10", 0, size * 0.05);
+  ctx.fillText("10", 0, size * 0.07);
 }
 
 function drawPlayIcon(ctx, size) {
@@ -677,10 +606,10 @@ function drawPlayIcon(ctx, size) {
 
 function drawPauseIcon(ctx, size) {
   const barWidth = size * 0.28;
-  const barHeight = size * 1.02;
+  const barHeight = size * 0.94;
   drawRoundedRect(
     ctx,
-    -size * 0.52,
+    -size * 0.42,
     -barHeight / 2,
     barWidth,
     barHeight,
@@ -690,7 +619,7 @@ function drawPauseIcon(ctx, size) {
 
   drawRoundedRect(
     ctx,
-    size * 0.24,
+    size * 0.14,
     -barHeight / 2,
     barWidth,
     barHeight,
@@ -699,82 +628,79 @@ function drawPauseIcon(ctx, size) {
   ctx.fill();
 }
 
-function drawSecondaryIcon(ctx, cx, cy, type) {
+function drawVolumeIndicator(ctx, x, y, width, volume) {
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.78)";
-  ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+  ctx.translate(x, y);
+  ctx.strokeStyle = CONTROL_ICON_COLOR;
+  ctx.fillStyle = CONTROL_ICON_COLOR;
   ctx.lineWidth = 5;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
 
-  if (type === "volume") {
-    ctx.beginPath();
-    ctx.moveTo(-20, -12);
-    ctx.lineTo(-6, -12);
-    ctx.lineTo(8, -26);
-    ctx.lineTo(8, 26);
-    ctx.lineTo(-6, 12);
-    ctx.lineTo(-20, 12);
-    ctx.closePath();
-    ctx.stroke();
+  drawVolumeIcon(ctx, 0, 0, volume);
 
-    ctx.beginPath();
-    ctx.arc(12, 0, 16, -0.9, 0.9);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(12, 0, 26, -0.9, 0.9);
-    ctx.stroke();
-  }
+  const barX = 56;
+  const safeWidth = Math.max(40, width);
+  const fillWidth = safeWidth * (volume / 100);
 
-  if (type === "captions") {
-    drawRoundedRect(ctx, -28, -18, 56, 36, 9);
-    ctx.stroke();
-    ctx.font = `700 18px "Segoe UI", Arial`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("CC", 0, 1);
-  }
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = CONTROL_TRACK_COLOR;
+  ctx.beginPath();
+  ctx.moveTo(barX, 0);
+  ctx.lineTo(barX + safeWidth, 0);
+  ctx.stroke();
 
-  if (type === "settings") {
-    for (let i = 0; i < 8; i += 1) {
-      const angle = (Math.PI / 4) * i;
-      const inner = 16;
-      const outer = 28;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
-      ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
-      ctx.stroke();
-    }
-
+  if (fillWidth > 0) {
+    ctx.strokeStyle = CONTROL_FILL_COLOR;
     ctx.beginPath();
-    ctx.arc(0, 0, 18, 0, Math.PI * 2);
+    ctx.moveTo(barX, 0);
+    ctx.lineTo(barX + fillWidth, 0);
     ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, 6, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   ctx.restore();
 }
 
-function drawStatusPill(ctx, x, y, width, height, label) {
-  ctx.save();
-  ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-  drawRoundedRect(ctx, x, y, width, height, height / 2);
-  ctx.fill();
+function drawVolumeIcon(ctx, x, y, volume) {
+  const waves = volume <= 0 ? 0 : volume < 34 ? 1 : volume < 67 ? 2 : 3;
 
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
-  ctx.lineWidth = 2;
-  drawRoundedRect(ctx, x, y, width, height, height / 2);
+  ctx.beginPath();
+  ctx.moveTo(x - 22, y - 11);
+  ctx.lineTo(x - 10, y - 11);
+  ctx.lineTo(x + 2, y - 23);
+  ctx.lineTo(x + 2, y + 23);
+  ctx.lineTo(x - 10, y + 11);
+  ctx.lineTo(x - 22, y + 11);
+  ctx.closePath();
   ctx.stroke();
 
-  ctx.fillStyle = label === "PAUSED" ? "#ffdd57" : "#ffffff";
-  ctx.font = `700 28px "Segoe UI", Arial`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(label, x + width / 2, y + height / 2 + 1);
-  ctx.restore();
+  if (waves === 0) {
+    ctx.beginPath();
+    ctx.moveTo(x + 12, y - 14);
+    ctx.lineTo(x + 28, y + 14);
+    ctx.moveTo(x + 28, y - 14);
+    ctx.lineTo(x + 12, y + 14);
+    ctx.stroke();
+    return;
+  }
+
+  if (waves >= 1) {
+    ctx.beginPath();
+    ctx.arc(x + 5, y, 14, -0.9, 0.9);
+    ctx.stroke();
+  }
+
+  if (waves >= 2) {
+    ctx.beginPath();
+    ctx.arc(x + 7, y, 24, -0.9, 0.9);
+    ctx.stroke();
+  }
+
+  if (waves >= 3) {
+    ctx.beginPath();
+    ctx.arc(x + 9, y, 34, -0.9, 0.9);
+    ctx.stroke();
+  }
 }
 
 export default updatePlayingMessage;
