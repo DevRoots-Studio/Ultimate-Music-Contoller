@@ -12,7 +12,7 @@ import {
   MediaGalleryItemBuilder,
 } from "discord.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
-import { emojiComponent } from "./emoji.js";
+import { emojiComponent, emojiText } from "./emoji.js";
 
 import path from "path";
 
@@ -98,8 +98,8 @@ export async function updatePlayingMessage(queue) {
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
           `## ${videoData?.title || song.name}\n` +
-            `${emojiComponent(bot, "common.youtube", "📺")} ${videoData?.channelTitle || song.user}\n` +
-            `${emojiComponent(bot, "common.like", "👍")} ${formatCount(videoData?.likes ?? song.likes ?? 0)}`,
+            `${emojiText(bot, "common.youtube", "📺")} ${videoData?.channelTitle || song.user}\n` +
+            `${emojiText(bot, "common.like", "👍")} ${formatCount(videoData?.likes ?? song.likes ?? 0)}`,
         ),
       )
       .setThumbnailAccessory(
