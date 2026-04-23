@@ -36,9 +36,11 @@ export async function updatePlayingMessage(queue) {
   const bot = queue._musicBot || null;
 
   let videoData = song._ytCache ?? null;
-  if (!videoData) {
+  if (!videoData || videoData.likes == null) {
     const fetched = await getYouTubeData(song.id);
-    if (fetched) videoData = song._ytCache = fetched;
+    if (fetched) {
+      videoData = song._ytCache = { ...videoData, ...fetched };
+    }
   }
 
   const thumbnailUrl = videoData?.thumbnail || song.thumbnail;
@@ -96,8 +98,8 @@ export async function updatePlayingMessage(queue) {
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
           `## ${videoData?.title || song.name}\n` +
-            `👤 ${videoData?.channelTitle || song.user}\n` +
-            `👍 ${song.likes ?? 0}`,
+            `${emojiComponent(bot, "common.youtube", "📺")} ${videoData?.channelTitle || song.user}\n` +
+            `${emojiComponent(bot, "common.like", "👍")} ${formatCount(videoData?.likes ?? song.likes ?? 0)}`,
         ),
       )
       .setThumbnailAccessory(
@@ -195,7 +197,7 @@ export async function getYouTubeData(videoId) {
 
   const url =
     `https://www.googleapis.com/youtube/v3/videos?` +
-    `part=snippet,contentDetails&id=${videoId}&key=${YT_API_KEY}`;
+    `part=snippet,contentDetails,statistics&id=${videoId}&key=${YT_API_KEY}`;
 
   const res = await fetch(url, {
     signal: AbortSignal.timeout(10_000),
@@ -208,6 +210,7 @@ export async function getYouTubeData(videoId) {
   const item = data.items[0];
   const snippet = item.snippet;
   const durationSeconds = parseYouTubeDuration(item.contentDetails?.duration);
+  const likes = normalizeCount(item.statistics?.likeCount);
 
   return {
     title: snippet.title,
@@ -218,6 +221,7 @@ export async function getYouTubeData(videoId) {
       snippet.thumbnails.high?.url ||
       snippet.thumbnails.medium?.url ||
       snippet.thumbnails.default?.url,
+    likes,
     durationSeconds,
     durationText: durationSeconds ? formatTimestamp(durationSeconds) : null,
   };
@@ -494,6 +498,20 @@ function parseYouTubeDuration(value) {
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
+}
+
+function normalizeCount(value) {
+  if (value == null) return null;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+
+  const parsed = Number(String(value).replace(/[^\d.-]/g, ""));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function formatCount(value) {
+  const normalized = normalizeCount(value);
+  if (normalized == null) return "0";
+  return normalized.toLocaleString("en-US");
 }
 
 function drawRoundedRect(ctx, x, y, width, height, radius) {
