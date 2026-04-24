@@ -35,6 +35,7 @@
     "build:api": "node scripts/workspaces/run.mjs build api",
     "build:dashboard": "node scripts/workspaces/run.mjs build dashboard",
     "build:stack": "node scripts/workspaces/run.mjs build api dashboard",
+    "setup:service-account": "node ./src/api/node_modules/tsx/dist/cli.mjs --tsconfig ./src/api/tsconfig.json scripts/setup/bootstrap-service-account.ts",
     "install:workspaces": "node scripts/workspaces/install.mjs",
     "postinstall": "node scripts/workspaces/install.mjs",
     "db:backfill-v2": "node scripts/db/backfill-v2-schema.js",
