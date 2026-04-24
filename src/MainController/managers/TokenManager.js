@@ -549,6 +549,16 @@ export class TokenManager {
       );
     }
   }
+
+  /**
+   * Shutdown the token manager gracefully
+   */
+  async shutdown() {
+    logger.info("Shutting down Token Manager...", "TokenManager");
+    // No persistent background processes currently owned by TokenManager.
+    // This method exists to support graceful shutdown sequencing.
+    return;
+  }
 }
 
 export default TokenManager;
