@@ -21,6 +21,10 @@ import SubscriptionService from "../../../MainController/services/SubscriptionSe
 import SystemControlService from "../../../MainController/services/SystemControlService.js";
 import TokenLifecycleService from "../../../MainController/services/TokenLifecycleService.js";
 import { HeadlessSubControllerManager } from "./headless-sub-controller.manager.js";
+import {
+  getRegisteredMainController,
+  waitForRegisteredMainController,
+} from "../../../runtime/ApplicationRuntime.js";
 
 type RuntimeContext = {
   config: typeof Config;
@@ -124,6 +128,7 @@ function parseOwnerIds() {
 @Injectable()
 export class ApiRuntimeService implements OnModuleInit, OnModuleDestroy {
   private context: RuntimeContext | null = null;
+  private ownsContext = false;
 
   async onModuleInit() {
     await this.initialize();
@@ -138,6 +143,26 @@ export class ApiRuntimeService implements OnModuleInit, OnModuleDestroy {
       return this.context;
     }
 
+    const sharedMainController = getRegisteredMainController();
+    if (sharedMainController) {
+      this.context = sharedMainController as unknown as RuntimeContext;
+      this.ownsContext = false;
+      return this.context;
+    }
+
+    const waitMs = Number(process.env.API_SHARED_RUNTIME_WAIT_MS || 0);
+    if (waitMs > 0) {
+      try {
+        const awaitedController = await waitForRegisteredMainController(waitMs);
+        this.context = awaitedController as unknown as RuntimeContext;
+        this.ownsContext = false;
+        return this.context;
+      } catch {
+        // Fallback to standalone runtime when the shared controller is not present.
+      }
+    }
+
+    this.ownsContext = true;
     if (SQLiteService.initialized) {
       SQLiteService.close();
     }
@@ -265,9 +290,14 @@ export class ApiRuntimeService implements OnModuleInit, OnModuleDestroy {
 
   async shutdown() {
     if (!this.context) {
-      if (SQLiteService.initialized) {
+      if (this.ownsContext && SQLiteService.initialized) {
         SQLiteService.close();
       }
+      return;
+    }
+
+    if (!this.ownsContext) {
+      this.context = null;
       return;
     }
 
@@ -276,5 +306,6 @@ export class ApiRuntimeService implements OnModuleInit, OnModuleDestroy {
     await this.context.notificationService?.shutdown?.();
     SQLiteService.close();
     this.context = null;
+    this.ownsContext = false;
   }
 }

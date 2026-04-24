@@ -2,10 +2,17 @@ import "reflect-metadata";
 import { json } from "express";
 import { NestFactory } from "@nestjs/core";
 import { bootstrapSecurityEnvironment } from "../../shared/security/KeyringProvider.js";
+import {
+  clearRegisteredApiApplication,
+  registerApiApplication,
+} from "../../runtime/ApplicationRuntime.js";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import type { INestApplication } from "@nestjs/common";
 
 bootstrapSecurityEnvironment();
 
-async function bootstrap() {
+export async function createApiApplication(): Promise<INestApplication> {
   const { AppModule } = await import("./app.module.js");
   const app = await NestFactory.create(AppModule, {
     cors: true,
@@ -20,8 +27,40 @@ async function bootstrap() {
   );
   app.setGlobalPrefix("api/v1");
 
-  const port = Number(process.env.API_PORT || 3001);
-  await app.listen(port);
+  registerApiApplication(app);
+  return app;
 }
 
-bootstrap();
+export async function bootstrapApiServer(options: {
+  listen?: boolean;
+  port?: number;
+} = {}) {
+  const app = await createApiApplication();
+  const shouldListen = options.listen ?? true;
+  if (shouldListen) {
+    const port = options.port ?? Number(process.env.API_PORT || 3001);
+    await app.listen(port);
+  }
+
+  return app;
+}
+
+export async function shutdownApiServer(app?: INestApplication | null) {
+  const targetApp = app || null;
+  if (targetApp?.close) {
+    await targetApp.close();
+  }
+  clearRegisteredApiApplication();
+}
+
+const isDirectRun =
+  process.argv[1] !== undefined &&
+  fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+
+if (isDirectRun) {
+  bootstrapApiServer().catch((error) => {
+    clearRegisteredApiApplication();
+    console.error(error);
+    process.exit(1);
+  });
+}
