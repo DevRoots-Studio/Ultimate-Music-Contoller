@@ -36,11 +36,35 @@ function loadEnvFile(envPath) {
   }
 }
 
+function resolveEnvSearchDirectories(startDirectory) {
+  const directories = [];
+  let currentDirectory = path.resolve(startDirectory);
+
+  while (true) {
+    directories.push(currentDirectory);
+
+    if (fs.existsSync(path.join(currentDirectory, ".git"))) {
+      break;
+    }
+
+    const parentDirectory = path.dirname(currentDirectory);
+    if (parentDirectory === currentDirectory) {
+      break;
+    }
+
+    currentDirectory = parentDirectory;
+  }
+
+  return directories;
+}
+
 export function bootstrapSecurityEnvironment() {
   if (envBootstrapped) return;
 
-  for (const fileName of ENV_FILES) {
-    loadEnvFile(path.resolve(process.cwd(), fileName));
+  for (const directory of resolveEnvSearchDirectories(process.cwd())) {
+    for (const fileName of ENV_FILES) {
+      loadEnvFile(path.resolve(directory, fileName));
+    }
   }
 
   envBootstrapped = true;

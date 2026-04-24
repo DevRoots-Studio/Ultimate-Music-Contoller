@@ -1,9 +1,12 @@
 import "reflect-metadata";
 import { json } from "express";
 import { NestFactory } from "@nestjs/core";
-import { AppModule } from "./app.module.js";
+import { bootstrapSecurityEnvironment } from "../../shared/security/KeyringProvider.js";
+
+bootstrapSecurityEnvironment();
 
 async function bootstrap() {
+  const { AppModule } = await import("./app.module.js");
   const app = await NestFactory.create(AppModule, {
     cors: true,
   });
