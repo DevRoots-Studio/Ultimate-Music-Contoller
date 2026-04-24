@@ -54,6 +54,8 @@ export type ApiResponseSnapshot = {
   };
 };
 
+export type OperationFormState = Record<string, string | string[]>;
+
 export type SectionId =
   | "overview"
   | "auth"
@@ -66,4 +68,3 @@ export type SectionId =
   | "profiles"
   | "licenses"
   | "system";
-

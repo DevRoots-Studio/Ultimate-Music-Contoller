@@ -17,10 +17,11 @@ import { AUTH_MESSAGE_TYPE, decodeBrowserAuthPayload } from "@/lib/api";
 import { getSectionDefinition, SECTION_DEFINITIONS } from "@/lib/dashboard";
 import { loadDashboardState, saveDashboardState } from "@/lib/persistence";
 import type { ApiResponseSnapshot, DashboardState, SectionId, UserSession } from "@/lib/types";
+import { AuthSectionPanel } from "./components/auth-section-panel";
 import { AuthControl } from "./components/auth-control";
 import { JsonView } from "./components/json-view";
 import { OverviewPanel } from "./components/overview-panel";
-import { RouteInventory } from "./components/route-inventory";
+import { SectionWorkbench } from "./components/section-workbench";
 
 const TOTAL_ROUTE_COUNT = SECTION_DEFINITIONS.reduce(
   (total, section) => total + section.routeCount,
@@ -357,8 +358,15 @@ function App() {
                     state={state}
                     onStateChange={commitState}
                   />
+                ) : activeSection.id === "auth" ? (
+                  <AuthSectionPanel state={state} />
                 ) : (
-                  <RouteInventory section={activeSection} />
+                  <SectionWorkbench
+                    sectionId={activeSection.id}
+                    state={state}
+                    onStateChange={commitState}
+                    onResponse={setLastResponse}
+                  />
                 )}
               </CardContent>
             </Card>

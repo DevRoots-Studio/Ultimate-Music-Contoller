@@ -98,7 +98,7 @@ export const SECTION_DEFINITIONS: SectionDefinition[] = [
     eyebrow: "Stock",
     summary: "Manage token inventory, secret rotation, lifecycle state, and token swaps.",
     icon: KeyRound,
-    routeCount: 10,
+    routeCount: 11,
     routePreview: [
       "GET /tokens",
       "GET /tokens/pool-health",
@@ -108,6 +108,7 @@ export const SECTION_DEFINITIONS: SectionDefinition[] = [
       "POST /tokens/:tokenSelector/rotate",
       "PATCH /tokens/:tokenSelector/state",
       "DELETE /tokens/:tokenSelector",
+      "POST /tokens/:tokenSelector/revoke",
       "POST /tokens/:tokenSelector/reassign",
       "POST /tokens/swap",
     ],
@@ -118,7 +119,7 @@ export const SECTION_DEFINITIONS: SectionDefinition[] = [
     eyebrow: "Commercial",
     summary: "Provision guild subscriptions, extend terms, freeze, restore, and assign admins.",
     icon: Fingerprint,
-    routeCount: 11,
+    routeCount: 13,
     routePreview: [
       "GET /subscriptions",
       "GET /subscriptions/:subscriptionId",
@@ -128,6 +129,8 @@ export const SECTION_DEFINITIONS: SectionDefinition[] = [
       "POST /subscriptions/:subscriptionId/extend",
       "POST /subscriptions/:subscriptionId/reduce",
       "POST /subscriptions/:subscriptionId/freeze",
+      "POST /subscriptions/:subscriptionId/unfreeze",
+      "POST /subscriptions/:subscriptionId/cancel",
       "POST /subscriptions/:subscriptionId/restore",
       "POST /subscriptions/:subscriptionId/admins",
       "DELETE /subscriptions/:subscriptionId/admins/:userId",
@@ -139,7 +142,7 @@ export const SECTION_DEFINITIONS: SectionDefinition[] = [
     eyebrow: "Fleet",
     summary: "Launch, stop, replace, move, and destroy the running bot fleet.",
     icon: Bot,
-    routeCount: 10,
+    routeCount: 11,
     routePreview: [
       "GET /bots",
       "GET /bots/:botId",
@@ -150,6 +153,7 @@ export const SECTION_DEFINITIONS: SectionDefinition[] = [
       "POST /bots/:botId/restart",
       "POST /bots/:botId/force-stop",
       "POST /bots/:botId/move",
+      "POST /bots/:botId/replace-identity",
       "POST /bots/swap-identities",
     ],
   },
@@ -206,4 +210,3 @@ export function getSectionDefinition(id: SectionId) {
     SECTION_DEFINITIONS[0]
   );
 }
-
