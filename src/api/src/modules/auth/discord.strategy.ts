@@ -11,7 +11,7 @@ export class DiscordStrategy extends PassportStrategy(Strategy, "discord") {
       clientSecret: process.env.DISCORD_CLIENT_SECRET || "",
       callbackURL:
         process.env.DISCORD_CALLBACK_URL ||
-        "http://localhost:3001/api/v1/auth/discord/callback",
+        "http://localhost:6543/api/v1/auth/discord/callback",
       scope: ["identify"],
     });
   }

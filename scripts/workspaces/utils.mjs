@@ -10,6 +10,10 @@ export const PROJECT_ROOT = path.resolve(__dirname, "../..");
 export const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 
 export const WORKSPACES = {
+  backend: {
+    cwd: PROJECT_ROOT,
+    label: "backend",
+  },
   bot: {
     cwd: PROJECT_ROOT,
     label: "bot",

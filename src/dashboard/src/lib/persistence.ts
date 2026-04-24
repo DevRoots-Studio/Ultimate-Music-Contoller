@@ -5,7 +5,7 @@ const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
 export const DEFAULT_API_BASE_URL =
   configuredApiBaseUrl && configuredApiBaseUrl !== ""
     ? configuredApiBaseUrl
-    : "http://localhost:3001/api/v1";
+    : "http://localhost:6543/api/v1";
 
 const STORAGE_KEY = "ultimate-music-controller.dashboard.v1";
 
