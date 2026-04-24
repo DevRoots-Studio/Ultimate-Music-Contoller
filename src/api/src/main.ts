@@ -38,7 +38,7 @@ export async function bootstrapApiServer(options: {
   const app = await createApiApplication();
   const shouldListen = options.listen ?? true;
   if (shouldListen) {
-    const port = options.port ?? Number(process.env.API_PORT || 6543);
+    const port = options.port ?? Number(process.env.API_PORT || 3001);
     await app.listen(port);
   }
 

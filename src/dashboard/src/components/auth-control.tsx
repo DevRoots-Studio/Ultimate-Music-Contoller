@@ -259,7 +259,7 @@ export function AuthControl({
               id="api-base-url"
               value={baseUrlDraft}
               onChange={(event) => setBaseUrlDraft(event.target.value)}
-              placeholder="http://localhost:6543/api/v1"
+              placeholder="http://localhost:3001/api/v1"
               className="border-white/10 bg-black/30 text-stone-50"
             />
             <Button
