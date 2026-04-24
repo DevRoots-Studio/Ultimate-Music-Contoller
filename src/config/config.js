@@ -18,9 +18,10 @@ export class Config {
   };
 
   static LOGGING = {
-    LEVEL: "DEBUG", // 'debug', 'info', 'warn', 'error'
+    LEVEL: "info", // 'debug', 'info', 'warn', 'error'
     COLORS: true,
     TIMESTAMP: true,
+    SQL_VERBOSE: false, // When true, logs raw SQL statements via logger.debug
   };
 
   static DISCORD = {

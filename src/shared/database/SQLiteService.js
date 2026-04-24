@@ -9,6 +9,7 @@ import { fileURLToPath } from "url";
 import { dirname } from "path";
 import fs from "fs";
 import logger from "../utils/logger.js";
+import Config from "../../config/config.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -42,8 +43,14 @@ class SQLiteService {
       logger.debug(`Database path: ${this.dbPath}`, "SQLiteService");
 
       // Create database connection
+      // Use centralized logger for SQL statements when `Config.LOGGING.SQL_VERBOSE` is true
+      const verboseFn =
+        Config.LOGGING?.SQL_VERBOSE === true
+          ? (sql) => logger.debug(sql, "SQLiteService")
+          : null;
+
       this.db = new Database(this.dbPath, {
-        verbose: process.env.NODE_ENV === "development" ? console.log : null,
+        verbose: verboseFn,
       });
 
       // Enable WAL mode for better concurrency
