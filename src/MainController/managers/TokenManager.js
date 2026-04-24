@@ -384,6 +384,10 @@ export class TokenManager {
     };
   }
 
+  async shutdown() {
+    logger.info("Token Manager shutdown complete", "TokenManager");
+  }
+
   /**
    * Migrate all data from one bot ID to another (Subscription, Profile, Token)
    * @param {string} oldBotId
