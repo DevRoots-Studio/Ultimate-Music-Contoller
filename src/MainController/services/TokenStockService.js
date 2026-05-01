@@ -115,11 +115,15 @@ class TokenStockService {
     try {
       const client = new Client({ intents: [GatewayIntentBits.Guilds] });
       await client.login(token);
-      const clientId = client.user.id;
       await client.destroy();
       return true;
     } catch (error) {
-      return false;
+      if (error.code === 'TokenInvalid' || (error.message && error.message.toLowerCase().includes('token'))) {
+        return false;
+      }
+      // If it's a network or rate limit error, assume the token is still valid to prevent mass breakages
+      logger.error("Token validation encountered a non-token error (likely network/rate-limit), keeping as valid", "TokenStockService", error.message);
+      return true;
     }
   }
 
