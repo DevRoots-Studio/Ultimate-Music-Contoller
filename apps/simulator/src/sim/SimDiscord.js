@@ -60,8 +60,10 @@ export class SimDiscord extends EventEmitter {
     return role;
   }
 
-  addChannel(name, { voice = false, limit = 0 } = {}) {
-    const channel = { id: nextId(), name, voice, limit, messages: [], denied: new Set() };
+  /** `direct` makes it the private conversation between someone and a bot. */
+  addChannel(name, { voice = false, limit = 0, direct = false } = {}) {
+    const denied = new Set();
+    const channel = { id: nextId(), name, voice, limit, direct, messages: [], denied };
     this.channels.set(channel.id, channel);
     return channel;
   }
@@ -122,6 +124,11 @@ export class SimDiscord extends EventEmitter {
     const client = this.clients.get(message.authorId);
     if (!component) throw new Error(`"${customId}" isn't in the message`);
     if (component.disabled) throw new Error(`"${customId}" is disabled`);
+    if (component.options && values) {
+      const known = new Set(component.options.map((option) => option.value));
+      const wrong = values.find((value) => !known.has(value));
+      if (wrong) throw new Error(`"${wrong}" isn't a choice of "${customId}"`);
+    }
     const channel = this.channels.get(message.channelId);
     return new SimInteraction(client, person, channel, {
       message,
@@ -137,9 +144,16 @@ export class SimDiscord extends EventEmitter {
     if (!modal) throw new Error("No dialog is open");
     return new SimInteraction(client, person, channel, {
       customId: modal.custom_id,
-      message,
-      fields: readFields(modal, values),
+      message: message?.stored,
+      fields: readFields(modal, values, this.people),
     }).dispatch();
+  }
+
+  /** Sends any ID, as someone could with a changed client. No message or dialog has to exist. */
+  forge(client, person, channel, customId, { values, isDialog = false } = {}) {
+    const fields = isDialog ? new Collection() : undefined;
+    const details = { customId, values, fields };
+    return new SimInteraction(client, person, channel, details).dispatch();
   }
 
   check(problems, where) {
@@ -185,7 +199,7 @@ export function textOf(payload) {
   return parts.join("\n").replaceAll("\\", "");
 }
 
-function readFields(modal, values) {
+function readFields(modal, values, people) {
   const fields = new Collection();
   const known = new Set();
   for (const { component } of modal.components) {
@@ -222,7 +236,10 @@ function readFields(modal, values) {
       const chosen = given === undefined ? preset : [given].flat().filter(Boolean);
       if (component.required !== false && chosen.length === 0)
         throw new Error(`"${id}" is required`);
-      fields.set(id, { type, customId: id, values: chosen });
+      const users = new Collection(
+        chosen.filter((entry) => people.has(entry)).map((entry) => [entry, people.get(entry)]),
+      );
+      fields.set(id, { type, customId: id, values: chosen, users });
     }
   }
   const unknown = Object.keys(values).find((id) => !known.has(id));
@@ -232,7 +249,7 @@ function readFields(modal, values) {
 
 /** The part of a discord.js client that the bots use. */
 export class SimClient extends EventEmitter {
-  constructor(discord, { id, name = `Bot ${id.slice(-2)}`, failLogin = null }) {
+  constructor(discord, { id, name = `Bot ${id.slice(-2)}`, failLogin = null, isInServer = true }) {
     super();
     this.discord = discord;
     this.failLogin = failLogin;
@@ -256,8 +273,14 @@ export class SimClient extends EventEmitter {
         this.user.username = value;
         discord.emit("change");
       },
-      setAvatar: async () => {},
-      setBanner: async () => {},
+      avatarURL: () => this.person.avatar ?? null,
+      bannerURL: () => this.person.banner ?? null,
+      setAvatar: async (picture) => {
+        this.person.avatar = picture && `https://cdn.discordapp.com/avatars/${id}/new.png`;
+      },
+      setBanner: async (picture) => {
+        this.person.banner = picture && `https://cdn.discordapp.com/banners/${id}/new.png`;
+      },
     };
     this.application = {
       id,
@@ -280,7 +303,8 @@ export class SimClient extends EventEmitter {
       },
     };
     this.view = this._view();
-    this.guilds = { cache: new Collection([[this.view.guild.id, this.view.guild]]) };
+    const { guild } = this.view;
+    this.guilds = { cache: new Collection(isInServer ? [[guild.id, guild]] : []) };
     const { channels } = this.view;
     this.channels = {
       cache: channels,
@@ -473,9 +497,9 @@ export class SimInteraction {
     this.message = details.message ? client.wrap(details.message) : null;
     this.fields = details.fields ? { fields: details.fields } : null;
     this.user = { id: person.id, username: person.username, bot: false };
-    this.member = client.member(person.id);
-    this.guild = client.view.guild;
-    this.guildId = this.guild.id;
+    this.member = channel.direct ? null : client.member(person.id);
+    this.guild = channel.direct ? null : client.view.guild;
+    this.guildId = this.guild?.id ?? null;
     this.channelId = channel.id;
     this.waiting = null;
     this.choices = null;
@@ -544,7 +568,22 @@ export class SimInteraction {
       isMessageComponent: () => Boolean(details.component),
       isRepliable: () => !details.focused,
       isFromMessage: () => Boolean(sim.message),
-      inGuild: () => true,
+      inGuild: () => Boolean(sim.guild),
+      /** What was chosen in a menu of people or channels. */
+      get users() {
+        const { people } = sim.client.discord;
+        return new Collection(
+          sim.values
+            .filter((id) => people.has(id))
+            .map((id) => [id, { id, username: people.get(id).username, bot: people.get(id).bot }]),
+        );
+      },
+      get channels() {
+        const { channels } = sim.client.view;
+        return new Collection(
+          sim.values.filter((id) => channels.has(id)).map((id) => [id, channels.get(id)]),
+        );
+      },
       options: {
         data,
         getFocused: () => details.focused ?? "",

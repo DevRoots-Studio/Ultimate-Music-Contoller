@@ -199,6 +199,11 @@ export class BotService {
     return { profile, warnings };
   }
 
+  /** Replaces links that end soon with lasting ones of the same pictures. */
+  keepPictures(botId, urls) {
+    this.profiles.patch(this.get(botId).recordId, urls);
+  }
+
   /** Gives every bot of a subscription the same look. */
   async copyProfile(sourceBotId, fields, { by = null } = {}) {
     const source = this.get(sourceBotId);

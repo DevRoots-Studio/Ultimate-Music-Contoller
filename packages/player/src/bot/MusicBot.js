@@ -33,6 +33,12 @@ const MAX_PICTURE = 8 * 1024 * 1024;
 
 const STATUSES = ["online", "idle", "dnd", "invisible"];
 const APPEARANCE = { name: "name", avatarUrl: "picture", bannerUrl: "banner" };
+const UPLOADS = new Set(["avatarUrl", "bannerUrl"]);
+
+const isUpload = (url) =>
+  /^https:\/\/(cdn\.discordapp\.com|media\.discordapp\.net)\/(ephemeral-)?attachments\//.test(
+    url ?? "",
+  );
 
 const createClient = (intents) =>
   new Client({
@@ -518,6 +524,7 @@ export class MusicBot {
         warnings.push(`The ${APPEARANCE[field]} wasn't changed: ${error.message}`);
       }
     }
+    if (fields.some((field) => UPLOADS.has(field))) this._keepPictures();
     if (warnings.length === 0) this._rememberAppearance();
     if (["activity", "activityType", "statusText"].some((field) => fields.includes(field))) {
       this.showPresence();
@@ -551,6 +558,22 @@ export class MusicBot {
       this.log("debug", `Picture refused: ${error.message}`);
       throw invalid("Discord doesn't accept this picture right now. Try again in some minutes.");
     }
+  }
+
+  /**
+   * Links to uploads end after a day. The picture itself stays at the account's own address, so
+   * that one is stored; copying the look to another bot needs it.
+   */
+  _keepPictures() {
+    const { user } = this.client;
+    const size = { extension: "png", size: 1024 };
+    const lasting = { avatarUrl: user.avatarURL(size), bannerUrl: user.bannerURL(size) };
+    const changed = Object.entries(lasting).filter(
+      ([field, url]) => url && isUpload(this.profile[field]),
+    );
+    if (changed.length === 0) return;
+    this.core.bots.keepPictures(this.id, Object.fromEntries(changed));
+    this.reload();
   }
 
   _appearanceHash() {
@@ -628,6 +651,7 @@ export class MusicBot {
       name: this.name,
       avatarUrl: this.client?.user?.displayAvatarURL({ extension: "png", size: 256 }) ?? null,
       isInServer: Boolean(this.guild),
+      serverName: this.guild?.name ?? null,
       voiceChannelId: this.channelId,
       listeners: this.listeners.length,
       ping: Math.max(0, Math.round(this.client?.ws.ping ?? 0)),

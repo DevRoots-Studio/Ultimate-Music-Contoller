@@ -49,8 +49,17 @@ export function linked(label, url, maxLength = 100) {
     : text;
 }
 
+/** SQLite writes "2026-12-31 18:00:00" and means UTC. */
+const toDate = (value) =>
+  new Date(
+    typeof value === "string" && /^\d{4}-\d\d-\d\d \d\d:/.test(value)
+      ? `${value.replace(" ", "T")}Z`
+      : value,
+  );
+
+/** Discord shows this in everyone's own language and time zone. */
 export const timestamp = (date, style = "f") =>
-  `<t:${Math.floor(new Date(date).getTime() / 1000)}:${style}>`;
+  `<t:${Math.floor(toDate(date).getTime() / 1000)}:${style}>`;
 
 export const text = (...lines) => {
   const content = lines.flat().filter(Boolean).join("\n");
@@ -170,7 +179,9 @@ const picker = ({ id, kind, placeholder, channelTypes, selected, min = 1, max = 
   min_values: min,
   max_values: max,
   channel_types: channelTypes,
-  default_values: selected ? [{ id: selected, type: kind }] : undefined,
+  default_values: selected?.length
+    ? [selected].flat().map((entry) => ({ id: entry, type: kind }))
+    : undefined,
   required,
 });
 

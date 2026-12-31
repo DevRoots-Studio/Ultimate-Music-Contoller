@@ -42,26 +42,6 @@ export class Config {
      * messages use buttons and plain text.
      */
     NEW_COMPONENTS: process.env.DISCORD_NEW_COMPONENTS !== "false",
-    /**
-     * What the controller shows as its status. Placeholders: {botCount}, {onlineBots},
-     * {offlineBots}, {serverCount}, {userCount}, {activeSubs}, {expiringSubs}, {expiredSubs},
-     * {totalSubs}, {uptime}, {memory}.
-     */
-    PRESENCE: {
-      STATUS: "online",
-      // Discord closes the connection of a client that sends more than 5 in 20 seconds.
-      INTERVAL: 30_000,
-      ACTIVITIES: [
-        { name: "{onlineBots}/{botCount} bots online", type: "WATCHING", status: "online" },
-        {
-          name: "{serverCount} servers | {userCount} members",
-          type: "LISTENING",
-          status: "online",
-        },
-        { name: "{activeSubs} active subscriptions", type: "WATCHING", status: "online" },
-        { name: "/help | up {uptime}", type: "PLAYING", status: "online" },
-      ],
-    },
   };
 
   static PERMISSIONS = {

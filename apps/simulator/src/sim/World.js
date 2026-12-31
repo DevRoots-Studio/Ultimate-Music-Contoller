@@ -1,8 +1,17 @@
 import "./env.js";
 import { Core } from "@umc/core/Core.js";
 import { Fleet } from "@umc/player/Fleet.js";
+import { Controller } from "@umc/bot/Controller.js";
 import { SimClient, SimDiscord, textOf } from "./SimDiscord.js";
-import { botIdOf, secretOf, SimApi, SimOutput, SimSources, SimVoice } from "./fakes.js";
+import {
+  botIdOf,
+  CONTROLLER_ID,
+  secretOf,
+  SimApi,
+  SimOutput,
+  SimSources,
+  SimVoice,
+} from "./fakes.js";
 
 /** Waits until something is true, because bots do some of their work in the background. */
 export async function until(check, what = "it", timeout = 3_000) {
@@ -20,8 +29,15 @@ export async function until(check, what = "it", timeout = 3_000) {
  * and the real bots, but a pretended Discord, pretended songs and no sound.
  */
 export class World {
-  /** @param {{ bots?: number, spare?: number, prefix?: string, speed?: number }} [options] */
-  static async create({ bots = 1, spare = 0, prefix = "", speed = 1 } = {}) {
+  /**
+   * @param {object} [options]
+   * @param {number} [options.bots] how many music bots the subscription has, 0 for no subscription
+   * @param {number} [options.spare] more tokens in the stock
+   * @param {string} [options.prefix] for commands in chat
+   * @param {number} [options.speed] how fast songs play
+   * @param {boolean} [options.controller] whether the controller runs too
+   */
+  static async create({ bots = 1, spare = 0, prefix = "", speed = 1, controller = false } = {}) {
     const world = new World();
     const discord = new SimDiscord();
     world.discord = discord;
@@ -73,6 +89,12 @@ export class World {
           by: world.owner.id,
         });
     }
+    if (controller) {
+      world.controller = new Controller(world.core, {
+        client: () => new SimClient(discord, { id: CONTROLLER_ID, name: "Controller" }),
+      });
+      await world.controller.start("");
+    }
     return world;
   }
 
@@ -121,7 +143,13 @@ export class World {
     return this.discord.say(person, this.text, content);
   }
 
+  /** Someone uses a command of the controller. */
+  manage(person, name, options = {}, channel = this.text) {
+    return this.discord.command(this.controller.client, person, channel, name, options);
+  }
+
   async close() {
+    await this.controller?.stop();
     await this.fleet.shutdown();
     this.core.close();
   }

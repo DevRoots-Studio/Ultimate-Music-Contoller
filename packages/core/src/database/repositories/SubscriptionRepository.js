@@ -59,13 +59,18 @@ export class SubscriptionRepository {
 
   /** @param {{ search?: string | null, status?: string | null, limit?: number, offset?: number }} [query] */
   list({ search = null, status = null, limit = 50, offset = 0 } = {}) {
+    // Without the characters that LIKE reads as "anything".
+    const words = search ? search.replace(/[%_]/g, "") : null;
     return db.all(
       `${SELECT}
        WHERE (? IS NULL OR s.status = ?)
-         AND (? IS NULL OR s.id = ? OR s.owner_user_id = ? OR s.home_guild_id = ?)
+         AND (? IS NULL OR instr(lower(s.id), lower(?)) > 0
+           OR s.owner_user_id LIKE ? || '%' OR s.home_guild_id LIKE ? || '%'
+           OR EXISTS (SELECT 1 FROM bots b WHERE b.subscription_id = s.id
+                      AND b.discord_client_id = ?))
        ORDER BY s.created_at DESC, s.id
        LIMIT ? OFFSET ?`,
-      [status, status, search, search, search, search, limit, offset],
+      [status, status, words, words, words, words, words, limit, offset],
     );
   }
 

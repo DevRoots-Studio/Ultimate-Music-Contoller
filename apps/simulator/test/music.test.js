@@ -1,3 +1,4 @@
+import "../src/sim/env.js";
 import assert from "node:assert/strict";
 import { ComponentType } from "discord.js";
 import { after, before, describe, test } from "node:test";

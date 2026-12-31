@@ -4,6 +4,7 @@ import { conflict, notFound } from "@umc/core/utils/errors.js";
 import { nextId } from "./SimDiscord.js";
 
 export const botIdOf = (number) => String(900_000_000_000_000_000n + BigInt(number));
+export const CONTROLLER_ID = "800000000000000000";
 export const secretOf = (id) => `${"T".repeat(12)}${id}.${"a".repeat(6)}.${"b".repeat(30)}`;
 
 export class SimApi {
