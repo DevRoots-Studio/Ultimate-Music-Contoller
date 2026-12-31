@@ -79,8 +79,13 @@ test("a bot's place can take a free account, or swap with another bot", async ()
   const first = (await subscribe()).subscription;
   const second = (await subscribe({ ownerId: BOB })).subscription;
   await core.bots.updateProfile(botId(1), { name: "Radio" }, { by: ALICE });
+  core.player.updateSettings(botId(1), GUILD, { volume: 30, locale: "ar" });
+  core.player.updateSettings(botId(2), GUILD, { volume: 60 });
+  core.player.updateSettings(botId(3), GUILD, { volume: 5 });
 
   await core.bots.replaceAccount(botId(1), botId(3));
+  assert.equal(core.player.getSettings(botId(3), GUILD).volume, 30);
+  assert.equal(core.player.getSettings(botId(1), GUILD).volume, 80);
   assert.equal(core.bots.get(botId(3)).subscriptionId, first.id);
   assert.equal(core.bots.getProfile(botId(3)).name, "Radio");
   assert.equal(core.tokens.get(botId(1)).state, "available");
@@ -88,6 +93,8 @@ test("a bot's place can take a free account, or swap with another bot", async ()
   await core.bots.replaceAccount(botId(3), botId(2));
   assert.equal(core.bots.get(botId(2)).subscriptionId, first.id);
   assert.equal(core.bots.get(botId(3)).subscriptionId, second.id);
+  assert.equal(core.player.getSettings(botId(2), GUILD).locale, "ar");
+  assert.equal(core.player.getSettings(botId(3), GUILD).volume, 60);
   assert.equal(core.system.validate().ok, true);
   assert.deepEqual([...core.fleet.running].sort(), [botId(2), botId(3)]);
 });

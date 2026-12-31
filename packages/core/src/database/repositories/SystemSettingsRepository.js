@@ -2,7 +2,7 @@ import db from "../SQLiteService.js";
 import logger from "../../utils/logger.js";
 
 /** Named values as text. */
-export class SystemSettingsRepository {
+class SystemSettingsRepository {
   getString(key, fallback = null) {
     return (
       db.get("SELECT value_text AS value FROM system_settings WHERE key = ?", [key])?.value ??

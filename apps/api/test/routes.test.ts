@@ -50,6 +50,11 @@ describe("subscriptions", () => {
     await owner.get(`/subscriptions/${id}`).expect(404);
   });
 
+  test("missing input is called missing", async () => {
+    const { body } = await owner.post("/licenses", {}).expect(400);
+    expect(body.error.fields).toMatchObject({ duration: "This is missing." });
+  });
+
   test("wrong input names the field", async () => {
     const { body } = await owner
       .post("/subscriptions", { ownerId: "me", guildId: GUILD, duration: "7d", bots: 1 })

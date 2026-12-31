@@ -41,7 +41,7 @@ function secretColumns(payload) {
   return [ciphertext, iv, tag, keyVersion, payload.tokenFingerprint];
 }
 
-export class TokenRepository {
+class TokenRepository {
   /** @param {string | number} selector a row ID or a Discord client ID */
   find(selector) {
     const value = String(selector ?? "").trim();

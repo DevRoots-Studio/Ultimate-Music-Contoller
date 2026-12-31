@@ -22,7 +22,7 @@ FROM subscriptions s`;
 // comparison would be wrong on the day itself.
 const NOT_ENDED = "datetime(s.ends_at) > datetime('now')";
 
-export class SubscriptionRepository {
+class SubscriptionRepository {
   constructor() {
     this.botRepository = new BotRepository();
   }

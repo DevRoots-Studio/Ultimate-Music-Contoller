@@ -22,7 +22,7 @@ function envChoice(name, choices, fallback) {
   return choices.includes(value) ? value : fallback;
 }
 
-export class Config {
+class Config {
   static MONITORING = {
     SUBSCRIPTION_CHECK_INTERVAL: 5 * MINUTE,
     SUBCONTROLLER_HEALTH_INTERVAL: MINUTE / 2,

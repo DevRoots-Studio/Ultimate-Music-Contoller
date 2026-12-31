@@ -1,7 +1,7 @@
 import db from "../SQLiteService.js";
 import { findContext } from "./context.js";
 
-export class NotificationRepository {
+class NotificationRepository {
   create({
     type,
     userId = null,

@@ -103,5 +103,3 @@ export class Core {
     this.timers.add(timer);
   }
 }
-
-export default Core;

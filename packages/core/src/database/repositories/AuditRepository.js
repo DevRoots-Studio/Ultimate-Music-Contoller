@@ -1,7 +1,7 @@
 import db from "../SQLiteService.js";
 import { findContext } from "./context.js";
 
-export class AuditRepository {
+class AuditRepository {
   createLog({
     category = null,
     action,

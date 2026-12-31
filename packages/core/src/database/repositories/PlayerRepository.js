@@ -20,7 +20,7 @@ const SETTING_COLUMNS = {
 };
 
 /** What the music bots remember between songs and between restarts. */
-export class PlayerRepository {
+class PlayerRepository {
   getSettings(botId, guildId) {
     const row = db.get(
       `SELECT volume, autoplay, announce, dj_role_id AS djRoleId, locale

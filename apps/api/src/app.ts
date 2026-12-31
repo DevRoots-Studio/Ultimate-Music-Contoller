@@ -35,7 +35,7 @@ export const CONTROLLERS = [
 ];
 
 @Module({})
-export class ApiModule {
+class ApiModule {
   static with(core: Core, config: ApiConfig): DynamicModule {
     return {
       module: ApiModule,

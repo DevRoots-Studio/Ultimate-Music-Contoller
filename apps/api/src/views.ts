@@ -27,7 +27,7 @@ const NO_PROFILE: Profile = {
   ...{ activity: null, permChannelId: null, controlPanelImageUrl: null },
 };
 
-export function profileView(profile: any): Profile {
+function profileView(profile: any): Profile {
   const keys = Object.keys(NO_PROFILE) as (keyof Profile)[];
   return Object.fromEntries(keys.map((key) => [key, profile?.[key] ?? null])) as unknown as Profile;
 }

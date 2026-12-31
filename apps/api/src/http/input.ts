@@ -2,11 +2,15 @@ import { Body, type PipeTransform, Query } from "@nestjs/common";
 import { z } from "zod";
 import { InvalidInput } from "./errors.js";
 
+/** For the problems that a schema has no words of its own for. */
+const explain: z.core.$ZodErrorMap = ({ code, input }) =>
+  input === undefined && code === "invalid_type" ? "This is missing." : undefined;
+
 class SchemaPipe<T> implements PipeTransform<unknown, T> {
   constructor(private readonly schema: z.ZodType<T>) {}
 
   transform(value: unknown) {
-    const result = this.schema.safeParse(value ?? {});
+    const result = this.schema.safeParse(value ?? {}, { error: explain });
     if (result.success) return result.data;
     throw new InvalidInput(
       Object.fromEntries(

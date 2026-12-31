@@ -26,7 +26,7 @@ const SELECT = `SELECT
 FROM bot_profiles p
 JOIN bots b ON b.id = p.bot_id`;
 
-export class ProfileRepository {
+class ProfileRepository {
   constructor() {
     this.botRepository = new BotRepository();
   }

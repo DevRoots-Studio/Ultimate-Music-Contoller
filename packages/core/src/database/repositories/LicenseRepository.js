@@ -27,7 +27,7 @@ const OPERATIONS = new Set([
   "scale_subscription",
 ]);
 
-export class LicenseRepository {
+class LicenseRepository {
   create({ code, duration, maxUses, maxBotsPerUse, note, createdBy, expiresAt = null }) {
     db.run(
       `INSERT INTO license_codes

@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import db from "../SQLiteService.js";
 import { conflict, notFound } from "../../utils/errors.js";
 
+/** What a music bot remembers. These rows have the Discord account as their key. */
+const MEMORY_TABLES = ["player_settings", "player_sessions"];
+
 /**
  * A bot row is a place in a subscription. Which Discord account sits in it comes from its token, so
  * `discord_client_id` always equals the `client_id` of that token. Only this class changes either.
@@ -19,7 +22,7 @@ const SELECT = `SELECT
 FROM bots b
 JOIN subscriptions s ON s.id = b.subscription_id`;
 
-export class BotRepository {
+class BotRepository {
   listBySubscriptionId(subscriptionId) {
     return db.all(`${SELECT} WHERE b.subscription_id = ? ORDER BY b.slot_index, b.id`, [
       subscriptionId,
@@ -97,16 +100,14 @@ export class BotRepository {
       if (!bot) return { changes: 0 };
       const result = db.run("DELETE FROM bots WHERE id = ?", [bot.recordId]);
       this._release(bot.tokenId);
-      for (const table of ["player_settings", "player_sessions"]) {
-        db.run(`DELETE FROM ${table} WHERE bot_id = ?`, [bot.botId]);
-      }
+      this._forget(bot.botId);
       return result;
     });
   }
 
   /**
    * Puts another token into a bot's place. When that token already runs another bot, the two bots
-   * swap accounts. Subscriptions, places and profiles stay where they are.
+   * swap accounts. Everything else stays with the place: subscription, look, music settings, queue.
    * @returns {{ recordId: string, previousBotId: string, botId: string }[]} the bots that changed
    */
   bindToken(identity, tokenId) {
@@ -133,6 +134,9 @@ export class BotRepository {
         db.getConnection().pragma("defer_foreign_keys = ON");
         this._setAccount(target.recordId, -1, `moving:${target.recordId}`);
         this._setAccount(other.recordId, target.tokenId, target.botId);
+        this._moveMemory(target.botId, `moving:${target.recordId}`);
+        this._moveMemory(other.botId, target.botId);
+        this._moveMemory(`moving:${target.recordId}`, other.botId);
         changes.push({
           recordId: other.recordId,
           previousBotId: other.botId,
@@ -140,6 +144,8 @@ export class BotRepository {
         });
       } else {
         this._release(target.tokenId);
+        this._forget(token.client_id);
+        this._moveMemory(target.botId, token.client_id);
       }
       this._setAccount(target.recordId, token.id, token.client_id);
       db.run("UPDATE tokens SET state = 'assigned' WHERE id = ?", [token.id]);
@@ -199,6 +205,18 @@ export class BotRepository {
        WHERE id = ?`,
       [tokenId, clientId, recordId],
     );
+  }
+
+  _moveMemory(from, to) {
+    for (const table of MEMORY_TABLES) {
+      db.run(`UPDATE ${table} SET bot_id = ? WHERE bot_id = ?`, [to, from]);
+    }
+  }
+
+  _forget(clientId) {
+    for (const table of MEMORY_TABLES) {
+      db.run(`DELETE FROM ${table} WHERE bot_id = ?`, [clientId]);
+    }
   }
 
   _release(tokenId) {
