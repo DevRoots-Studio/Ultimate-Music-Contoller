@@ -35,3 +35,11 @@ AnotherVersionFromAnotherBot.js
 database/data
 database/sqlite
 database/backups
+
+# Secrets and personal data. Never commit these.
+.env.*
+!.env.example
+*cookies*.txt
+plain.txt
+*.pem
+*.key
