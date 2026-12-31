@@ -38,10 +38,11 @@ const files = {
   "logo.svg": logoSvg(),
   "mark-ink.svg": logoSvg({ background: null }),
   "mark-paper.svg": logoSvg({ background: null, color: COLORS.paper }),
+  "mark-emerald.svg": logoSvg({ background: null, color: COLORS.emerald }),
   "logo-512.png": await png(logoSvg({ size: 1024 }), 512),
   // Discord crops avatars to a circle and phones mask home-screen icons, so these fill the square.
-  "avatar-1024.png": await png(logoSvg({ size: 1024, radius: 0, scale: 0.84 }), 1024),
-  "apple-touch-icon.png": await png(logoSvg({ size: 1024, radius: 0, scale: 0.84 }), 180),
+  "avatar-1024.png": await png(logoSvg({ size: 1024, radius: 0, scale: 0.8 }), 1024),
+  "apple-touch-icon.png": await png(logoSvg({ size: 1024, radius: 0, scale: 0.8 }), 180),
   "favicon.ico": ico(
     await Promise.all(
       [16, 32, 48].map(async (size) => ({ size, data: await png(logoSvg({ size: 512 }), size) })),
