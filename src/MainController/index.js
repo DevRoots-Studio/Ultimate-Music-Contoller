@@ -5,6 +5,12 @@
 
 import MainController from "./MainController.js";
 import logger from "../shared/utils/logger.js";
+import {
+  failRegisteredMainController,
+  registerMainController,
+} from "../runtime/ApplicationRuntime.js";
+import { fileURLToPath } from "url";
+import path from "path";
 
 // ASCII Art Banner
 const BANNER = `
@@ -33,28 +39,43 @@ const BANNER = `
 /**
  * Main entry function
  */
-async function main() {
-  try {
-    // Display banner
+export async function bootstrapMainController(options = {}) {
+  const {
+    showBanner = true,
+    exposeGlobal = true,
+  } = options;
+
+  if (showBanner) {
     console.log(BANNER);
-
-    // Create and initialize Main Controller
-    const mainController = new MainController();
-    await mainController.initialize();
-
-    // Store instance globally for debugging
-    global.mainController = mainController;
-
-    logger.custom(
-      "🎵",
-      "System online and ready to manage music bots!",
-      "Main",
-    );
-  } catch (error) {
-    logger.failure("Fatal error during startup", "Main", error);
-    process.exit(1);
   }
+
+  const mainController = new MainController();
+  await mainController.initialize();
+  registerMainController(mainController);
+
+  if (exposeGlobal) {
+    global.mainController = mainController;
+  }
+
+  logger.custom(
+    "🎵",
+    "System online and ready to manage music bots!",
+    "Main",
+  );
+
+  return mainController;
 }
 
-// Run main entry point
-main();
+const entryPath = process.argv[1]
+  ? path.resolve(process.argv[1])
+  : null;
+const isDirectRun =
+  entryPath !== null && fileURLToPath(import.meta.url) === entryPath;
+
+if (isDirectRun) {
+  bootstrapMainController().catch((error) => {
+    failRegisteredMainController(error);
+    logger.failure("Fatal error during startup", "Main", error);
+    process.exit(1);
+  });
+}

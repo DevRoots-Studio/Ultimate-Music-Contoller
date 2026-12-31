@@ -153,7 +153,10 @@ export class SubscriptionManager {
     try {
       if (!SQLiteService.initialized) return;
 
-      this.subscriptionRepository.deleteContainer(subId);
+      SQLiteService.transaction(() => {
+        this._clearLegacySubscriptionDependencies(subId);
+        this.subscriptionRepository.deleteContainer(subId);
+      });
 
       logger.success(
         `Subscription container deleted: ${subId}`,
@@ -453,7 +456,10 @@ export class SubscriptionManager {
       if (!sub) return;
 
       if (SQLiteService.initialized) {
-        this.subscriptionRepository.deleteContainer(sub.id);
+        SQLiteService.transaction(() => {
+          this._clearLegacySubscriptionDependencies(sub.id);
+          this.subscriptionRepository.deleteContainer(sub.id);
+        });
       }
 
       logger.info(`Subscription deleted: ${sub.id}`, "SubscriptionManager");
@@ -1238,6 +1244,30 @@ export class SubscriptionManager {
   async getSubscriptionIdByBotId(botId) {
     const sub = await this.getSubscription(botId);
     return sub ? sub.id : null;
+  }
+
+  _clearLegacySubscriptionDependencies(subscriptionId) {
+    if (
+      !SQLiteService.initialized ||
+      !subscriptionId ||
+      typeof SQLiteService.tableExists !== "function"
+    ) {
+      return;
+    }
+
+    if (SQLiteService.tableExists("notifications")) {
+      SQLiteService.run(
+        "DELETE FROM notifications WHERE subscription_id = ?",
+        [subscriptionId],
+      );
+    }
+
+    if (SQLiteService.tableExists("license_usage")) {
+      SQLiteService.run(
+        "DELETE FROM license_usage WHERE subscription_id = ?",
+        [subscriptionId],
+      );
+    }
   }
 }
 

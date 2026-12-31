@@ -31,6 +31,10 @@ import EmojiService from "../shared/services/EmojiService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
 import SystemSettingsRepository from "../shared/database/repositories/SystemSettingsRepository.js";
 import chalk from "chalk";
+import {
+  clearRegisteredMainController,
+  getRegisteredApiApplication,
+} from "../runtime/ApplicationRuntime.js";
 
 export class MainController {
   constructor() {
@@ -68,6 +72,7 @@ export class MainController {
 
     // Services
     this.notificationService = null;
+    this.shutdownHooks = new Set();
 
     // Bind shutdown handlers
     this._setupShutdownHandlers();
@@ -81,7 +86,10 @@ export class MainController {
       logger.custom("🚀", "Initializing Main Controller...", "MainController");
 
       // Initialize SQLite service (new)
-      await this.sqliteService.initialize("main.db");
+      const dbName = process.env.SQLITE_DB_PATH
+        ? (await import("path")).basename(process.env.SQLITE_DB_PATH)
+        : process.env.SQLITE_DB_NAME || "main.db";
+      await this.sqliteService.initialize(dbName);
 
       this.systemSettingsRepository.bootstrapFromLegacy({
         ownerIds: Config.PERMISSIONS.OWNER_IDS,
@@ -289,6 +297,15 @@ export class MainController {
     await this.emojiService.syncAllRunningBots();
 
     logger.success("All services initialized", "MainController");
+  }
+
+  registerShutdownHook(hook) {
+    if (typeof hook !== "function") {
+      throw new Error("Shutdown hook must be a function.");
+    }
+
+    this.shutdownHooks.add(hook);
+    return () => this.shutdownHooks.delete(hook);
   }
 
   /**
@@ -511,6 +528,14 @@ export class MainController {
         "MainController",
       );
 
+      for (const hook of [...this.shutdownHooks]) {
+        try {
+          await hook();
+        } catch (error) {
+          logger.error("Shutdown hook failed", "MainController", error);
+        }
+      }
+
       // Stop managers
       if (this.subscriptionManager) {
         await this.subscriptionManager.shutdown();
@@ -546,6 +571,17 @@ export class MainController {
       if (this.client) {
         this.client.destroy();
       }
+
+      const apiApp = getRegisteredApiApplication();
+      if (apiApp?.close) {
+        try {
+          await apiApp.close();
+        } catch (error) {
+          logger.error("Failed to close API application", "MainController", error);
+        }
+      }
+
+      clearRegisteredMainController();
 
       logger.success("Main Controller shutdown complete", "MainController");
     } catch (error) {
