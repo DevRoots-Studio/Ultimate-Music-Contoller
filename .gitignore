@@ -50,3 +50,6 @@ plain.txt
 tmp
 coverage
 packages/core/types
+
+# Files of one person
+/count-loc.js

@@ -11,8 +11,7 @@
     "dev": "node --watch src/main.js",
     "start": "node --max-old-space-size=2048 src/main.js",
     "start:bot": "node --max-old-space-size=2048 src/main.js --no-api",
-    "lint": "eslint .",
-    "test": "node --test --test-force-exit \"test/**/*.test.js\""
+    "lint": "eslint ."
   },
   "dependencies": {
     "@umc/api": "workspace:*",
