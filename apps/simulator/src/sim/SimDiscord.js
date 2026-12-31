@@ -249,9 +249,14 @@ function readFields(modal, values, people) {
 
 /** The part of a discord.js client that the bots use. */
 export class SimClient extends EventEmitter {
-  constructor(discord, { id, name = `Bot ${id.slice(-2)}`, failLogin = null, isInServer = true }) {
+  constructor(
+    discord,
+    { id, name = `Bot ${id.slice(-2)}`, failLogin = null, isInServer = true, home = discord.guild },
+  ) {
     super();
     this.discord = discord;
+    /** The server it is in. Only the first one has channels and people. */
+    this.home = home;
     this.failLogin = failLogin;
     this.ready = false;
     this.ws = { ping: 42 };
@@ -420,8 +425,10 @@ export class SimClient extends EventEmitter {
     const { discord } = this;
     const client = this;
     const guild = {
-      id: discord.guild.id,
-      name: discord.guild.name,
+      id: client.home.id,
+      get name() {
+        return client.home.name;
+      },
       roles: { cache: discord.roles },
       members: {
         get me() {
@@ -434,16 +441,17 @@ export class SimClient extends EventEmitter {
     };
     /** Always up to date, because channels can be added while the bot runs. */
     const views = new Map();
+    const known = this.home === discord.guild ? discord.channels : new Map();
     const channels = {
       get: (id) => {
-        const channel = discord.channels.get(id);
+        const channel = known.get(id);
         if (!channel) return undefined;
         if (!views.has(id)) views.set(id, this._channel(channel, guild));
         return views.get(id);
       },
-      has: (id) => discord.channels.has(id),
+      has: (id) => known.has(id),
       *values() {
-        for (const id of discord.channels.keys()) yield channels.get(id);
+        for (const id of known.keys()) yield channels.get(id);
       },
     };
     guild.channels = { cache: channels };

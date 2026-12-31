@@ -122,6 +122,10 @@ describe("the API with running bots", () => {
     await until(() => heard.owner.includes('"bot"'), "the event of the bot");
     assert.doesNotMatch(heard.sam, /data:/);
     for (const stop of stops) await stop();
+
+    const { body } = await owner(`/subscriptions/${world.subscriptionId}`);
+    assert.equal(body.bots[0].online, false);
+    assert.equal(body.serverName, "Test server", "the name stays although no bot is there");
   });
 
   /** An event stream never ends, so it isn't read as JSON. */

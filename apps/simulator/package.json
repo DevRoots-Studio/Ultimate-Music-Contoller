@@ -5,7 +5,7 @@
   "description": "A Discord that only exists on this computer, to try and test the bots without a server.",
   "type": "module",
   "scripts": {
-    "dev": "node src/server.js",
+    "sim": "node src/server.js",
     "lint": "eslint .",
     "test": "node --test --test-force-exit \"test/**/*.test.js\""
   },

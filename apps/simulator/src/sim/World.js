@@ -55,6 +55,8 @@ export class World {
     world.system = discord.addPerson("System owner");
     world.core.settings.update({ ownerIds: [world.system.id] });
 
+    /** Other servers by ID, for subscriptions that aren't in the first one. */
+    world.servers = new Map();
     world.sources = new SimSources();
     world.clients = new Map();
     /** Bots whose login fails, by ID, with the error. */
@@ -66,6 +68,7 @@ export class World {
           const client = new SimClient(discord, {
             id: bot.id,
             failLogin: world.loginErrors.get(bot.id),
+            home: world.servers.get(bot.guildId),
           });
           world.clients.set(bot.id, client);
           return client;
