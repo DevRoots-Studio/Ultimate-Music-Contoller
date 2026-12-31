@@ -12,12 +12,21 @@ export class OfflineFleet {
   }
 
   /** @returns {{ online: boolean, name: string, avatarUrl: string | null } | null} */
-  statusOf() {
+  statusOf(_botId) {
     return null;
   }
 
+  /** @returns {object | null} what a bot plays */
+  remote(_botId) {
+    return null;
+  }
+
+  async control(_botId, _input, _by) {
+    throw unavailable(message);
+  }
+
   statistics() {
-    return { online: 0, playing: 0, listeners: 0, servers: 0 };
+    return { online: 0, playing: 0, listeners: 0, servers: 0, problems: 0 };
   }
 
   async start() {}

@@ -186,6 +186,22 @@ export class BotService {
     return { done: bots.length - failed.length, failed };
   }
 
+  /** What the bot plays and which voice channels it sees, or null while it is offline. */
+  remote(botId) {
+    return this.core.fleet.remote(this.get(botId).botId);
+  }
+
+  /** Controls the music from outside Discord. */
+  async control(botId, input, { by = null } = {}) {
+    const bot = this.get(botId);
+    const state = await this.core.fleet.control(bot.botId, input, by);
+    this.core.audit.relay({
+      ...{ category: "uses", action: `Remote control: ${input.action}` },
+      ...{ userId: by, botId: bot.botId, guildId: bot.guildId },
+    });
+    return state;
+  }
+
   getProfile(botId) {
     return this.profiles.getByBotId(this.get(botId).recordId);
   }

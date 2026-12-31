@@ -49,3 +49,4 @@ plain.txt
 .astro
 tmp
 coverage
+packages/core/types

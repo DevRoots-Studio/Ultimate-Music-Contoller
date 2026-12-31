@@ -7,7 +7,7 @@ const unusedVars = [
   "error",
   { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
 ];
-const ignores = { ignores: ["dist/**", ".astro/**", "node_modules/**"] };
+const ignores = { ignores: ["dist/**", ".astro/**", "node_modules/**", "types/**"] };
 
 /** The bot, the player and everything else that runs in Node as plain JavaScript. */
 export const node = [
@@ -32,7 +32,11 @@ export function typescript({ browser = false } = {}) {
     ...tseslint.configs.recommended,
     {
       languageOptions: { globals: browser ? globals.browser : globals.node },
-      rules: { "@typescript-eslint/no-unused-vars": unusedVars },
+      rules: {
+        "@typescript-eslint/no-unused-vars": unusedVars,
+        // Prettier puts the semicolons, so a line can't join the next one by accident.
+        "no-unexpected-multiline": "off",
+      },
     },
     ...(browser ? [reactHooks.configs.flat.recommended] : []),
   );

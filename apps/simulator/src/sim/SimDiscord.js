@@ -442,7 +442,11 @@ export class SimClient extends EventEmitter {
         return views.get(id);
       },
       has: (id) => discord.channels.has(id),
+      *values() {
+        for (const id of discord.channels.keys()) yield channels.get(id);
+      },
     };
+    guild.channels = { cache: channels };
     return { guild, channels };
   }
 
@@ -454,6 +458,7 @@ export class SimClient extends EventEmitter {
       name: channel.name,
       guild,
       type: channel.voice ? 2 : 0,
+      rawPosition: 0,
       isVoiceBased: () => channel.voice,
       isTextBased: () => true,
       get members() {

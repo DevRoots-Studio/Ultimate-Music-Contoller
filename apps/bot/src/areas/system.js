@@ -16,7 +16,7 @@ import {
 import { LOCALES } from "@umc/core/services/SettingsService.js";
 import { RESET_SCOPES } from "@umc/core/services/SystemService.js";
 import { LOG_CATEGORIES } from "@umc/core/services/AuditService.js";
-import { formatBytes } from "@umc/core/utils/helpers.js";
+import { formatBytes, isValidDiscordId } from "@umc/core/utils/helpers.js";
 import { back } from "./dashboard.js";
 import { count } from "./shared.js";
 
@@ -166,7 +166,7 @@ async function showAudit(request, category = "", before = "") {
           shown.length
             ? shown.map(
                 (entry) =>
-                  `${entry.status === "failed" ? "⛔ " : ""}**${plain(entry.action, 80)}** · ${timestamp(entry.createdAt, "R")}\n-# ${entry.userId ? `<@${entry.userId}>` : "The system"}${entry.botId ? ` · bot <@${entry.botId}>` : ""}${entry.subscriptionId ? ` · ${entry.subscriptionId}` : ""}`,
+                  `${entry.status === "failed" ? "⛔ " : ""}**${plain(entry.action, 80)}** · ${timestamp(entry.createdAt, "R")}\n-# ${isValidDiscordId(entry.userId) ? `<@${entry.userId}>` : plain(entry.userId ?? "The system")}${entry.botId ? ` · bot <@${entry.botId}>` : ""}${entry.subscriptionId ? ` · ${entry.subscriptionId}` : ""}`,
               )
             : "Nothing has happened here yet.",
         ),

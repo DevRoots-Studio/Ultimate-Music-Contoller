@@ -82,7 +82,8 @@ async function showToken(request, id, note) {
   const { core, icon } = request;
   const token = core.tokens.get(id);
   const [sign, label] = stateOf(token);
-  const { name } = await core.discord.user(token.clientId);
+  // Discord may be out of reach.
+  const name = (await core.discord.user(token.clientId))?.name ?? token.clientId;
   await request.show(
     message(
       card(

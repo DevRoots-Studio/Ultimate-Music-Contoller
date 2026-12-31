@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   ActivityType,
+  ChannelType,
   Client,
   Events,
   GatewayIntentBits,
@@ -127,6 +128,23 @@ export class MusicBot {
   get listeners() {
     const channel = this.client?.channels.cache.get(this.channelId);
     return channel ? [...channel.members.values()].filter((member) => !member.user.bot) : [];
+  }
+
+  /** The voice channels of the server that the bot can see, for a choice outside Discord. */
+  voiceChannels() {
+    const channels = this.guild ? [...this.guild.channels.cache.values()] : [];
+    return channels
+      .filter(
+        (channel) =>
+          [ChannelType.GuildVoice, ChannelType.GuildStageVoice].includes(channel.type) &&
+          channel.permissionsFor(this.client.user)?.has(PermissionFlagsBits.ViewChannel),
+      )
+      .sort((a, b) => a.rawPosition - b.rawPosition)
+      .map((channel) => ({
+        id: channel.id,
+        name: channel.name,
+        people: channel.members.filter((member) => !member.user.bot).size,
+      }));
   }
 
   /** Busy bots stay where they are; the others may be sent to someone. */
@@ -303,6 +321,9 @@ export class MusicBot {
       if (announce) void this.panel.show();
       else this.panel.refresh();
     });
+    for (const event of ["start", "change", "finish"]) {
+      this.player.on(event, () => this.core.events.emit("player", { botId: this.id }));
+    }
     this.player.on("change", () => this.panel.refresh());
     this.player.on("fail", (track) => {
       const text = this.t("play.failed", { title: plain(track.title, 100) });

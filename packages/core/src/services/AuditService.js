@@ -19,6 +19,10 @@ export const LOG_CATEGORIES = Object.freeze({
   infractions: "Refused music commands",
 });
 
+/** A person, a program with a key ("service:name") or the system itself. */
+const byLine = (id) =>
+  id ? (isValidDiscordId(id) ? `<@${id}>` : `\`${plain(id, 80)}\``) : "the system";
+
 export class AuditService {
   constructor(core) {
     this.core = core;
@@ -108,7 +112,7 @@ export class AuditService {
             `-# ${LOG_CATEGORIES[entry.category]} · ${timestamp(new Date(), "F")}`,
           ),
           text(
-            entry.userId ? `**By:** <@${entry.userId}>` : "**By:** the system",
+            `**By:** ${byLine(entry.userId)}`,
             entry.botId && `**Bot:** <@${entry.botId}>`,
             entry.guildId && `**Server:** \`${entry.guildId}\``,
           ),

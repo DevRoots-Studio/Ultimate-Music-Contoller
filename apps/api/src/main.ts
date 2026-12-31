@@ -1,66 +1,44 @@
-import "reflect-metadata";
-import { json } from "express";
-import { NestFactory } from "@nestjs/core";
-import { bootstrapSecurityEnvironment } from "@umc/core/security/KeyringProvider.js";
-import {
-  clearRegisteredApiApplication,
-  registerApiApplication,
-} from "@umc/core/runtime/ApplicationRuntime.js";
-import { fileURLToPath } from "node:url";
 import path from "node:path";
-import type { INestApplication } from "@nestjs/common";
+import { fileURLToPath } from "node:url";
+import { Core } from "@umc/core/Core.js";
+import logger from "@umc/core/utils/logger.js";
+import { createApp } from "./app.js";
+import { readConfig } from "./config.js";
 
-bootstrapSecurityEnvironment();
-
-export async function createApiApplication(): Promise<INestApplication> {
-  const { AppModule } = await import("./app.module.js");
-  const app = await NestFactory.create(AppModule, {
-    cors: true,
-  });
-
-  app.use(
-    json({
-      verify: (req, _res, buffer) => {
-        (req as { rawBody?: Buffer }).rawBody = Buffer.from(buffer);
-      },
-    }),
-  );
-  app.setGlobalPrefix("api/v1");
-
-  registerApiApplication(app);
+/**
+ * Starts the API for a core that is already open. The controller does this, so that the dashboard
+ * and Discord show the same bots.
+ */
+export async function startApi(core: Core, environment = process.env) {
+  const config = readConfig(environment);
+  const app = await createApp(core, config);
+  await app.listen(config.port, config.host);
+  logger.success(`API on ${config.publicUrl}/api/v1`, "API");
+  if (config.isMockLogin) {
+    logger.warn("API_AUTH_MOCK_DISCORD is on: anyone can sign in as anyone.", "API");
+  }
+  if (config.host !== "127.0.0.1" && !config.isSecure) {
+    logger.warn("The API is open to the network without HTTPS. Set API_PUBLIC_URL.", "API");
+  }
   return app;
 }
 
-export async function bootstrapApiServer(options: {
-  listen?: boolean;
-  port?: number;
-} = {}) {
-  const app = await createApiApplication();
-  const shouldListen = options.listen ?? true;
-  if (shouldListen) {
-    const port = options.port ?? Number(process.env.API_PORT || 3001);
-    await app.listen(port);
-  }
-
-  return app;
+/** On its own the API can manage everything except bots that run, which need the controller. */
+async function main() {
+  const core = await new Core().open();
+  const app = await startApi(core);
+  const stop = async () => {
+    await app.close();
+    await core.close();
+    process.exit(0);
+  };
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
 }
 
-export async function shutdownApiServer(app?: INestApplication | null) {
-  const targetApp = app || null;
-  if (targetApp?.close) {
-    await targetApp.close();
-  }
-  clearRegisteredApiApplication();
-}
-
-const isDirectRun =
-  process.argv[1] !== undefined &&
-  fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
-
-if (isDirectRun) {
-  bootstrapApiServer().catch((error) => {
-    clearRegisteredApiApplication();
-    console.error(error);
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  main().catch((error: unknown) => {
+    logger.error("The API didn't start", "API", error);
     process.exit(1);
   });
 }

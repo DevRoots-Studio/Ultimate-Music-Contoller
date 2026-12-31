@@ -1,5 +1,5 @@
 import NotificationRepository from "../database/repositories/NotificationRepository.js";
-import { formatDuration, formatTimeRemaining } from "../utils/helpers.js";
+import { formatDuration, formatTimeRemaining, isValidDiscordId } from "../utils/helpers.js";
 import logger from "../utils/logger.js";
 import {
   card,
@@ -46,7 +46,7 @@ export class NotificationService {
   }
 
   subscriptionCreated(subscription, botIds, { by = null } = {}) {
-    const recipients = [...new Set([subscription.ownerId, by].filter(Boolean))];
+    const recipients = [...new Set([subscription.ownerId, by].filter(isValidDiscordId))];
     return this._each(recipients, "SUBSCRIPTION_CREATED", subscription, { botIds }, async () => [
       text(
         "## Your music bots are ready",
@@ -58,7 +58,7 @@ export class NotificationService {
   }
 
   botsAdded(subscription, botIds, { by = null } = {}) {
-    const recipients = [...new Set([subscription.ownerId, by].filter(Boolean))];
+    const recipients = [...new Set([subscription.ownerId, by].filter(isValidDiscordId))];
     return this._each(recipients, "BOT_INVITES_READY", subscription, { botIds }, async () => [
       text(
         `## ${botIds.length === 1 ? "A bot was" : `${botIds.length} bots were`} added`,

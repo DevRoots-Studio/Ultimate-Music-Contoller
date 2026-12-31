@@ -5,9 +5,14 @@
   "description": "Database, security, settings and the rules for subscriptions, tokens, bots and licences.",
   "type": "module",
   "exports": {
+    "./*.js": {
+      "types": "./types/*.d.ts",
+      "default": "./src/*.js"
+    },
     "./*": "./src/*"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.types.json",
     "lint": "eslint .",
     "test": "node --import ./test/env.js --test \"test/**/*.test.js\"",
     "db:backup": "node scripts/backup.js",
@@ -21,6 +26,7 @@
   },
   "devDependencies": {
     "@umc/eslint-config": "workspace:*",
-    "eslint": "catalog:"
+    "eslint": "catalog:",
+    "typescript": "catalog:"
   }
 }

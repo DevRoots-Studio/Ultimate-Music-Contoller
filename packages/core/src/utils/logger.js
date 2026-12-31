@@ -11,22 +11,27 @@ class Logger {
     this.level = LEVELS[Config.LOGGING.LEVEL];
   }
 
+  /** @param {string} message @param {string} [module] @param {unknown} [error] */
   debug(message, module, error) {
     this._write("debug", "DEBUG", message, module, error);
   }
 
+  /** @param {string} message @param {string} [module] @param {unknown} [error] */
   info(message, module, error) {
     this._write("info", "INFO", message, module, error);
   }
 
+  /** @param {string} message @param {string} [module] */
   success(message, module) {
     this._write("info", "OK", message, module);
   }
 
+  /** @param {string} message @param {string} [module] @param {unknown} [error] */
   warn(message, module, error) {
     this._write("warn", "WARN", message, module, error);
   }
 
+  /** @param {string} message @param {string} [module] @param {unknown} [error] */
   error(message, module, error) {
     this._write("error", "ERROR", message, module, error);
   }

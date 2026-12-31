@@ -7,3 +7,4 @@ old version
 docs/archive
 packages/core/migrations
 packages/core/src/services/RAMADAN_GUARD_SYSTEM_PROMPT.md
+packages/core/types

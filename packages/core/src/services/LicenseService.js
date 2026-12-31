@@ -43,7 +43,7 @@ export class LicenseService {
     return this.repository.listUsageByUser(userId, limit);
   }
 
-  /** @param {{ duration: string, maxUses?: number, maxBotsPerUse?: number, note?: string, expiresIn?: string | null, by?: string | null }} input */
+  /** @param {{ duration: string, maxUses?: number, maxBotsPerUse?: number, note?: string | null, expiresAt?: Date | string | null, by?: string | null }} input */
   create({ duration, maxUses = 1, maxBotsPerUse = 1, note = null, expiresAt = null, by = null }) {
     const uses = Number(maxUses);
     if (!Number.isInteger(uses) || uses < 1 || uses > MAX_USES) {

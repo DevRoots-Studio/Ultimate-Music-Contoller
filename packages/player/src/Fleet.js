@@ -4,6 +4,7 @@ import { conflict } from "@umc/core/utils/errors.js";
 import { mapLimit, sleep } from "@umc/core/utils/helpers.js";
 import logger from "@umc/core/utils/logger.js";
 import { MusicBot } from "./bot/MusicBot.js";
+import { remoteControl, remoteState } from "./bot/remote.js";
 import { Sources } from "./sources/index.js";
 
 /** How long a bot that doesn't start waits for its next try. */
@@ -57,6 +58,18 @@ export class Fleet {
     if (bot) return bot.status();
     const problem = this.problems.get(botId);
     return problem ? { online: false, name: null, avatarUrl: null, error: problem.message } : null;
+  }
+
+  /** What a bot plays, for a remote control. Null while it is offline. */
+  remote(botId) {
+    const bot = this.bots.get(botId);
+    return bot ? remoteState(bot) : null;
+  }
+
+  async control(botId, input, by) {
+    const bot = this.bots.get(botId);
+    if (!bot) throw conflict("This bot is offline. Start it first.");
+    return remoteControl(bot, input, by);
   }
 
   statistics() {

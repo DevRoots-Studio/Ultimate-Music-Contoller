@@ -78,7 +78,8 @@ export async function playTracks(ctx, found, { name = null, next = false } = {})
   });
 }
 
-async function guard(bot, tracks) {
+/** Leaves out what the content guard doesn't allow. */
+export async function guard(bot, tracks) {
   const checked = tracks.slice(0, MAX_GUARDED);
   const answers = await bot.core.contentGuard.checkAll(checked);
   const allowed = checked.filter((_, index) => answers[index].allowed);

@@ -5,13 +5,18 @@
   "description": "REST API for the dashboard and for other programs.",
   "type": "module",
   "exports": {
-    ".": "./dist/main.js"
+    ".": "./dist/main.js",
+    "./app.js": "./dist/app.js",
+    "./config.js": "./dist/config.js",
+    "./contract": {
+      "types": "./src/contract.ts"
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json --watch",
     "start": "node dist/main.js",
-    "setup:service-account": "pnpm build && node dist/scripts/bootstrap-service-account.js",
+    "setup:service-account": "pnpm build && node dist/create-service-account.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run"
@@ -19,7 +24,6 @@
   "dependencies": {
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
-    "@nestjs/jwt": "catalog:",
     "@nestjs/platform-express": "catalog:",
     "@nestjs/throttler": "catalog:",
     "@umc/core": "workspace:*",

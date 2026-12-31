@@ -100,12 +100,14 @@ async function showLicense(request, code, note) {
               label: "Switch off",
               emoji: icon("stop"),
             }),
-          button({
-            id: `license.delete:${license.code}`,
-            label: "Delete",
-            emoji: icon("remove"),
-            style: "danger",
-          }),
+          // A used code stays, because it says where a subscription came from.
+          license.usedCount === 0 &&
+            button({
+              id: `license.delete:${license.code}`,
+              label: "Delete",
+              emoji: icon("remove"),
+              style: "danger",
+            }),
           back(request, "license.list", "Licences"),
         ),
       ),
@@ -181,7 +183,7 @@ export const routes = {
   "license.delete": confirmed({
     access: "system",
     title: "Delete the code",
-    question: "The code and the list of who used it are gone. Subscriptions from it stay.",
+    question: "Nobody has used it. You can switch it off instead to keep it in the list.",
     confirm: "Yes, delete it",
     back: (request, _target, note, code) => showLicense(request, code, note),
     async run(request, _target, code) {
