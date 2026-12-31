@@ -60,6 +60,15 @@ catalogs:
   landing:
     typescript: ^6.0.3
 
+# Newer than what their users ask for, because the older ones have known security problems.
+# tar unpacks the Opus library during the installation. Version 8 would close the last reports, but
+# this installer can't use it: test a change with an empty `prebuild` folder of @discordjs/opus. The
+# others belong to the build of the website. Remove a line once `pnpm why` shows that its user asks for a safe version itself.
+overrides:
+  "@discordjs/node-pre-gyp>tar": ^7.5.21
+  "svgo>css-select": ^7.0.0
+  "svgo>css-what": ^8.1.0
+
 engineStrict: true
 
 # Refuse releases younger than a day instead of quietly making an exception.
