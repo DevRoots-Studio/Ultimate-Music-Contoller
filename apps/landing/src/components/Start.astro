@@ -13,10 +13,13 @@ import Logo from "./Logo.astro";
       <li><strong>Write <code>/play</code></strong> with the name of a song.</li>
     </ol>
     <p class="actions">
-      <a class="button" href={LINKS.redeem}>Redeem a code</a>
+      {LINKS.redeem && <a class="button" href={LINKS.redeem}>Redeem a code</a>}
       {LINKS.contact && <a href={LINKS.contact}>Get a code</a>}
     </p>
-    <p class="note">The code decides how many bots you get and for how long.</p>
+    <p class="note">
+      The code decides how many bots you get and for how long.
+      {!LINKS.redeem && "The page for redeeming codes isn't online yet."}
+    </p>
   </div>
 </section>
 

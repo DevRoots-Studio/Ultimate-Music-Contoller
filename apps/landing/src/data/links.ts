@@ -1,10 +1,11 @@
-const dashboard = (import.meta.env.PUBLIC_DASHBOARD_URL || "http://localhost:3001").replace(
-  /\/$/,
-  "",
-);
+const { DEV, PUBLIC_CONTACT_URL, PUBLIC_DASHBOARD_URL } = import.meta.env;
+
+// Without an address there are no links to the dashboard: visitors can't open our localhost.
+const dashboard =
+  (PUBLIC_DASHBOARD_URL || (DEV ? "http://localhost:3001" : "")).replace(/\/$/, "") || null;
 
 export const LINKS = {
   dashboard,
-  redeem: `${dashboard}/redeem`,
-  contact: import.meta.env.PUBLIC_CONTACT_URL || null,
+  redeem: dashboard && `${dashboard}/redeem`,
+  contact: PUBLIC_CONTACT_URL || null,
 };

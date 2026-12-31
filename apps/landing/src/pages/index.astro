@@ -32,8 +32,20 @@ const SECTIONS = [
   <header>
     <a href="/" class="brand"><Logo id="mark-top" /> <span>Ultimate Music Controller</span></a>
     <nav aria-label="Main">
-      {SECTIONS.map(([id, label]) => <a href={`#${id}`}>{label}</a>)}
-      <a href={LINKS.dashboard} class="keep">Dashboard</a>
+      {
+        SECTIONS.map(([id, label]) => (
+          <a href={`#${id}`} class:list={{ keep: id === "how" && !LINKS.dashboard }}>
+            {label}
+          </a>
+        ))
+      }
+      {
+        LINKS.dashboard && (
+          <a href={LINKS.dashboard} class="keep">
+            Dashboard
+          </a>
+        )
+      }
     </nav>
   </header>
   <main id="main">
@@ -44,7 +56,17 @@ const SECTIONS = [
           One bot can only play in one channel. With several in your Discord server, each channel
           hears its own songs.
         </p>
-        <a class="button" href={LINKS.redeem}>Redeem a code</a>
+        {
+          LINKS.redeem ? (
+            <a class="button" href={LINKS.redeem}>
+              Redeem a code
+            </a>
+          ) : (
+            <a class="button" href="#effects">
+              Hear the effects
+            </a>
+          )
+        }
       </div>
       <div class="live"><Channels /></div>
     </section>
