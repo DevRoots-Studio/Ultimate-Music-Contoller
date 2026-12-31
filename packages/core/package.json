@@ -1,0 +1,25 @@
+{
+  "name": "@umc/core",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Database, security, settings and the rules for subscriptions, tokens, bots and licences.",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "test": "node --test \"test/**/*.test.js\"",
+    "db:backup": "node scripts/db/backup.js",
+    "db:integrity": "node scripts/validate/db-integrity.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "catalog:",
+    "chalk": "catalog:",
+    "discord.js": "catalog:"
+  },
+  "devDependencies": {
+    "@umc/eslint-config": "workspace:*",
+    "eslint": "catalog:"
+  }
+}

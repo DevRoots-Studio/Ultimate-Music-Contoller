@@ -43,3 +43,9 @@ database/backups
 plain.txt
 *.pem
 *.key
+
+# Monorepo
+.turbo
+.astro
+tmp
+coverage

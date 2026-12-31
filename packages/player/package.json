@@ -1,0 +1,28 @@
+{
+  "name": "@umc/player",
+  "version": "3.0.0",
+  "private": true,
+  "description": "The music bots: playback, sources, queue, player messages and the fleet that runs them.",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "test": "node --test --test-force-exit \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@discordjs/opus": "catalog:",
+    "@discordjs/voice": "catalog:",
+    "@napi-rs/canvas": "catalog:",
+    "@umc/core": "workspace:*",
+    "discord.js": "catalog:",
+    "distube": "catalog:",
+    "ffmpeg-static": "catalog:",
+    "youtubei.js": "catalog:"
+  },
+  "devDependencies": {
+    "@umc/eslint-config": "workspace:*",
+    "eslint": "catalog:"
+  }
+}
