@@ -1,0 +1,121 @@
+---
+const PEOPLE = ["Everyone in the channel", "DJ role", "Admins", "Owner"];
+const RIGHTS: [string, number][] = [
+  ["Add songs and vote to skip", 0],
+  ["Pause, skip, volume and effects", 1],
+  ["Start and stop bots, change how they look", 2],
+  ["Add admins, freeze the time, give everything away", 3],
+];
+---
+
+<section class="band" id="rights">
+  <div class="head">
+    <h2>Decide who controls the music</h2>
+    <p>
+      Without a DJ role everyone in the channel has all the buttons. Choose one, and the others can
+      still add songs and vote.
+    </p>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <td></td>
+        {PEOPLE.map((name) => <th scope="col">{name}</th>)}
+      </tr>
+    </thead>
+    <tbody>
+      {
+        RIGHTS.map(([what, from]) => (
+          <tr>
+            <th scope="row">{what}</th>
+            {PEOPLE.map((name, index) => (
+              <td class:list={{ yes: index >= from }} data-who={name}>
+                <span>{index >= from ? "Yes" : "No"}</span>
+              </td>
+            ))}
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</section>
+
+<style>
+  section {
+    background: var(--paper);
+    color: var(--ink);
+    padding-top: 0;
+  }
+  .head {
+    display: grid;
+    grid-template-columns: 5fr 4fr;
+    gap: 1.5rem clamp(2rem, 7vw, 8rem);
+    align-items: end;
+  }
+  table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 5px;
+    margin-top: clamp(2rem, 4vw, 4rem);
+    table-layout: fixed;
+  }
+  th {
+    font-weight: 500;
+    text-align: start;
+    padding: 0.6rem 0.8rem 0.6rem 0;
+  }
+  thead td,
+  tbody th {
+    width: 32%;
+  }
+  thead th {
+    vertical-align: bottom;
+    padding-inline-start: 0.9rem;
+  }
+  tbody td {
+    height: 4.6rem;
+    padding: 0.9rem;
+    background: #e1ebe5;
+    color: #4d6156;
+    border-radius: 5px;
+  }
+  tbody .yes {
+    background: #0a7549;
+    color: #fff;
+    font-weight: 600;
+  }
+  @media (max-width: 760px) {
+    .head {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    table,
+    tbody {
+      display: block;
+    }
+    thead {
+      display: none;
+    }
+    tr {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      margin-bottom: 1.6rem;
+    }
+    tbody th {
+      width: auto;
+      grid-column: 1 / -1;
+      font-size: 1.1em;
+      padding: 0 0 0.2rem;
+    }
+    tbody td {
+      height: auto;
+      padding: 0.6rem 0.8rem;
+    }
+    tbody td::before {
+      content: attr(data-who);
+      display: block;
+      font-weight: 450;
+      font-size: 0.88rem;
+    }
+  }
+</style>

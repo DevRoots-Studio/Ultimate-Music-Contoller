@@ -1,0 +1,106 @@
+---
+import { BREAK_AFTER, PLAN_DAYS } from "../data/freeze";
+---
+
+<section class="band" data-freeze>
+  <div>
+    <h2>Freeze the time while you are away</h2>
+    <p class="lead">
+      The bots switch off, and no day of your subscription is lost. You can do this once.
+    </p>
+  </div>
+  <div class="plan">
+    <label for="break">Your break: <output for="break" data-days>14 days</output></label>
+    <input id="break" type="range" min="1" max="60" value="14" />
+    <div class="days" role="img" aria-label="Your days before, during and after the break">
+      <div class="on" data-part="before"><span>{BREAK_AFTER} days</span></div>
+      <div class="ice" data-part="pause"><span>Frozen</span></div>
+      <div class="on" data-part="after"><span>{PLAN_DAYS - BREAK_AFTER} days</span></div>
+    </div>
+    <p aria-live="polite">
+      A {PLAN_DAYS}-day subscription that starts today ends <strong data-end>14 days later</strong>.
+    </p>
+  </div>
+</section>
+
+<style>
+  section {
+    display: grid;
+    grid-template-columns: 4fr 6fr;
+    gap: 2.5rem clamp(2rem, 7vw, 8rem);
+    align-items: end;
+    border-top: 1px solid var(--line);
+  }
+  .lead {
+    margin-top: 1.4rem;
+  }
+  .plan {
+    font-size: 1.1em;
+  }
+  output {
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+  input {
+    display: block;
+    width: 100%;
+    height: 2.4rem;
+    margin: 0.4rem 0 1.4rem;
+    accent-color: var(--emerald);
+    cursor: pointer;
+  }
+  .days {
+    display: flex;
+    gap: 4px;
+    height: clamp(5rem, 9vw, 8.5rem);
+    margin-bottom: 1.4rem;
+  }
+  .days > div {
+    display: grid;
+    align-content: end;
+    padding: 0.8rem;
+    overflow: hidden;
+    white-space: nowrap;
+    min-width: 0;
+    flex: 1 1 0;
+    border-radius: 5px;
+  }
+  .on {
+    background: var(--emerald);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .ice {
+    background: #b9dcf5;
+    color: #0a2436;
+    font-weight: 600;
+  }
+  @media (max-width: 760px) {
+    section {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
+
+<script>
+  import { planWithBreak } from "../data/freeze";
+
+  const root = document.querySelector<HTMLElement>("[data-freeze]")!;
+  const slider = root.querySelector("input")!;
+  const day = new Intl.DateTimeFormat("en", { day: "numeric", month: "long", year: "numeric" });
+  const show = () => {
+    const days = slider.valueAsNumber;
+    const plan = planWithBreak(new Date(), days);
+    const text = `${days} ${days === 1 ? "day" : "days"}`;
+    root.querySelector("[data-days]")!.textContent = text;
+    root.querySelector("[data-end]")!.textContent = `on ${day.format(plan.end)}`;
+    slider.setAttribute("aria-valuetext", text);
+    for (const part of ["before", "pause", "after"] as const) {
+      const node = root.querySelector<HTMLElement>(`[data-part="${part}"]`)!;
+      node.style.flexGrow = String(plan[part]);
+      node.querySelector("span")!.style.visibility = plan[part] < 0.11 ? "hidden" : "visible";
+    }
+  };
+  slider.addEventListener("input", show);
+  show();
+</script>

@@ -1,0 +1,186 @@
+---
+import { EXAMPLES } from "../data/tracks";
+import Cover from "./Cover.astro";
+---
+
+<section class="band" data-look>
+  <div class="profile">
+    <div class="banner"></div>
+    <div class="body">
+      <div class="faces">
+        {EXAMPLES.map((example, index) => <Cover example={example} class={`face face-${index}`} />)}
+        <i></i>
+      </div>
+      <p class="name"><span data-name>Night Owl Radio</span> <b>APP</b></p>
+      <p class="doing">Listening to <strong data-doing>Paper Boats</strong></p>
+    </div>
+  </div>
+  <div class="edit">
+    <h2>Give each bot its own name and face</h2>
+    <div class="field">
+      <label for="look-name">Name</label>
+      <input id="look-name" maxlength="32" value="Night Owl Radio" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label for="look-doing">What it listens to</label>
+      <input id="look-doing" maxlength="60" placeholder="The song that plays" autocomplete="off" />
+    </div>
+    <fieldset>
+      <legend>Picture</legend>
+      <div class="pictures">
+        {
+          EXAMPLES.map((example, index) => (
+            <label>
+              <input type="radio" name="face" value={index} checked={index === 0} />
+              <span class="hidden">{["Hills", "Bars", "Half moons"][index]}</span>
+              <Cover example={example} />
+            </label>
+          ))
+        }
+      </div>
+    </fieldset>
+    <p class="note">For your own bots you can upload any picture and add a banner.</p>
+  </div>
+</section>
+
+<style>
+  section {
+    display: grid;
+    grid-template-columns: 4fr 5fr;
+    gap: clamp(2rem, 8vw, 9rem);
+    align-items: center;
+  }
+  .profile {
+    background: #232428;
+    color: #f2f3f5;
+    border-radius: 14px;
+    overflow: hidden;
+    font-size: clamp(1rem, 1.35vw, 1.4rem);
+  }
+  .banner {
+    height: 9em;
+    background: var(--ground, #17324d);
+  }
+  .body {
+    padding: 0 1.4em 1.6em;
+  }
+  .faces {
+    position: relative;
+    width: 8em;
+    height: 8em;
+    margin-top: -4em;
+  }
+  .faces :global(.face) {
+    position: absolute;
+    inset: 0;
+    border: 0.45em solid #232428;
+    border-radius: 50%;
+    visibility: hidden;
+  }
+  section:has([value="0"]:checked) :global(.face-0),
+  section:has([value="1"]:checked) :global(.face-1),
+  section:has([value="2"]:checked) :global(.face-2) {
+    visibility: visible;
+  }
+  section:has([value="1"]:checked) {
+    --ground: #4a1f2b;
+  }
+  section:has([value="2"]:checked) {
+    --ground: #2b2540;
+  }
+  i {
+    position: absolute;
+    right: 0.45em;
+    bottom: 0.45em;
+    width: 1.9em;
+    height: 1.9em;
+    border: 0.4em solid #232428;
+    border-radius: 50%;
+    background: #23a55a;
+  }
+  .name {
+    margin-top: 0.6em;
+    font-size: 1.4em;
+    font-weight: 650;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  b {
+    font-size: 0.5em;
+    font-weight: 600;
+    background: #5865f2;
+    border-radius: 4px;
+    padding: 0.2em 0.45em;
+    vertical-align: 0.25em;
+  }
+  .doing {
+    color: #dbdee1;
+    overflow-wrap: anywhere;
+  }
+  .field,
+  fieldset {
+    margin-top: 1.5rem;
+  }
+  .field label,
+  legend {
+    display: block;
+    margin-bottom: 0.4rem;
+  }
+  .field input {
+    width: 100%;
+    max-width: 26rem;
+    padding: 0.7rem 0.9rem;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 7px;
+  }
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  .pictures {
+    display: flex;
+    gap: 0.9rem;
+  }
+  .pictures label {
+    width: 4.6rem;
+    border-radius: 9px;
+    overflow: hidden;
+    outline: 3px solid transparent;
+    outline-offset: 3px;
+    cursor: pointer;
+  }
+  .pictures input {
+    position: absolute;
+    opacity: 0;
+  }
+  .pictures label:has(:checked) {
+    outline-color: var(--emerald);
+  }
+  .pictures label:has(:focus-visible) {
+    outline-color: var(--text);
+  }
+  .note {
+    margin-top: 1.5rem;
+  }
+  @media (max-width: 760px) {
+    section {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .profile {
+      order: 1;
+    }
+  }
+</style>
+
+<script>
+  const root = document.querySelector<HTMLElement>("[data-look]")!;
+  const bind = (id: string, target: string, empty: string) => {
+    const input = document.querySelector<HTMLInputElement>(id)!;
+    input.addEventListener("input", () => {
+      root.querySelector(target)!.textContent = input.value.trim() || empty;
+    });
+  };
+  bind("#look-name", "[data-name]", "Without a name");
+  bind("#look-doing", "[data-doing]", "Paper Boats");
+</script>

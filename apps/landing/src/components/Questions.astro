@@ -1,0 +1,67 @@
+---
+const QUESTIONS = [
+  [
+    "Where does the music come from?",
+    "From YouTube, Spotify, SoundCloud and many other sites. Give the bot a name or a link. For Spotify it looks for the same song on YouTube. A song that its site has blocked is skipped, and the bot says so.",
+  ],
+  [
+    "Can I use the bots in several servers?",
+    "Each subscription belongs to one Discord server. For another server you need another code. You see all of them on the same page.",
+  ],
+  [
+    "Do the bots read our messages?",
+    "They look for commands in the chat and don't save messages. If you don't allow them to read the chat, slash commands and buttons still work.",
+  ],
+  [
+    "What happens when the time ends?",
+    "The bots go offline. Their names, pictures and settings stay, so a new code brings them back as they were.",
+  ],
+];
+---
+
+<section class="band" id="questions">
+  <h2>Questions</h2>
+  <div>
+    {
+      QUESTIONS.map(([question, answer]) => (
+        <details name="question">
+          <summary>{question}</summary>
+          <p>{answer}</p>
+        </details>
+      ))
+    }
+  </div>
+</section>
+
+<style>
+  section {
+    display: grid;
+    grid-template-columns: 3fr 7fr;
+    gap: 2rem clamp(2rem, 6vw, 7rem);
+    padding-top: 0;
+  }
+  details + details {
+    border-top: 1px solid var(--line);
+  }
+  summary {
+    padding: 1.1rem 0;
+    font-size: 1.25em;
+    font-weight: 550;
+    cursor: pointer;
+    list-style-position: outside;
+    margin-inline-start: 1.2rem;
+  }
+  summary::marker {
+    color: var(--emerald);
+  }
+  p {
+    max-width: 62ch;
+    margin: 0 0 1.4rem 1.2rem;
+    color: var(--muted);
+  }
+  @media (max-width: 760px) {
+    section {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

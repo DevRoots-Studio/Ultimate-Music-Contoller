@@ -1,0 +1,114 @@
+---
+import { COMMANDS } from "../data/commands";
+---
+
+<section class="band" id="commands">
+  <h2>Write to them in English or Arabic</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="Commands">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">What it does</th>
+          <th scope="col">Slash command</th>
+          <th scope="col">In chat</th>
+          <th scope="col" lang="ar" dir="rtl">بالعربية</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          COMMANDS.map(({ what, slash, english, arabic }) => (
+            <tr>
+              <th scope="row">{what}</th>
+              <td>{slash}</td>
+              <td>{english}</td>
+              <td lang="ar" dir="rtl">
+                {arabic}
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+  <p>
+    You can put a sign such as ! before the words in chat. The answers of the bots are in the
+    language that you choose for your server. <code>/help</code> lists all commands.
+  </p>
+</section>
+
+<style>
+  section {
+    background: var(--paper);
+    color: var(--ink);
+    color-scheme: light;
+  }
+  h2 {
+    max-width: 14ch;
+  }
+  .scroll {
+    margin-top: clamp(2rem, 5vw, 5rem);
+    overflow-x: auto;
+  }
+  .scroll:focus-visible {
+    outline-color: var(--ink);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: clamp(1rem, 1.45vw, 1.5rem);
+  }
+  th,
+  td {
+    text-align: start;
+    padding: 0.6em 1.4em 0.6em 0;
+    font-weight: 450;
+    white-space: nowrap;
+  }
+  td:last-child,
+  th:last-child {
+    padding-inline: 0;
+  }
+  thead th {
+    font-size: 0.95rem;
+    color: #4d6156;
+  }
+  tbody tr {
+    border-top: 1px solid #cddad2;
+  }
+  tbody td {
+    font-weight: 620;
+  }
+  p {
+    margin-top: 2rem;
+    max-width: 60ch;
+  }
+  code {
+    font: inherit;
+    font-weight: 620;
+  }
+  @media (max-width: 760px) {
+    /* Each command becomes a small block, so nothing has to be scrolled sideways. */
+    table,
+    tbody,
+    tr,
+    tbody th {
+      display: block;
+    }
+    thead {
+      display: none;
+    }
+    tr {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      padding: 0.8rem 0;
+    }
+    tbody th {
+      grid-column: 1 / -1;
+      white-space: normal;
+      padding: 0;
+    }
+    td {
+      padding: 0.2rem 0 0;
+    }
+  }
+</style>

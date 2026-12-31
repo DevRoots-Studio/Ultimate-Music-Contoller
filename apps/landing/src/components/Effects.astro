@@ -1,0 +1,177 @@
+---
+import { BARS, HEXAGON_PATH } from "@umc/brand/mark.js";
+import { EFFECTS } from "../data/effects";
+---
+
+<section class="band" id="effects" data-effects>
+  <div class="words">
+    <h2>Hear the effects</h2>
+    <fieldset>
+      <legend class="hidden">Sound effect</legend>
+      {
+        EFFECTS.map(({ id, label, about }, index) => (
+          <label>
+            <input type="radio" name="effect" value={id} checked={index === 0} />
+            <span>
+              <strong>{label}</strong>
+              <small>{about}</small>
+            </span>
+          </label>
+        ))
+      }
+    </fieldset>
+  </div>
+  <div class="listen">
+    <svg viewBox="24 16 152 168" aria-hidden="true">
+      <path d={HEXAGON_PATH}></path>
+      {
+        BARS.map(({ x, height }) => (
+          <rect x={x - 5.5} y="40" width="11" height="120" rx="5.5" style={`--rest:${height / 120}`} />
+        ))
+      }
+    </svg>
+    <button type="button" class="button" aria-pressed="false">Play the example</button>
+  </div>
+  <p class="about">
+    This loop is made by your browser. The effects use the same values as the bots, which also have
+    one that evens out loud and quiet songs.
+  </p>
+</section>
+
+<style>
+  section {
+    background: var(--emerald);
+    color: var(--ink);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 2rem clamp(2rem, 7vw, 8rem);
+    align-items: center;
+  }
+  fieldset {
+    margin-top: 1.8rem;
+  }
+  label {
+    display: block;
+    cursor: pointer;
+    padding: 0.5rem 0.9rem;
+    margin-inline-start: -0.9rem;
+    border-radius: 7px;
+  }
+  label:hover {
+    background: #0000000f;
+  }
+  label:has(:checked) {
+    background: var(--ink);
+    color: var(--mint);
+  }
+  label:has(:focus-visible) {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+  input {
+    position: absolute;
+    opacity: 0;
+  }
+  strong {
+    font-size: 1.35em;
+    font-weight: 600;
+  }
+  /* Only the chosen one explains itself, the others stay a short list. */
+  small {
+    display: none;
+    font-size: 0.95rem;
+    color: var(--text);
+  }
+  label:has(:checked) small {
+    display: block;
+  }
+  .listen {
+    display: grid;
+    justify-items: center;
+    gap: 1.6rem;
+  }
+  .listen svg {
+    width: min(100%, 27rem);
+    max-height: 62svh;
+  }
+  path {
+    fill: var(--ink);
+  }
+  rect {
+    fill: var(--mint);
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scaleY(var(--level, var(--rest)));
+  }
+  .button {
+    --fill: var(--ink);
+    --fill-hover: #12241b;
+    --label: var(--text);
+    min-width: 13rem;
+  }
+  .about {
+    grid-column: 1 / -1;
+    max-width: 58ch;
+  }
+  @media (max-width: 760px) {
+    section {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    /* Title, sound, then the list. */
+    .words {
+      display: contents;
+    }
+    h2,
+    .listen {
+      order: -1;
+    }
+    fieldset {
+      margin-top: 0;
+    }
+    .listen svg {
+      width: min(70%, 15rem);
+    }
+  }
+</style>
+
+<script>
+  import type { EffectId } from "../data/effects";
+  import { events, levels, play, stop } from "../scripts/sound";
+
+  const OWNER = "effects";
+  const root = document.querySelector<HTMLElement>("[data-effects]")!;
+  const button = root.querySelector("button")!;
+  const bars = [...root.querySelectorAll<SVGRectElement>("rect")];
+  const chosen = () => root.querySelector<HTMLInputElement>("input:checked")!.value as EffectId;
+  const isPlaying = () => button.getAttribute("aria-pressed") === "true";
+  const isCalm = matchMedia("(prefers-reduced-motion: reduce)");
+
+  button.addEventListener("click", () => {
+    if (isPlaying()) stop();
+    else void play("grid", { owner: OWNER, effect: chosen() });
+  });
+  root.addEventListener("change", () => {
+    if (isPlaying()) void play("grid", { owner: OWNER, effect: chosen() });
+  });
+
+  /** The middle bar shows the lowest sounds, the outer ones the highest. */
+  function draw() {
+    if (!isPlaying()) {
+      for (const bar of bars) bar.style.removeProperty("--level");
+      return;
+    }
+    const [low, warm, middle, bright, high] = levels() as [number, number, number, number, number];
+    const shown = [high * 1.7, middle, Math.max(low, warm) * 1.05, middle * 0.6 + bright * 0.6, bright * 1.2];
+    for (const [index, bar] of bars.entries()) {
+      bar.style.setProperty("--level", String(Math.min(1, 0.12 + shown[index]! * 0.9)));
+    }
+    requestAnimationFrame(draw);
+  }
+  events.addEventListener("change", (event) => {
+    const isMine = (event as CustomEvent<string | null>).detail === OWNER;
+    const before = isPlaying();
+    button.setAttribute("aria-pressed", String(isMine));
+    button.textContent = isMine ? "Stop the example" : "Play the example";
+    if (isMine && !before && !isCalm.matches) requestAnimationFrame(draw);
+  });
+</script>

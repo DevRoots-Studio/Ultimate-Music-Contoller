@@ -1,0 +1,14 @@
+---
+import { COVERS, type Example } from "../data/tracks";
+
+interface Props {
+  example: Example;
+  class?: string;
+}
+const { example, class: className } = Astro.props;
+---
+
+<svg viewBox="0 0 400 400" class={className} aria-hidden="true">
+  <path d="M0 0h400v400H0z" fill={example.colors[0]}></path>
+  <g fill={example.colors[1]} set:html={COVERS[example.id]} />
+</svg>

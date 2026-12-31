@@ -8,6 +8,7 @@ catalog:
   "@discordjs/opus": ^0.11.0
   "@discordjs/voice": ^0.19.2
   "@eslint/js": ^10.0.1
+  "@fontsource-variable/figtree": ^6.0.1
   "@fontsource-variable/geist": ^6.0.2
   "@napi-rs/canvas": ^1.2.1
   "@nestjs/common": ^12.8.0
@@ -54,6 +55,11 @@ catalog:
   vitest: ^5.1.2
   youtubei.js: ^18.3.0
   zod: ^4.6.7
+
+# The type checker of Astro needs the programming interface that TypeScript 7 doesn't have yet.
+catalogs:
+  landing:
+    typescript: ^6.0.3
 
 engineStrict: true
 

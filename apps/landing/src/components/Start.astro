@@ -1,0 +1,67 @@
+---
+import { LINKS } from "../data/links";
+import Logo from "./Logo.astro";
+---
+
+<section class="band" id="start">
+  <div class="mark"><Logo id="mark-start" /></div>
+  <div>
+    <h2>Music in every channel starts with a code</h2>
+    <ol>
+      <li><strong>Redeem your code.</strong> Sign in with Discord and choose your server.</li>
+      <li><strong>Invite the bots.</strong> The dashboard shows a link for each one.</li>
+      <li><strong>Write <code>/play</code></strong> with the name of a song.</li>
+    </ol>
+    <p class="actions">
+      <a class="button" href={LINKS.redeem}>Redeem a code</a>
+      {LINKS.contact && <a href={LINKS.contact}>Get a code</a>}
+    </p>
+    <p class="note">The code decides how many bots you get and for how long.</p>
+  </div>
+</section>
+
+<style>
+  section {
+    display: grid;
+    grid-template-columns: 4fr 6fr;
+    gap: clamp(2rem, 7vw, 8rem);
+    align-items: center;
+    background: var(--panel);
+  }
+  .mark :global(svg) {
+    width: 100%;
+    max-width: 30rem;
+  }
+  ol {
+    margin: 2rem 0;
+    display: grid;
+    gap: 0.9rem;
+    font-size: 1.12em;
+  }
+  li {
+    color: var(--muted);
+  }
+  strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+  code {
+    font: inherit;
+    color: var(--mint);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 1.8rem;
+    margin-bottom: 1rem;
+  }
+  @media (max-width: 760px) {
+    section {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .mark {
+      width: 9rem;
+    }
+  }
+</style>

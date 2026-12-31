@@ -1,0 +1,167 @@
+---
+import { EXAMPLES } from "../data/tracks";
+import BotFace from "./BotFace.astro";
+
+const [echo, , marlow] = EXAMPLES as [(typeof EXAMPLES)[0], (typeof EXAMPLES)[0], (typeof EXAMPLES)[0]];
+/** The answers are the ones the bots really give. */
+const CASES = [
+  {
+    id: "join",
+    label: "In Lounge, where Echo plays",
+    bot: echo,
+    lines: ["Added to the queue", "Paper Boats", "Number 3 · starts in about 6:12"],
+    result: "The bot in your channel takes the song.",
+  },
+  {
+    id: "free",
+    label: "In Study, where no bot is",
+    bot: marlow,
+    lines: ["Now playing", "Paper Boats", "Requested by you"],
+    result: "Marlow is free, so it joins Study and starts.",
+  },
+  {
+    id: "busy",
+    label: "In Study, but every bot is busy",
+    bot: echo,
+    lines: ["", "All music bots are busy in other channels.", ""],
+    result: "You get a clear answer. Nobody else loses their music.",
+  },
+];
+---
+
+<section class="band" id="how">
+  <h2>Ask for a song, and a free bot comes</h2>
+  <div class="try">
+    <fieldset>
+      <legend>Where are you?</legend>
+      {
+        CASES.map(({ id, label }, index) => (
+          <label>
+            <input type="radio" name="case" value={id} checked={index === 1} />
+            <span>{label}</span>
+          </label>
+        ))
+      }
+    </fieldset>
+    <div class="chat">
+      <p class="you"><strong>You</strong> <code>/play Paper Boats</code></p>
+      {
+        CASES.map(({ id, bot, lines: [small, main, detail], result }) => (
+          <div data-case={id}>
+            <div class="answer">
+              <BotFace example={bot} class="face" />
+              <div>
+                <p class="name">{bot.bot}</p>
+                <div class="card">
+                  {small && <p class="small">{small}</p>}
+                  <p class="main">{main}</p>
+                  {detail && <p class="small">{detail}</p>}
+                </div>
+              </div>
+            </div>
+            <p class="result">{result}</p>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  h2 {
+    max-width: 15ch;
+  }
+  .try {
+    display: grid;
+    grid-template-columns: minmax(16rem, 2fr) 3fr;
+    gap: clamp(2rem, 6vw, 7rem);
+    margin-top: clamp(2rem, 5vw, 5rem);
+    align-items: start;
+  }
+  legend {
+    font-size: 1.16em;
+    margin-bottom: 0.9rem;
+  }
+  label {
+    display: flex;
+    gap: 0.9rem;
+    align-items: center;
+    padding: 0.85rem 0;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  label + label {
+    border-top: 1px solid var(--line);
+  }
+  label:has(:checked) {
+    color: var(--text);
+  }
+  input {
+    accent-color: var(--emerald);
+    width: 1.2rem;
+    height: 1.2rem;
+    margin: 0;
+    flex: none;
+  }
+  .chat {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    padding: clamp(1.2rem, 2.5vw, 2.2rem);
+    font-size: clamp(1rem, 1.35vw, 1.35rem);
+  }
+  code {
+    font: inherit;
+    color: var(--mint);
+    margin-inline-start: 0.6rem;
+  }
+  .answer {
+    display: flex;
+    align-items: start;
+    gap: 0.9rem;
+    margin-top: 1.4rem;
+  }
+  .answer :global(.face) {
+    width: 2.9em;
+    flex: none;
+  }
+  .answer > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .name {
+    font-weight: 600;
+  }
+  .card {
+    margin-top: 0.4rem;
+    background: var(--raised);
+    border-inline-start: 4px solid var(--emerald);
+    border-radius: 6px;
+    padding: 0.9rem 1.1rem;
+  }
+  [data-case="busy"] .card {
+    border-color: #f3c04f;
+  }
+  .main {
+    font-weight: 600;
+  }
+  .small {
+    color: var(--muted);
+    font-size: 0.82em;
+  }
+  .result {
+    margin-top: 1.4rem;
+    color: var(--mint);
+    min-height: 3em;
+  }
+  .try:has([value="join"]:checked) [data-case]:not([data-case="join"]),
+  .try:has([value="free"]:checked) [data-case]:not([data-case="free"]),
+  .try:has([value="busy"]:checked) [data-case]:not([data-case="busy"]) {
+    display: none;
+  }
+  @media (max-width: 760px) {
+    .try {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

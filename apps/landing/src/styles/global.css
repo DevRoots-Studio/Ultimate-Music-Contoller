@@ -1,0 +1,186 @@
+@import "@fontsource-variable/figtree";
+
+:root {
+  --ink: #060c09;
+  --panel: #0b1410;
+  --raised: #13201a;
+  --line: #22342b;
+  --edge: #5c7468;
+  --text: #eaf3ee;
+  --muted: #a3b7ab;
+  --mint: #42f2a7;
+  --emerald: #1ad688;
+  --paper: #f2f7f4;
+  --side: clamp(1.25rem, 5vw, 6.5rem);
+  --cut: 0.65em;
+  color-scheme: dark;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--ink);
+  color: var(--text);
+  font-family: "Figtree Variable", system-ui, sans-serif;
+  font-size: clamp(1rem, 0.94rem + 0.25vw, 1.2rem);
+  line-height: 1.5;
+  scroll-padding-top: 2rem;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body,
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+fieldset,
+legend {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+fieldset {
+  border: 0;
+  min-width: 0;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.25em;
+}
+
+h1,
+h2 {
+  font-weight: 560;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.5rem, 6vw, 6.4rem);
+}
+
+h2 {
+  font-size: clamp(2rem, 4vw, 4.2rem);
+}
+
+:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--emerald);
+  color: var(--ink);
+}
+
+.lead {
+  max-width: 34ch;
+  font-size: 1.16em;
+  text-wrap: pretty;
+}
+
+.note {
+  font-size: 0.86rem;
+  color: var(--muted);
+  max-width: 62ch;
+}
+
+.band {
+  padding: clamp(3.5rem, 7vw, 8rem) var(--side);
+}
+
+/* The cut corners come from the hexagon of the logo. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  min-height: 3.1em;
+  padding: 0.7em 1.5em;
+  border: 0;
+  background: var(--fill, var(--emerald));
+  color: var(--label, var(--ink));
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+  transition: background-color 0.15s;
+}
+
+.button:hover {
+  background: var(--fill-hover, var(--mint));
+}
+
+/* An outline would be cut off with the corners. */
+.button:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 3px var(--label, var(--ink));
+}
+
+.quiet {
+  --fill: var(--raised);
+  --fill-hover: var(--line);
+  --label: var(--text);
+}
+
+.button svg {
+  width: 1.05em;
+  height: 1.05em;
+  flex: none;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[hidden] {
+  display: none !important;
+}

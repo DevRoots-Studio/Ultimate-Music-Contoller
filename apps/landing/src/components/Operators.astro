@@ -1,0 +1,42 @@
+---
+import { Image } from "astro:assets";
+import overview from "../assets/overview.png";
+---
+
+<section class="band" id="operators">
+  <div class="head">
+    <h2>Run bots for many servers</h2>
+    <p class="lead">Keep bot tokens in a stock, create codes for customers, and see who changed what.</p>
+  </div>
+  <Image
+    src={overview}
+    alt="The overview for system owners: one bot plays now, a chart of songs per day, free tokens, and a subscription that ends within a week."
+    widths={[640, 1100, 1600, overview.width]}
+    sizes="(max-width: 760px) 100vw, 90vw"
+    quality="high"
+  />
+  <p class="note">The real dashboard with example data.</p>
+</section>
+
+<style>
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: 1.4rem 3rem;
+    margin-bottom: clamp(2rem, 4vw, 4rem);
+  }
+  h2 {
+    max-width: 12ch;
+  }
+  img {
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+  }
+  .note {
+    margin-top: 1rem;
+  }
+</style>

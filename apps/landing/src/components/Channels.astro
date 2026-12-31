@@ -1,0 +1,216 @@
+---
+import { clock, EXAMPLES } from "../data/tracks";
+import BotFace from "./BotFace.astro";
+import Wave from "./Wave.astro";
+---
+
+<ul class="channels" aria-label="Voice channels of an example server">
+  {
+    EXAMPLES.map((example) => (
+      <li data-channel={example.id} data-seconds={example.seconds} data-at={example.at}>
+        <div class="who">
+          <BotFace example={example} class="face" />
+          <div>
+            <p class="channel">{example.channel}</p>
+            <p class="muted">
+              {example.bot} plays {example.title}
+            </p>
+          </div>
+        </div>
+        <div class="song">
+          <Wave id={example.id} at={example.at / example.seconds} />
+          <input
+            type="range"
+            min="0"
+            max={example.seconds}
+            value={example.at}
+            aria-label={`Position of ${example.title}`}
+            aria-valuetext={clock(example.at)}
+          />
+        </div>
+        <p class="people">
+          <span data-people>{example.people.join(", ")}</span>
+          <span class="time">
+            <span data-now>{clock(example.at)}</span> / {clock(example.seconds)}
+          </span>
+        </p>
+        <button
+          type="button"
+          class="button quiet"
+          aria-pressed="false"
+          aria-label={`Listen in on ${example.channel}`}
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path class="go" d="M6 3.5v17l14-8.5z" />
+            <path class="halt" d="M5 4h5v16H5zM14 4h5v16h-5z" />
+          </svg>
+          <span>Listen in</span>
+        </button>
+      </li>
+    ))
+  }
+</ul>
+
+<p class="note">An example server. The music is made by this page.</p>
+
+<style>
+  .note {
+    margin-top: 0.6rem;
+  }
+  li {
+    display: grid;
+    grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr) 11.5rem;
+    grid-template-areas: "who song button" "people song button";
+    gap: 0 clamp(1rem, 2.5vw, 3rem);
+    align-items: center;
+    padding: 1.15rem 0;
+  }
+  li + li {
+    border-top: 1px solid var(--line);
+  }
+  .who {
+    grid-area: who;
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    align-self: end;
+  }
+  .who :global(.face) {
+    width: 3.4rem;
+    flex: none;
+  }
+  .channel {
+    font-size: 1.3rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .muted,
+  .people {
+    color: var(--muted);
+    font-size: 0.92rem;
+  }
+  .people {
+    grid-area: people;
+    align-self: start;
+    padding-inline-start: 4.3rem;
+    display: grid;
+  }
+  .time {
+    font-variant-numeric: tabular-nums;
+  }
+  .song {
+    grid-area: song;
+    position: relative;
+  }
+  /* The slider lies over the picture, so the picture itself can be used. */
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .song:focus-within {
+    outline: 3px solid var(--mint);
+    outline-offset: 4px;
+  }
+  .button {
+    grid-area: button;
+  }
+  .halt,
+  [aria-pressed="true"] .go {
+    display: none;
+  }
+  [aria-pressed="true"] .halt {
+    display: inline;
+  }
+  .button[aria-pressed="true"] {
+    --fill: var(--emerald);
+    --fill-hover: var(--mint);
+    --label: var(--ink);
+  }
+  @media (max-width: 860px) {
+    li {
+      --wave-height: 3.4rem;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "who button" "song song" "people people";
+      row-gap: 0.7rem;
+    }
+    .button {
+      padding-inline: 1rem;
+    }
+    .people {
+      padding: 0;
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+  }
+  @media (max-width: 480px) {
+    .button span {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+    .who :global(.face) {
+      width: 2.8rem;
+    }
+  }
+</style>
+
+<script>
+  import { clock } from "../data/tracks";
+  import type { TrackId } from "../data/tracks";
+  import { events, play, stop } from "../scripts/sound";
+
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-channel]")].map((row) => ({
+    row,
+    id: row.dataset.channel as TrackId,
+    seconds: Number(row.dataset.seconds),
+    at: Number(row.dataset.at),
+    wave: row.querySelector<HTMLElement>(".wave")!,
+    slider: row.querySelector("input")!,
+    now: row.querySelector<HTMLElement>("[data-now]")!,
+    people: row.querySelector<HTMLElement>("[data-people]")!,
+    names: row.querySelector<HTMLElement>("[data-people]")!.textContent,
+    button: row.querySelector("button")!,
+  }));
+
+  for (const entry of rows) {
+    const show = () => {
+      const text = clock(entry.at);
+      entry.wave.style.setProperty("--at", `${((entry.at / entry.seconds) * 100).toFixed(2)}%`);
+      entry.now.textContent = text;
+      entry.slider.value = String(Math.floor(entry.at));
+      entry.slider.setAttribute("aria-valuetext", text);
+    };
+    entry.slider.addEventListener("input", () => {
+      entry.at = entry.slider.valueAsNumber;
+      show();
+    });
+    entry.button.addEventListener("click", () => {
+      if (entry.button.getAttribute("aria-pressed") === "true") stop();
+      else void play(entry.id, { owner: entry.id });
+    });
+    let last = performance.now();
+    setInterval(() => {
+      const now = performance.now();
+      if (!document.hidden) {
+        entry.at = (entry.at + (now - last) / 1000) % entry.seconds;
+        show();
+      }
+      last = now;
+    }, 500);
+  }
+
+  events.addEventListener("change", (event) => {
+    const { detail: owner } = event as CustomEvent<string | null>;
+    for (const { id, button, people, names } of rows) {
+      const isMine = owner === id;
+      button.setAttribute("aria-pressed", String(isMine));
+      button.querySelector("span")!.textContent = isMine ? "Stop listening" : "Listen in";
+      people.textContent = isMine ? `${names}, you` : names;
+    }
+  });
+</script>
