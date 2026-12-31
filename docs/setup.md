@@ -91,6 +91,6 @@ New migrations run at the start. A backup is made before them as well.
 ### From version 2
 
 - The database is moved to the new tables by itself. The old file stays in `database/backups`.
-- These settings are no longer read: `API_JWT_SECRET`, `JWT_SECRET`, `API_JWT_*`, `DISCORD_CALLBACK_URL`, `API_AUTH_ALLOWED_RETURN_TO_ORIGINS`, `API_OWNER_IDS`, `API_DB_NAME`, `SQLITE_DB_*`, `VITE_API_BASE_URL`, `YT_API_KEY`.
+- These settings are no longer read: `API_JWT_SECRET`, `JWT_SECRET`, `API_JWT_*`, `DISCORD_CALLBACK_URL`, `API_AUTH_ALLOWED_RETURN_TO_ORIGINS`, `API_OWNER_IDS`, `API_FRONTEND_URL`, `API_DB_NAME`, `SQLITE_DB_*`, `VITE_API_BASE_URL`, `YT_API_KEY`.
 - Everyone signs in to the dashboard again.
 - Programs need new keys and the [new addresses](api.md).

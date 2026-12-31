@@ -28,12 +28,7 @@ export type ApiConfig = ReturnType<typeof readConfig>;
 /** Reads the environment and refuses to start with settings that would be unsafe. */
 export function readConfig(environment: Record<string, string | undefined> = process.env) {
   // An empty line in .env means the same as no line.
-  const given = Object.fromEntries(
-    Object.entries({
-      ...environment,
-      DASHBOARD_URL: environment.DASHBOARD_URL || environment.API_FRONTEND_URL,
-    }).filter(([, value]) => value),
-  );
+  const given = Object.fromEntries(Object.entries(environment).filter(([, value]) => value));
   const result = schema.safeParse(given);
   if (!result.success) {
     const lines = result.error.issues.map(
