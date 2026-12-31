@@ -1,241 +1,204 @@
-import logger from "../utils/logger.js";
+import { randomInt } from "node:crypto";
+import LicenseRepository from "../database/repositories/LicenseRepository.js";
+import { conflict, invalid, notFound } from "../utils/errors.js";
+import { requireBotCount, requireDuration } from "./SubscriptionService.js";
 
-class LicenseService {
-  constructor(mainController) {
-    this.mainController = mainController;
-  }
+/** Without the characters that look alike: 0 O 1 I L. */
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const MAX_USES = 10_000;
 
-  async initialize() {
-    logger.info("Initializing License Service...", "LicenseService");
-    logger.success("License Service initialized", "LicenseService");
-  }
+const STATUS_MESSAGES = {
+  used: "This code has been used up.",
+  expired: "This code has expired.",
+  disabled: "This code was switched off.",
+};
 
-  async validateRedeemableCode(code, beneficiaryUserId = null) {
-    try {
-      return await this.mainController.licenseManager.validateLicense(
-        code,
-        beneficiaryUserId,
-      );
-    } catch (error) {
-      if (
-        beneficiaryUserId &&
-        error.message.includes("subscription owner") &&
-        this.mainController.auditManager
-      ) {
-        await this.mainController.auditManager.log({
-          category: "redeems",
-          action: "License beneficiary blocked",
-          userId: beneficiaryUserId,
-          status: "failed",
-          details: { code, beneficiaryUserId, reason: error.message },
-        });
-      }
-      throw error;
-    }
-  }
-
-  async consumeForCreate({
-    code,
-    actorUserId,
-    beneficiaryUserId,
-    subscriptionId,
-    maxBots,
-  }) {
-    const license = await this.validateRedeemableCode(code, beneficiaryUserId);
-    if (maxBots > license.maxBots) {
-      throw new Error(
-        `This license only allows up to ${license.maxBots} bots.`,
-      );
-    }
-
-    const result = await this.mainController.licenseManager.consumeLicenseUsage(
-      {
-        code,
-        actorUserId,
-        beneficiaryUserId,
-        subscriptionId,
-        operation: "create_subscription",
-      },
-    );
-    await this._logConsumption({
-      code,
-      actorUserId,
-      beneficiaryUserId,
-      subscriptionId,
-      operation: "create_subscription",
-      usageId: result.usageId,
-    });
-    return result;
-  }
-
-  async consumeForExtend({
-    code,
-    actorUserId,
-    beneficiaryUserId,
-    subscriptionId,
-  }) {
-    await this.validateRedeemableCode(code, beneficiaryUserId);
-
-    const result = await this.mainController.licenseManager.consumeLicenseUsage(
-      {
-        code,
-        actorUserId,
-        beneficiaryUserId,
-        subscriptionId,
-        operation: "extend_subscription",
-      },
-    );
-    await this._logConsumption({
-      code,
-      actorUserId,
-      beneficiaryUserId,
-      subscriptionId,
-      operation: "extend_subscription",
-      usageId: result.usageId,
-    });
-    return result;
-  }
-
-  async rollbackConsumption({ usageId, code, beneficiaryUserId }) {
-    let rolledBack = false;
-    if (usageId) {
-      rolledBack =
-        await this.mainController.licenseManager.revertUsageRecord(usageId);
-    }
-
-    if (!rolledBack && code && beneficiaryUserId) {
-      rolledBack = await this.mainController.licenseManager.revertLicenseUsage(
-        code,
-        beneficiaryUserId,
-      );
-    }
-
-    if (rolledBack && this.mainController.auditManager) {
-      await this.mainController.auditManager.log({
-        category: "redeems",
-        action: "License rollback executed",
-        userId: beneficiaryUserId,
-        details: { code, beneficiaryUserId, usageId },
-      });
-    }
-
-    return rolledBack;
-  }
-
-  async _logConsumption({
-    code,
-    actorUserId,
-    beneficiaryUserId,
-    subscriptionId,
-    operation,
-    usageId,
-  }) {
-    if (!this.mainController.auditManager) return;
-
-    await this.mainController.auditManager.log({
-      category: "redeems",
-      action: "License code consumed",
-      userId: actorUserId,
-      details: {
-        code,
-        actorUserId,
-        beneficiaryUserId,
-        subscriptionId,
-        operation,
-        usageId,
-      },
-    });
-  }
-
-  async createManagedCode({
-    duration,
-    maxUses = 1,
-    maxBots = 1,
-    note = "",
-    expiresAt = null,
-    actorUserId,
-  }) {
-    const normalizedExpiresAt = this._normalizeOptionalDate(expiresAt);
-    return this.mainController.licenseManager.createLicense(
-      duration,
-      maxUses,
-      note,
-      actorUserId,
-      maxBots,
-      normalizedExpiresAt,
-    );
-  }
-
-  async disableManagedCode({ code, actorUserId }) {
-    const license =
-      this.mainController.licenseManager.licenseRepository.findByCode(code);
-    if (!license) {
-      throw new Error("License code not found.");
-    }
-
-    await this.mainController.licenseManager.disableLicense(code);
-    await this.mainController.auditManager?.log({
-      category: "high",
-      action: "License Code Disabled",
-      userId: actorUserId,
-      details: { code },
-    });
-    return this.mainController.licenseManager.licenseRepository.findByCode(
-      code,
-    );
-  }
-
-  async deleteManagedCode({ code, actorUserId }) {
-    const license =
-      this.mainController.licenseManager.licenseRepository.findByCode(code);
-    if (!license) {
-      throw new Error("License code not found.");
-    }
-
-    await this.mainController.licenseManager.deleteLicense(code);
-    await this.mainController.auditManager?.log({
-      category: "high",
-      action: "License Code Deleted",
-      userId: actorUserId,
-      details: { code },
-    });
-    return license;
-  }
-
-  async inspectCode(code) {
-    const license =
-      this.mainController.licenseManager.licenseRepository.findByCode(code);
-    if (!license) {
-      throw new Error("License code not found.");
-    }
-
-    return license;
-  }
-
-  async getUsageByCode(code, limit = 25) {
-    const license = await this.inspectCode(code);
-    return {
-      license,
-      usage:
-        this.mainController.licenseManager.licenseRepository.listUsageByCode(
-          code,
-          limit,
-        ),
-    };
-  }
-
-  _normalizeOptionalDate(value) {
-    if (value == null || value === "") {
-      return null;
-    }
-
-    const parsed = new Date(value);
-    if (!Number.isFinite(parsed.getTime())) {
-      throw new Error("Invalid expires_at value. Use an ISO-8601 timestamp.");
-    }
-
-    return parsed.toISOString();
-  }
+function newCode() {
+  const part = () => Array.from({ length: 4 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+  return `UMC-${part()}-${part()}-${part()}`;
 }
 
-export default LicenseService;
+/** Codes that people redeem for a new subscription or more time. */
+export class LicenseService {
+  constructor(core) {
+    this.core = core;
+    this.repository = new LicenseRepository();
+  }
+
+  list() {
+    return this.repository.listAll();
+  }
+
+  get(code) {
+    const license = this.repository.findByCode(code);
+    if (!license) throw notFound("That code doesn't exist. Check it for typing mistakes.");
+    return license;
+  }
+
+  usage(code, limit) {
+    return this.repository.listUsageByCode(this.get(code).code, limit);
+  }
+
+  history(userId, limit) {
+    return this.repository.listUsageByUser(userId, limit);
+  }
+
+  /** @param {{ duration: string, maxUses?: number, maxBotsPerUse?: number, note?: string, expiresIn?: string | null, by?: string | null }} input */
+  create({ duration, maxUses = 1, maxBotsPerUse = 1, note = null, expiresAt = null, by = null }) {
+    const uses = Number(maxUses);
+    if (!Number.isInteger(uses) || uses < 1 || uses > MAX_USES) {
+      throw invalid(`A code can be used between 1 and ${MAX_USES} times.`);
+    }
+    let end = null;
+    if (expiresAt) {
+      end = new Date(expiresAt);
+      if (Number.isNaN(end.getTime()) || end <= new Date()) {
+        throw invalid("The last day to redeem must be in the future.");
+      }
+    }
+    const license = this.repository.create({
+      code: newCode(),
+      duration: requireDuration(duration),
+      maxUses: uses,
+      maxBotsPerUse: requireBotCount(maxBotsPerUse),
+      note: note ? String(note).trim().slice(0, 200) : null,
+      createdBy: by ?? "system",
+      expiresAt: end?.toISOString() ?? null,
+    });
+    this._log("code_generates", "Licence created", license, by, {
+      duration: license.duration,
+      maxUses: uses,
+      maxBotsPerUse: license.maxBotsPerUse,
+    });
+    return license;
+  }
+
+  disable(code, { by = null } = {}) {
+    const license = this.repository.disable(this.get(code).code);
+    this._log("code_generates", "Licence disabled", license, by);
+    return license;
+  }
+
+  remove(code, { by = null } = {}) {
+    const license = this.repository.remove(this.get(code).code);
+    this._log("code_generates", "Licence deleted", license, by);
+    return license;
+  }
+
+  /** The licence, when this person can still redeem it. */
+  check(code, beneficiaryId = null) {
+    const license = this.get(code);
+    if (license.status !== "active") {
+      throw conflict(STATUS_MESSAGES[license.status] ?? "This code can't be used.");
+    }
+    if (beneficiaryId && this.repository.findUsageByBeneficiary(license.code, beneficiaryId)) {
+      throw conflict("This code was already used for that person. Each person can use it once.");
+    }
+    return license;
+  }
+
+  /**
+   * Turns a code into a new subscription. The code, the subscription and its bots change together,
+   * so a code is never spent for nothing. Bots that don't start are reported and tried again.
+   */
+  async redeemNew({ code, guildId, ownerId, bots = null, by }) {
+    const { subscription, botIds, license, exhausted } = this.core.db.transaction(() => {
+      const checked = this.check(code, ownerId);
+      const count = bots === null ? checked.maxBotsPerUse : requireBotCount(bots);
+      if (count > checked.maxBotsPerUse) {
+        throw invalid(`This code gives at most ${checked.maxBotsPerUse} bot(s).`);
+      }
+      const created = this.core.subscriptions.insert({
+        ownerId,
+        guildId,
+        duration: checked.duration,
+        maxBots: checked.maxBotsPerUse,
+      });
+      const usage = this.repository.consume({
+        code: checked.code,
+        subscriptionId: created.id,
+        actorUserId: by,
+        beneficiaryUserId: ownerId,
+        operation: "create_subscription",
+        change: { newEndsAt: created.endsAt, newMaxBots: created.maxBots },
+      });
+      return {
+        subscription: created,
+        botIds: this.core.bots.repository.createFromStock(created.id, count),
+        license: checked,
+        exhausted: usage.exhausted,
+      };
+    });
+    this._redeemed(license, subscription, by, exhausted, { botIds });
+    const { failed } = await this.core.subscriptions._apply(subscription.id);
+    void this.core.notifications.subscriptionCreated(subscription, botIds, { by });
+    void this.core.tokens.checkStock();
+    return { subscription, botIds, failed };
+  }
+
+  /**
+   * Adds the time of a code to a subscription, and brings it back when it had ended. When the code
+   * is for more bots than the subscription has, the limit goes up and the new places are filled.
+   */
+  async redeemInto({ code, subscriptionId, by }) {
+    const { license, exhausted, botIds, before } = this.core.db.transaction(() => {
+      const current = this.core.subscriptions.get(subscriptionId);
+      const checked = this.check(code, current.ownerId);
+      const repository = this.core.subscriptions.repository;
+      const cancelled = current.status === "cancelled";
+      const next = this.core.subscriptions.extension(
+        cancelled ? { ...current, status: "active" } : current,
+        checked.duration,
+      );
+      if (cancelled) repository.restore(current.id, next.endsAt);
+      else repository.updateEnd(current.id, next.endsAt, next.status);
+
+      const maxBots = Math.max(current.maxBots, checked.maxBotsPerUse);
+      const added = maxBots - current.maxBots;
+      if (added > 0) repository.updateMaxBots(current.id, maxBots);
+      const usage = this.repository.consume({
+        code: checked.code,
+        subscriptionId: current.id,
+        actorUserId: by,
+        beneficiaryUserId: current.ownerId,
+        operation: cancelled ? "restore_subscription" : "extend_subscription",
+        change: {
+          previousEndsAt: current.endsAt,
+          newEndsAt: next.endsAt,
+          previousMaxBots: current.maxBots,
+          newMaxBots: maxBots,
+        },
+      });
+      return {
+        before: current,
+        license: checked,
+        exhausted: usage.exhausted,
+        // Time that was paid for isn't refused because the stock is short.
+        botIds:
+          added > 0 && this.core.tokens.stock().available >= added
+            ? this.core.bots.repository.createFromStock(current.id, added)
+            : [],
+      };
+    });
+    this._redeemed(license, before, by, exhausted, { botIds });
+    const { subscription, failed } = await this.core.subscriptions._apply(subscriptionId);
+    void this.core.notifications.extended(subscription, license.duration);
+    if (botIds.length > 0) void this.core.notifications.botsAdded(subscription, botIds, { by });
+    void this.core.tokens.checkStock();
+    return { subscription, botIds, failed };
+  }
+
+  _redeemed(license, subscription, by, exhausted, details) {
+    this._log("redeems", "Licence redeemed", license, by, {
+      subscriptionId: subscription.id,
+      ownerId: subscription.ownerId,
+      duration: license.duration,
+      ...details,
+    });
+    if (exhausted) void this.core.notifications.licenseUsedUp(license);
+  }
+
+  _log(category, action, license, by, details = {}) {
+    this.core.audit.log({ category, action, by, details: { code: license.code, ...details } });
+  }
+}

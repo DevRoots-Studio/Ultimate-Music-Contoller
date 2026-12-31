@@ -1,7 +1,7 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "ui": "stream",
-  "globalDependencies": [".prettierrc.json", "eslint.config.js"],
+  "globalDependencies": [".prettierrc.json", "packages/eslint-config/**"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

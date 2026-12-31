@@ -24,10 +24,7 @@ class KeyringProvider {
   }
 
   createFingerprint(secret) {
-    return crypto
-      .createHash("sha256")
-      .update(String(secret))
-      .digest("hex");
+    return crypto.createHash("sha256").update(String(secret)).digest("hex");
   }
 
   getTokenEncryptionCurrentVersion() {
@@ -47,9 +44,7 @@ class KeyringProvider {
     }
 
     if (key.length !== 32) {
-      throw new Error(
-        `Invalid token encryption key material for ${secretName}: expected 32 bytes`,
-      );
+      throw new Error(`Invalid token encryption key material for ${secretName}: expected 32 bytes`);
     }
 
     return key;

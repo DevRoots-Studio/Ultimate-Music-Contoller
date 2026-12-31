@@ -1,186 +1,57 @@
-/**
- * Logger Utility
- * Centralized logging system with levels and colors
- */
-
 import chalk from "chalk";
-import { LOG_LEVELS } from "./constants.js";
 import Config from "../config/config.js";
 import RedactionService from "../security/RedactionService.js";
 
+const LEVELS = { debug: 0, info: 1, warn: 2, error: 3 };
+const PAINT = { debug: chalk.blue, info: chalk.green, warn: chalk.yellow, error: chalk.red };
+
+/** Writes to the console with the time and the part of the system. Secrets are removed first. */
 class Logger {
   constructor() {
-    this.level =
-      LOG_LEVELS[Config.LOGGING.LEVEL.toUpperCase()] ?? LOG_LEVELS.INFO;
-    this.useColors = Config.LOGGING.COLORS;
-    this.useTimestamp = Config.LOGGING.TIMESTAMP;
+    this.level = LEVELS[Config.LOGGING.LEVEL];
   }
 
-  /**
-   * Get formatted timestamp
-   */
-  _getTimestamp() {
-    if (!this.useTimestamp) return "";
-
-    const now = new Date();
-    const time = now.toLocaleTimeString("en-US", { hour12: false });
-    const date = now.toLocaleDateString("en-US");
-
-    return this.useColors
-      ? chalk.gray(`[${date} ${time}]`)
-      : `[${date} ${time}]`;
+  debug(message, module, error) {
+    this._write("debug", "DEBUG", message, module, error);
   }
 
-  /**
-   * Format log prefix
-   */
-  _formatPrefix(level, module = "") {
-    const timestamp = this._getTimestamp();
-    const moduleStr = module ? ` [${module}]` : "";
-
-    if (!this.useColors) {
-      return `${timestamp} [${level}]${moduleStr}`;
-    }
-
-    const colorMap = {
-      DEBUG: chalk.blue,
-      INFO: chalk.green,
-      WARN: chalk.yellow,
-      ERROR: chalk.red,
-    };
-
-    const colorFn = colorMap[level] || chalk.white;
-    return `${timestamp} ${colorFn(`[${level}]`)}${chalk.cyan(moduleStr)}`;
+  info(message, module, error) {
+    this._write("info", "INFO", message, module, error);
   }
 
-  /**
-   * Log debug message
-   */
-  debug(message, module = "") {
-    if (this.level <= LOG_LEVELS.DEBUG) {
-      console.log(
-        `${this._formatPrefix("DEBUG", module)} ${this._sanitizeMessage(message)}`,
-      );
-    }
+  success(message, module) {
+    this._write("info", "OK", message, module);
   }
 
-  /**
-   * Log info message
-   */
-  info(message, module = "", error = null) {
-    if (this.level <= LOG_LEVELS.INFO) {
-      console.log(
-        `${this._formatPrefix("INFO", module)} ${this._sanitizeMessage(message)}`,
-      );
-      if (error) {
-        this._printError(error, console.log);
-      }
-    }
+  warn(message, module, error) {
+    this._write("warn", "WARN", message, module, error);
   }
 
-  /**
-   * Log warning message
-   */
-  warn(message, module = "", error = null) {
-    if (this.level <= LOG_LEVELS.WARN) {
-      console.warn(
-        `${this._formatPrefix("WARN", module)} ${this._sanitizeMessage(message)}`,
-      );
-      if (error) {
-        this._printError(error, console.warn);
-      }
-    }
+  error(message, module, error) {
+    this._write("error", "ERROR", message, module, error);
   }
 
-  /**
-   * Log error message
-   */
-  error(message, module = "", error = null) {
-    if (this.level <= LOG_LEVELS.ERROR) {
-      console.error(
-        `${this._formatPrefix("ERROR", module)} ${this._sanitizeMessage(message)}`,
-      );
-      if (error) {
-        this._printError(error, console.error);
-      }
-    }
-  }
-
-  /**
-   * Log success message (always info level)
-   */
-  success(message, module = "") {
-    if (this.level <= LOG_LEVELS.INFO) {
-      const prefix = this.useColors
-        ? `${this._getTimestamp()} ${chalk.green.bold("[✓]")}${chalk.cyan(
-            module ? ` [${module}]` : "",
-          )}`
-        : `${this._getTimestamp()} [SUCCESS]${module ? ` [${module}]` : ""}`;
-      console.log(`${prefix} ${this._sanitizeMessage(message)}`);
-    }
-  }
-
-  /**
-   * Log failure message (always error level)
-   */
-  failure(message, module = "", error = null) {
-    if (this.level <= LOG_LEVELS.ERROR) {
-      const prefix = this.useColors
-        ? `${this._getTimestamp()} ${chalk.red.bold("[✗]")}${chalk.cyan(
-            module ? ` [${module}]` : "",
-          )}`
-        : `${this._getTimestamp()} [FAILURE]${module ? ` [${module}]` : ""}`;
-      console.error(`${prefix} ${this._sanitizeMessage(message)}`);
-      if (error) {
-        this._printError(error, console.error);
-      }
-    }
-  }
-
-  /**
-   * Log with custom emoji
-   */
-  custom(emoji, message, module = "") {
-    if (this.level <= LOG_LEVELS.INFO) {
-      const prefix = this.useColors
-        ? `${this._getTimestamp()} ${emoji}${chalk.cyan(
-            module ? ` [${module}]` : "",
-          )}`
-        : `${this._getTimestamp()} ${emoji}${module ? ` [${module}]` : ""}`;
-      console.log(`${prefix} ${this._sanitizeMessage(message)}`);
-    }
-  }
-
-  /**
-   * Set log level dynamically
-   */
   setLevel(level) {
-    if (LOG_LEVELS[level.toUpperCase()] !== undefined) {
-      this.level = LOG_LEVELS[level.toUpperCase()];
-    }
+    this.level = LEVELS[level] ?? this.level;
   }
 
-  _sanitizeMessage(message) {
-    return RedactionService.redactString(message);
+  _write(level, label, message, module, error) {
+    if (LEVELS[level] < this.level) return;
+    const time = new Date().toISOString().replace("T", " ").slice(0, 19);
+    const paint = Config.LOGGING.COLORS ? PAINT[level] : String;
+    const dim = Config.LOGGING.COLORS ? chalk.gray : String;
+    const line = `${dim(time)} ${paint(label.padEnd(5))} ${module ? dim(`${module}: `) : ""}${RedactionService.redactString(message)}`;
+    const write = level === "error" ? console.error : level === "warn" ? console.warn : console.log;
+    write(line);
+    if (error) write(this._describe(RedactionService.redactValue(error)));
   }
 
-  _printError(error, writer) {
-    const sanitized = RedactionService.redactValue(error);
-
-    if (typeof sanitized === "string") {
-      writer(sanitized);
-      return;
-    }
-
-    if (sanitized?.stack) {
-      writer(`${sanitized.name}: ${sanitized.message}`);
-      writer(sanitized.stack);
-      return;
-    }
-
-    writer(JSON.stringify(sanitized, null, 2));
+  _describe(error) {
+    if (!error?.stack) return JSON.stringify(error, null, 2);
+    const code = error.code === undefined ? "" : ` (code ${error.code})`;
+    const cause = error.cause ? `\nCaused by: ${this._describe(error.cause)}` : "";
+    return `${error.stack}${code}${cause}`;
   }
 }
 
-// Export singleton instance
 export default new Logger();

@@ -1,342 +1,343 @@
-import SQLiteService from "../database/SQLiteService.js";
-import TokenRepository from "../database/repositories/TokenRepository.js";
+import Config from "../config/config.js";
+import SubscriptionRepository from "../database/repositories/SubscriptionRepository.js";
+import { conflict, invalid, notFound } from "../utils/errors.js";
+import {
+  calculateEndDate,
+  generateId,
+  isExpired,
+  isValidDiscordId,
+  parseDuration,
+  shiftDate,
+} from "../utils/helpers.js";
 import logger from "../utils/logger.js";
-import { SUBSCRIPTION_STATUS } from "../utils/constants.js";
-import { isExpired } from "../utils/helpers.js";
 
-const BLOCKED_TOKEN_STATES = new Set(["broken", "disabled", "revoked"]);
+export const MAX_BOTS_LIMIT = 100;
+export const MAX_ADMINS = 25;
+const MAX_PREFIX_LENGTH = 5;
 
-class SubscriptionService {
-  constructor(mainController) {
-    this.mainController = mainController;
-    this.tokenRepository = new TokenRepository();
-  }
-
-  async initialize() {
-    logger.info("Initializing Subscription Service...", "SubscriptionService");
-    logger.success("Subscription Service initialized", "SubscriptionService");
-  }
-
-  async assertStartable(idOrBotId) {
-    const subscription =
-      await this.mainController.subscriptionManager.getSubscription(idOrBotId);
-    if (!subscription) {
-      throw new Error("Subscription not found.");
-    }
-
-    const status = String(subscription.status || "").toLowerCase();
-    if (status === SUBSCRIPTION_STATUS.CANCELLED) {
-      throw new Error("Subscription is cancelled.");
-    }
-    if (status === SUBSCRIPTION_STATUS.SUSPENDED) {
-      throw new Error("Subscription is frozen.");
-    }
-    if (status !== SUBSCRIPTION_STATUS.ACTIVE) {
-      throw new Error(`Subscription is not startable while ${status}.`);
-    }
-
-    const cancelledAt = subscription.cancelled_at || subscription.cancelledAt;
-    if (cancelledAt) {
-      throw new Error("Subscription is cancelled.");
-    }
-
-    const endDate = subscription.end_date || subscription.endDate;
-    if (!endDate || isExpired(endDate)) {
-      throw new Error("Subscription is expired.");
-    }
-
-    if (!SQLiteService.initialized) {
-      return { subscription, token: null };
-    }
-
-    const token = this.tokenRepository.findByAssignedBotId(idOrBotId);
-    if (!token) {
-      throw new Error("Assigned token is missing.");
-    }
-
-    const tokenStatus = String(token.status || "").toLowerCase();
-    if (BLOCKED_TOKEN_STATES.has(tokenStatus) || token.is_valid === 0) {
-      throw new Error(`Assigned token is ${tokenStatus || "invalid"}.`);
-    }
-    if (tokenStatus !== "assigned") {
-      throw new Error("Assigned token is not in an assigned state.");
-    }
-
-    return { subscription, token };
-  }
-
-  async ensureStartable(idOrBotId, context = {}) {
-    try {
-      return await this.assertStartable(idOrBotId);
-    } catch (error) {
-      await this._auditBlockedStart(idOrBotId, error.message, context);
-      throw error;
-    }
-  }
-
-  async createManagedSubscription({
-    ownerUserId,
-    guildId,
-    maxBots = 1,
-    startsAt,
-    endsAt,
-    prefix = "",
-    actorUserId = null,
-  }) {
-    if (!SQLiteService.initialized) {
-      throw new Error("SQLiteService not initialized.");
-    }
-
-    const startDate = this._normalizeDateInput(startsAt, "starts_at");
-    const endDate = this._normalizeDateInput(endsAt, "ends_at");
-    if (endDate.getTime() <= startDate.getTime()) {
-      throw new Error("ends_at must be later than starts_at.");
-    }
-
-    const normalizedMaxBots = Number(maxBots);
-    if (!Number.isInteger(normalizedMaxBots) || normalizedMaxBots <= 0) {
-      throw new Error("max_bots must be a positive integer.");
-    }
-
-    const subId = `sub_${Date.now()}_${ownerUserId}`;
-    const legacyDuration = this._toDurationSpec(startDate, endDate);
-    this.mainController.subscriptionManager.subscriptionRepository.createContainer(
-      {
-        id: subId,
-        ownerId: ownerUserId,
-        serverId: guildId,
-        maxBots: normalizedMaxBots,
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
-        duration: legacyDuration,
-        status: SUBSCRIPTION_STATUS.ACTIVE,
-        prefix,
-      },
-    );
-
-    await this.mainController.auditManager?.log({
-      category: "high",
-      action: "Subscription Created",
-      userId: actorUserId || ownerUserId,
-      serverId: guildId,
-      details: {
-        subscriptionId: subId,
-        ownerUserId,
-        maxBots: normalizedMaxBots,
-        startsAt: startDate.toISOString(),
-        endsAt: endDate.toISOString(),
-        prefix,
-      },
-    });
-
-    return this.mainController.subscriptionManager.getSubscription(subId);
-  }
-
-  async deleteManagedSubscription({ subscriptionId, actorUserId = null }) {
-    const subscription =
-      await this.mainController.subscriptionManager.getSubscription(
-        subscriptionId,
-      );
-    if (!subscription) {
-      throw new Error("Subscription not found.");
-    }
-
-    const botIds = (subscription.bots || []).map(
-      (bot) => bot.bot_id || bot.botId,
-    );
-    if (botIds.length > 0) {
-      await this.mainController.subscriptionBotService.deprovisionBots({
-        subscriptionId: subscription.id,
-        botIds,
-        actorUserId,
-        serverId: subscription.server_id || subscription.serverId,
-        auditAction: "Bot Removed from Subscription",
-      });
-    }
-
-    await this.mainController.subscriptionManager.deleteSubscription(
-      subscription.id,
-    );
-    await this.mainController.auditManager?.log({
-      category: "high",
-      action: "Subscription Deleted",
-      userId: actorUserId,
-      serverId: subscription.server_id || subscription.serverId,
-      details: {
-        subscriptionId: subscription.id,
-        removedBots: botIds,
-      },
-    });
-    return subscription;
-  }
-
-  async inspectSubscription(subscriptionId) {
-    const subscription =
-      await this.mainController.subscriptionManager.getSubscription(
-        subscriptionId,
-      );
-    if (!subscription) {
-      throw new Error("Subscription not found.");
-    }
-
-    const admins =
-      this.mainController.subscriptionManager.subscriptionRepository.listAdmins(
-        subscription.id,
-      );
-    return {
-      subscription,
-      admins,
-    };
-  }
-
-  async extendManagedSubscription({ subscriptionId, duration }) {
-    return this.mainController.subscriptionManager.extendSubscription(
-      subscriptionId,
-      duration,
-    );
-  }
-
-  async reduceManagedSubscription({ subscriptionId, duration }) {
-    return this.mainController.subscriptionManager.reduceSubscription(
-      subscriptionId,
-      duration,
-    );
-  }
-
-  async freezeManagedSubscription({ subscriptionId }) {
-    return this.mainController.subscriptionManager.freezeSubscription(
-      subscriptionId,
-    );
-  }
-
-  async unfreezeManagedSubscription({ subscriptionId }) {
-    return this.mainController.subscriptionManager.unfreezeSubscription(
-      subscriptionId,
-    );
-  }
-
-  async cancelManagedSubscription({ subscriptionId }) {
-    return this.mainController.subscriptionManager.cancelSubscription(
-      subscriptionId,
-    );
-  }
-
-  async restoreManagedSubscription({ subscriptionId, duration = null }) {
-    return this.mainController.subscriptionManager.restoreSubscription(
-      subscriptionId,
-      duration,
-    );
-  }
-
-  async setManagedMaxBots({ subscriptionId, maxBots }) {
-    await this.mainController.subscriptionManager.updateSubscriptionMaxBots(
-      subscriptionId,
-      maxBots,
-    );
-    return this.mainController.subscriptionManager.getSubscription(
-      subscriptionId,
-    );
-  }
-
-  async transferManagedOwnership({
-    subscriptionId,
-    newOwnerUserId,
-    actorUserId,
-  }) {
-    await this.mainController.subscriptionManager.transferSubscriptionOwnership(
-      subscriptionId,
-      newOwnerUserId,
-      actorUserId,
-    );
-    return this.mainController.subscriptionManager.getSubscription(
-      subscriptionId,
-    );
-  }
-
-  async addManagedAdmin({ subscriptionId, userId, actorUserId }) {
-    await this.mainController.subscriptionManager.addAdmin(
-      subscriptionId,
-      userId,
-      actorUserId,
-    );
-    await this.mainController.auditManager?.log({
-      category: "high",
-      action: "Subscription Admin Added",
-      userId: actorUserId,
-      details: {
-        subscriptionId,
-        adminUserId: userId,
-      },
-    });
-    return this.inspectSubscription(subscriptionId);
-  }
-
-  async removeManagedAdmin({ subscriptionId, userId, actorUserId }) {
-    await this.mainController.subscriptionManager.removeAdmin(
-      subscriptionId,
-      userId,
-    );
-    await this.mainController.auditManager?.log({
-      category: "high",
-      action: "Subscription Admin Removed",
-      userId: actorUserId,
-      details: {
-        subscriptionId,
-        adminUserId: userId,
-      },
-    });
-    return this.inspectSubscription(subscriptionId);
-  }
-
-  async _auditBlockedStart(idOrBotId, reason, context = {}) {
-    if (!this.mainController.auditManager) return;
-
-    await this.mainController.auditManager.log({
-      category: "start_working",
-      action: "Bot Start Blocked",
-      userId: context.actorUserId || null,
-      botId: idOrBotId,
-      serverId: context.serverId || null,
-      status: "failed",
-      details: {
-        botId: idOrBotId,
-        source: context.source || "runtime_start",
-        reason,
-      },
-    });
-  }
-
-  _normalizeDateInput(value, fieldName) {
-    const parsed = new Date(value);
-    if (!Number.isFinite(parsed.getTime())) {
-      throw new Error(`Invalid ${fieldName}. Use an ISO-8601 timestamp.`);
-    }
-
-    return parsed;
-  }
-
-  _toDurationSpec(startDate, endDate) {
-    const diffMinutes = Math.max(
-      1,
-      Math.round((endDate.getTime() - startDate.getTime()) / 60000),
-    );
-
-    const units = [
-      ["y", 60 * 24 * 365],
-      ["mo", 60 * 24 * 30],
-      ["w", 60 * 24 * 7],
-      ["d", 60 * 24],
-      ["h", 60],
-    ];
-
-    for (const [suffix, size] of units) {
-      if (diffMinutes % size === 0) {
-        return `${diffMinutes / size}${suffix}`;
-      }
-    }
-
-    return `${diffMinutes}m`;
+/** Checks a duration written by a person, for example "1mo". */
+export function requireDuration(duration) {
+  try {
+    parseDuration(duration);
+    return String(duration).trim().toLowerCase();
+  } catch (error) {
+    throw invalid(error.message);
   }
 }
 
-export default SubscriptionService;
+export function requireDiscordId(value, what) {
+  const id = String(value ?? "").trim();
+  if (!isValidDiscordId(id)) throw invalid(`The ${what} must be a Discord ID (17 to 20 digits).`);
+  return id;
+}
+
+export function requireBotCount(value) {
+  const count = Number(value);
+  if (!Number.isInteger(count) || count < 1 || count > MAX_BOTS_LIMIT) {
+    throw invalid(`The number of bots must be between 1 and ${MAX_BOTS_LIMIT}.`);
+  }
+  return count;
+}
+
+/**
+ * A subscription gives a server a number of bots until a date. Every change here ends with the
+ * fleet: it starts and stops bots until they match what the database says.
+ *
+ * Changes return `{ subscription, failed }`, where `failed` lists bots that should run but didn't
+ * start. The change itself is kept, the fleet tries those bots again.
+ */
+export class SubscriptionService {
+  constructor(core) {
+    this.core = core;
+    this.repository = new SubscriptionRepository();
+  }
+
+  find(id) {
+    return this.repository.findById(String(id ?? "").trim());
+  }
+
+  get(id) {
+    const subscription = this.find(id);
+    if (!subscription) throw notFound("That subscription no longer exists.");
+    return subscription;
+  }
+
+  list(query) {
+    return this.repository.list(query);
+  }
+
+  listForUser(userId) {
+    return this.repository.listByOwnerOrAdmin(userId);
+  }
+
+  /** An active subscription can have reached its end a moment ago. */
+  isRunning(subscription) {
+    return subscription.status === "active" && !isExpired(subscription.endsAt);
+  }
+
+  /** An empty subscription. Bots come from BotService.provision or from a licence. */
+  insert({ ownerId, guildId, duration, maxBots }) {
+    const now = new Date();
+    const id = generateId("sub");
+    this.repository.create({
+      id,
+      ownerId: requireDiscordId(ownerId, "owner"),
+      guildId: requireDiscordId(guildId, "server"),
+      maxBots: requireBotCount(maxBots),
+      startsAt: now.toISOString(),
+      endsAt: calculateEndDate(requireDuration(duration), now).toISOString(),
+    });
+    return this.get(id);
+  }
+
+  /** Creates a subscription and fills it with bots from the stock. */
+  async create({ ownerId, guildId, duration, maxBots, bots = maxBots, by = null }) {
+    const count = Number(bots) === 0 ? 0 : requireBotCount(bots);
+    const { subscription, botIds } = this.core.db.transaction(() => {
+      const created = this.insert({ ownerId, guildId, duration, maxBots });
+      return {
+        subscription: created,
+        botIds: count ? this.core.bots.repository.createFromStock(created.id, count) : [],
+      };
+    });
+    this._log("Subscription created", subscription, by, { duration, maxBots, botIds });
+    const result = await this._apply(subscription.id);
+    void this.core.notifications.subscriptionCreated(subscription, botIds, { by });
+    void this.core.tokens.checkStock();
+    return { ...result, botIds };
+  }
+
+  async extend(id, duration, { by = null, notify = true } = {}) {
+    const spec = requireDuration(duration);
+    const before = this.get(id);
+    if (before.status === "cancelled") {
+      throw conflict("This subscription was cancelled. Restore it instead.");
+    }
+    const { endsAt, status } = this.extension(before, spec);
+    this.repository.updateEnd(id, endsAt, status);
+    const subscription = this.get(id);
+    this._log("Subscription extended", subscription, by, {
+      duration: spec,
+      previousEndsAt: before.endsAt,
+      endsAt,
+    });
+    if (notify) void this.core.notifications.extended(subscription, spec);
+    return this._apply(id);
+  }
+
+  /** What adding time would lead to. Time that ran out isn't taken from the new time. */
+  extension(subscription, duration) {
+    const frozen = subscription.status === "frozen";
+    const base =
+      frozen || !isExpired(subscription.endsAt) ? new Date(subscription.endsAt) : new Date();
+    return {
+      endsAt: shiftDate(base, duration).toISOString(),
+      status: frozen ? "frozen" : "active",
+    };
+  }
+
+  /** Takes time away. When nothing is left the subscription ends now. */
+  async reduce(id, duration, { by = null } = {}) {
+    const spec = requireDuration(duration);
+    const before = this.get(id);
+    if (!["active", "frozen"].includes(before.status)) {
+      throw conflict(`This subscription is ${before.status}, so it has no time to reduce.`);
+    }
+    const reference = before.status === "frozen" ? new Date(before.freezeStartedAt) : new Date();
+    const wanted = shiftDate(before.endsAt, spec, -1);
+    const ended = wanted <= reference;
+    const endsAt = (ended ? new Date() : wanted).toISOString();
+    this.repository.updateEnd(id, endsAt, ended ? "expired" : before.status);
+    this._log("Subscription reduced", before, by, {
+      duration: spec,
+      previousEndsAt: before.endsAt,
+      endsAt,
+    });
+    return this._apply(id);
+  }
+
+  /** Stops the clock and the bots. Each subscription can do this once. */
+  async freeze(id, { by = null, force = false } = {}) {
+    const subscription = this.get(id);
+    if (!this.isRunning(subscription)) throw conflict("Only a running subscription can freeze.");
+    if (subscription.freezeUsed && !force) {
+      throw conflict("This subscription has already been frozen once.");
+    }
+    this.repository.freeze(id, new Date().toISOString());
+    this._log("Subscription frozen", subscription, by);
+    void this.core.notifications.frozen(this.get(id));
+    return this._apply(id);
+  }
+
+  async unfreeze(id, { by = null } = {}) {
+    const subscription = this.get(id);
+    if (subscription.status !== "frozen") throw conflict("This subscription isn't frozen.");
+    const endsAt = this._endWithFrozenTime(subscription);
+    this.repository.unfreeze(id, endsAt);
+    this._log("Subscription unfrozen", subscription, by, { endsAt });
+    void this.core.notifications.unfrozen(this.get(id));
+    return this._apply(id);
+  }
+
+  async cancel(id, { by = null } = {}) {
+    const subscription = this.get(id);
+    if (subscription.status === "cancelled") throw conflict("It is already cancelled.");
+    this.repository.cancel(id, new Date().toISOString(), this._endWithFrozenTime(subscription));
+    this._log("Subscription cancelled", subscription, by);
+    void this.core.notifications.cancelled(this.get(id));
+    return this._apply(id);
+  }
+
+  /** Brings back a cancelled or ended subscription, with new time or with what was left. */
+  async restore(id, { duration = null, by = null, notify = true } = {}) {
+    const subscription = this.get(id);
+    if (!["cancelled", "expired"].includes(subscription.status)) {
+      throw conflict(`This subscription is ${subscription.status}, there is nothing to restore.`);
+    }
+    const spec = duration ? requireDuration(duration) : null;
+    if (!spec && isExpired(subscription.endsAt)) {
+      throw invalid("No time is left on this subscription. Give a duration to restore it.");
+    }
+    const endsAt = spec
+      ? this.extension({ ...subscription, status: "active" }, spec).endsAt
+      : subscription.endsAt;
+    this.repository.restore(id, endsAt);
+    this._log("Subscription restored", subscription, by, { duration: spec, endsAt });
+    if (notify) void this.core.notifications.restored(this.get(id));
+    return this._apply(id);
+  }
+
+  setMaxBots(id, value, { by = null } = {}) {
+    const subscription = this.get(id);
+    const maxBots = requireBotCount(value);
+    const used = this.core.bots.listBySubscription(id).length;
+    if (maxBots < used) {
+      throw conflict(`It has ${used} bots. Remove ${used - maxBots} before lowering the limit.`);
+    }
+    this.repository.updateMaxBots(id, maxBots);
+    this._log("Bot limit changed", subscription, by, { from: subscription.maxBots, to: maxBots });
+    return this.get(id);
+  }
+
+  /** The text before commands in chat. Empty means the commands work without one. */
+  setPrefix(id, value, { by = null } = {}) {
+    const subscription = this.get(id);
+    const prefix = String(value ?? "").trim();
+    if (prefix.length > MAX_PREFIX_LENGTH || /[\s@#`<>*_~|\\]/.test(prefix)) {
+      throw invalid(
+        `A prefix has at most ${MAX_PREFIX_LENGTH} characters, without spaces or @ # \` < > * _ ~ | \\.`,
+      );
+    }
+    this.repository.updatePrefix(id, prefix);
+    this.core.fleet.refreshSubscription(id);
+    this._log("Prefix changed", subscription, by, { from: subscription.prefix, to: prefix });
+    return this.get(id);
+  }
+
+  transfer(id, newOwnerId, { by = null } = {}) {
+    const subscription = this.get(id);
+    const ownerId = requireDiscordId(newOwnerId, "new owner");
+    if (ownerId === subscription.ownerId) throw conflict("They already own this subscription.");
+    this.repository.updateOwner(id, ownerId);
+    this._log("Subscription transferred", subscription, by, {
+      from: subscription.ownerId,
+      ownerId,
+    });
+    const updated = this.get(id);
+    void this.core.notifications.transferred(updated);
+    return updated;
+  }
+
+  async remove(id, { by = null } = {}) {
+    const subscription = this.get(id);
+    const botIds = this.core.bots.listBySubscription(id).map((bot) => bot.botId);
+    await Promise.allSettled(botIds.map((botId) => this.core.fleet.stop(botId)));
+    this.repository.remove(id);
+    this._log("Subscription deleted", subscription, by, { botIds });
+    return { subscription, botIds };
+  }
+
+  listAdmins(id) {
+    this.get(id);
+    return this.repository.listAdmins(id);
+  }
+
+  addAdmin(id, userId, { by = null } = {}) {
+    const subscription = this.get(id);
+    const adminId = requireDiscordId(userId, "user");
+    if (adminId === subscription.ownerId) throw conflict("They already own this subscription.");
+    if (this.repository.listAdmins(id).length >= MAX_ADMINS) {
+      throw conflict(`A subscription can have ${MAX_ADMINS} admins.`);
+    }
+    if (this.repository.addAdmin(id, adminId, by ?? "system").changes === 0) {
+      throw conflict("They are already an admin.");
+    }
+    this._log("Admin added", subscription, by, { userId: adminId });
+    return this.repository.listAdmins(id);
+  }
+
+  removeAdmin(id, userId, { by = null } = {}) {
+    const subscription = this.get(id);
+    if (this.repository.removeAdmin(id, String(userId)).changes === 0) {
+      throw notFound("They aren't an admin of this subscription.");
+    }
+    this._log("Admin removed", subscription, by, { userId });
+    return this.repository.listAdmins(id);
+  }
+
+  /** Ends subscriptions whose time is over and warns the owners of those that end soon. */
+  async checkExpiry() {
+    for (const { id } of this.repository.listDueForExpiry()) {
+      this.repository.updateStatus(id, "expired");
+      const subscription = this.get(id);
+      this._log("Subscription ended", subscription, null);
+      await this._apply(id);
+      await this.core.notifications.expired(subscription);
+    }
+    if (!Config.FEATURES.SEND_EXPIRY_WARNINGS) return;
+
+    // Ascending: someone with 20 hours left gets the 1-day warning and not three at once.
+    const days = [...Config.FEATURES.EXPIRY_WARNING_DAYS].sort((a, b) => a - b);
+    const seen = new Set();
+    for (const [index, limit] of days.entries()) {
+      for (const subscription of this.repository.listExpiring(limit)) {
+        if (seen.has(subscription.id)) continue;
+        seen.add(subscription.id);
+        const isNew = this.repository.claimWarning(subscription.id, subscription.endsAt, limit);
+        for (const later of days.slice(index + 1)) {
+          this.repository.claimWarning(subscription.id, subscription.endsAt, later);
+        }
+        if (isNew) await this.core.notifications.expiring(subscription);
+      }
+    }
+  }
+
+  /** Frozen time doesn't count, so it is added to the end. */
+  _endWithFrozenTime(subscription) {
+    if (subscription.status !== "frozen" || !subscription.freezeStartedAt) {
+      return subscription.endsAt;
+    }
+    const frozenFor = Math.max(0, Date.now() - new Date(subscription.freezeStartedAt).getTime());
+    return new Date(new Date(subscription.endsAt).getTime() + frozenFor).toISOString();
+  }
+
+  async _apply(id) {
+    let failed = [];
+    try {
+      failed = await this.core.fleet.applySubscription(id);
+    } catch (error) {
+      logger.error(`Bots of ${id} don't match their subscription yet`, "Subscriptions", error);
+    }
+    return { subscription: this.get(id), failed };
+  }
+
+  _log(action, subscription, by, details = {}) {
+    this.core.audit.log({
+      category: "high",
+      action,
+      by,
+      guildId: subscription.guildId,
+      details: { subscriptionId: subscription.id, ownerId: subscription.ownerId, ...details },
+    });
+  }
+}

@@ -43,10 +43,7 @@ class SecretManager {
 
     try {
       cipher.setAAD(Buffer.from(TOKEN_AAD, "utf8"));
-      const encrypted = Buffer.concat([
-        cipher.update(plaintext),
-        cipher.final(),
-      ]);
+      const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
       const tag = cipher.getAuthTag();
 
       return [
@@ -63,18 +60,9 @@ class SecretManager {
   }
 
   decryptTokenSecret(encryptedSecret, keyVersion) {
-    const [version, ivB64, tagB64, payloadB64] = String(encryptedSecret).split(
-      ":",
-      4,
-    );
+    const [version, ivB64, tagB64, payloadB64] = String(encryptedSecret).split(":", 4);
 
-    if (
-      version !== ENVELOPE_VERSION ||
-      !ivB64 ||
-      !tagB64 ||
-      !payloadB64 ||
-      !keyVersion
-    ) {
+    if (version !== ENVELOPE_VERSION || !ivB64 || !tagB64 || !payloadB64 || !keyVersion) {
       throw new Error("Invalid encrypted token envelope");
     }
 
@@ -89,10 +77,7 @@ class SecretManager {
     try {
       decipher.setAAD(Buffer.from(TOKEN_AAD, "utf8"));
       decipher.setAuthTag(tag);
-      const decrypted = Buffer.concat([
-        decipher.update(payload),
-        decipher.final(),
-      ]);
+      const decrypted = Buffer.concat([decipher.update(payload), decipher.final()]);
       return decrypted.toString("utf8");
     } finally {
       zeroBuffer(key);

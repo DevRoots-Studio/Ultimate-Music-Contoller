@@ -9,11 +9,12 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "test": "node --test \"test/**/*.test.js\"",
-    "db:backup": "node scripts/db/backup.js",
-    "db:integrity": "node scripts/validate/db-integrity.js"
+    "test": "node --import ./test/env.js --test \"test/**/*.test.js\"",
+    "db:backup": "node scripts/backup.js",
+    "db:check": "node scripts/check.js"
   },
   "dependencies": {
+    "@umc/brand": "workspace:*",
     "better-sqlite3": "catalog:",
     "chalk": "catalog:",
     "discord.js": "catalog:"

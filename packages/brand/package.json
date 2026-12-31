@@ -10,13 +10,13 @@
   },
   "scripts": {
     "build:assets": "node src/build.js",
+    "build:icons": "node src/icons.js",
     "lint": "eslint ."
   },
-  "dependencies": {
-    "@napi-rs/canvas": "catalog:"
-  },
   "devDependencies": {
+    "@napi-rs/canvas": "catalog:",
     "@umc/eslint-config": "workspace:*",
-    "eslint": "catalog:"
+    "eslint": "catalog:",
+    "lucide-static": "catalog:"
   }
 }

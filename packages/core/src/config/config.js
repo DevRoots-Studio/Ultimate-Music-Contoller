@@ -1,6 +1,5 @@
 /** Defaults. Settings stored in the database replace some of them at start-up. */
 
-import { Colors } from "discord.js";
 import "../security/environment.js";
 import { EMOJI_DIR, resolveFromRoot } from "../paths.js";
 
@@ -39,6 +38,11 @@ export class Config {
 
   static DISCORD = {
     /**
+     * Overflow menus and collapsible parts, which Discord added in December 2026. Off, the same
+     * messages use buttons and plain text.
+     */
+    NEW_COMPONENTS: process.env.DISCORD_NEW_COMPONENTS !== "false",
+    /**
      * What the controller shows as its status. Placeholders: {botCount}, {onlineBots},
      * {offlineBots}, {serverCount}, {userCount}, {activeSubs}, {expiringSubs}, {expiredSubs},
      * {totalSubs}, {uptime}, {memory}.
@@ -49,17 +53,14 @@ export class Config {
       INTERVAL: 30_000,
       ACTIVITIES: [
         { name: "{onlineBots}/{botCount} bots online", type: "WATCHING", status: "online" },
-        { name: "{serverCount} servers | {userCount} members", type: "LISTENING", status: "online" },
+        {
+          name: "{serverCount} servers | {userCount} members",
+          type: "LISTENING",
+          status: "online",
+        },
         { name: "{activeSubs} active subscriptions", type: "WATCHING", status: "online" },
         { name: "/help | up {uptime}", type: "PLAYING", status: "online" },
       ],
-    },
-    EMBED_COLORS: {
-      SUCCESS: Colors.Green,
-      ERROR: Colors.Red,
-      WARNING: Colors.Yellow,
-      INFO: Colors.Blurple,
-      DEFAULT: Colors.Blurple,
     },
   };
 
@@ -74,7 +75,7 @@ export class Config {
     /** Days before the end on which the owner is told, each once. */
     EXPIRY_WARNING_DAYS: [7, 3, 1],
     /** Only allow Islamic content in all music bots. Needs an API key for the classifier. */
-    RAMADAN_MODE_ENABLED: true,
+    RAMADAN_MODE_ENABLED: false,
   };
 
   static EMOJIS = {
