@@ -3,6 +3,7 @@ import { Innertube, Platform } from "youtubei.js";
 import { json as ytDlpJson } from "@distube/yt-dlp";
 import { isYoutubeUrl } from "./isYoutubeURL.js";
 import logger from "./logger.js";
+import fs from "fs";
 
 Platform.shim.eval = async (data, env) => {
   const properties = [];
@@ -139,6 +140,30 @@ class YoutubePlugin extends ExtractorPlugin {
       if (this.configs.po_token) config.po_token = this.configs.po_token;
       if (this.configs.visitor_data)
         config.visitor_data = this.configs.visitor_data;
+
+      // Handle Cookies
+      const cookiePath =
+        this.configs.youtube_cookies_path ||
+        this.configs.youtubeCookiesPath ||
+        process.env.YOUTUBE_COOKIES_PATH;
+      const rawCookie =
+        this.configs.youtube_cookie ||
+        this.configs.youtubeCookie ||
+        process.env.YOUTUBE_COOKIE;
+
+      if (cookiePath && fs.existsSync(cookiePath)) {
+        try {
+          config.cookie = fs.readFileSync(cookiePath, "utf-8");
+          this.cookiePath = cookiePath;
+          logger.info(`Loaded YouTube cookies from ${cookiePath}`, SEARCH_LOG_MODULE);
+        } catch (err) {
+          logger.error(`Failed to read YouTube cookies file: ${err.message}`, SEARCH_LOG_MODULE);
+        }
+      } else if (rawCookie) {
+        config.cookie = rawCookie;
+        logger.info("Using YouTube cookies from configuration", SEARCH_LOG_MODULE);
+      }
+
       this.yt = await Innertube.create(config);
       return this.yt;
     } catch (error) {
@@ -230,14 +255,17 @@ class YoutubePlugin extends ExtractorPlugin {
     if (!videoId) throw new DisTubeError("Could not extract video ID");
 
     try {
-      const info = await ytDlpJson(song.url, {
+      const ytDlpOptions = {
         dumpSingleJson: true,
         noWarnings: true,
         preferFreeFormats: true,
         skipDownload: true,
         simulate: true,
         format: this._getYtDlpFormatSelector(),
-      });
+      };
+      if (this.cookiePath) ytDlpOptions.cookies = this.cookiePath;
+
+      const info = await ytDlpJson(song.url, ytDlpOptions);
 
       if (typeof info?.url === "string" && info.url.startsWith("http")) {
         logger.debug(
@@ -321,14 +349,17 @@ class YoutubePlugin extends ExtractorPlugin {
 
       // Try yt-dlp first as it's usually more reliable
       try {
-        const info = await ytDlpJson(song.url, {
+        const ytDlpOptions = {
           dumpSingleJson: true,
           noWarnings: true,
           preferFreeFormats: true,
           skipDownload: true,
           simulate: true,
           format: this._getYtDlpFormatSelector(),
-        });
+        };
+        if (this.cookiePath) ytDlpOptions.cookies = this.cookiePath;
+
+        const info = await ytDlpJson(song.url, ytDlpOptions);
 
         if (typeof info?.url === "string" && info.url.startsWith("http")) {
           logger.debug(

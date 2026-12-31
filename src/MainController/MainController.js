@@ -30,6 +30,7 @@ import InviteService from "./services/InviteService.js";
 import EmojiService from "../shared/services/EmojiService.js";
 import KeyringProvider from "../shared/security/KeyringProvider.js";
 import SystemSettingsRepository from "../shared/database/repositories/SystemSettingsRepository.js";
+import chalk from "chalk";
 
 export class MainController {
   constructor() {

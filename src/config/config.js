@@ -97,6 +97,13 @@ export class Config {
     DIRECTORY: "./src/Assets/emojis",
   };
 
+  static YOUTUBE = {
+    /** Path to a cookies.txt file for YouTube authentication (Netscape format) */
+    COOKIES_PATH: process.env.YOUTUBE_COOKIES_PATH || null,
+    /** Preferred ITAG for stream quality (e.g., 251 for Opus 160kbps) */
+    PREFERRED_ITAG: process.env.YOUTUBE_PREFERRED_ITAG || null,
+  };
+
   static STARTUP = {
     // Stagger bot logins to reduce memory spike
     // 'parallel' - Start all bots at once (fastest, highest memory spike)

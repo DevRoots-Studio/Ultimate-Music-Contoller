@@ -74,6 +74,15 @@ export class BotManager {
 
       const profile = await this._getBotProfile(botId);
 
+      // Get global config for YouTube settings
+      let youtubeConfig = {};
+      try {
+        const Config = (await import("../../config/config.js")).default;
+        youtubeConfig = Config.YOUTUBE || {};
+      } catch (err) {
+        logger.debug("Could not load global YouTube config", "BotManager");
+      }
+
       // Create new music bot instance
       const musicBot = new MusicBot({
         botId,
@@ -83,6 +92,7 @@ export class BotManager {
         profile,
         subscription,
         manager: this,
+        ...youtubeConfig, // Spread YouTube config (COOKIES_PATH, PREFERRED_ITAG)
       });
 
       // Initialize and start the bot

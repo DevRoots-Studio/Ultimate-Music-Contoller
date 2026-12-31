@@ -63,13 +63,18 @@ export class MusicBot {
       });
 
       // Initialize DisTube
+      const ytDlpOptions = { update: true };
+      if (this.config.COOKIES_PATH) {
+        ytDlpOptions.cookies = this.config.COOKIES_PATH;
+      }
+
       this.distube = new DisTube(this.client, {
         emitAddSongWhenCreatingQueue: false,
         emitAddListWhenCreatingQueue: false,
         savePreviousSongs: true,
         plugins: [
           new YouTubePlugin(this.config),
-          new YtDlpPlugin({ update: true }),
+          new YtDlpPlugin(ytDlpOptions),
         ],
         emitNewSongOnly: true,
         emitAddSongWhenCreatingQueue: false,
