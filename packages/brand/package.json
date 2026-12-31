@@ -6,6 +6,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.js",
+    "./mark.js": {
+      "types": "./src/mark.d.ts",
+      "default": "./src/mark.js"
+    },
     "./assets/*": "./assets/*"
   },
   "scripts": {

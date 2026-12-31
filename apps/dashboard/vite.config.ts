@@ -1,15 +1,28 @@
-import path from "path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 
-// https://vite.dev/config/
 export default defineConfig({
-  envDir: path.resolve(__dirname, "../.."),
-  plugins: [react(), tailwindcss()],
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
+  build: {
+    rolldownOptions: {
+      output: {
+        // Changes far less often than the pages, so browsers can keep it longer.
+        codeSplitting: {
+          groups: [
+            {
+              name: "react",
+              test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/,
+            },
+          ],
+        },
+      },
     },
   },
+  plugins: [react(), tailwindcss()],
+  server: {
+    port: 5173,
+    // The same address for page and API, as in production, where the API serves the page.
+    proxy: { "/api": process.env.API_URL ?? "http://localhost:3001" },
+  },
+  test: { include: ["test/**/*.test.ts"] },
 });

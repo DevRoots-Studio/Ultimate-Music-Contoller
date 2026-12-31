@@ -6,16 +6,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "start": "vite preview --host",
+    "start": "vite preview",
     "build": "vite build",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run"
   },
   "dependencies": {
     "@fontsource-variable/geist": "catalog:",
     "@tanstack/react-query": "catalog:",
-    "class-variance-authority": "catalog:",
+    "@umc/brand": "workspace:*",
     "clsx": "catalog:",
     "lucide-react": "catalog:",
     "radix-ui": "catalog:",
@@ -29,11 +29,11 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@umc/api": "workspace:*",
     "@umc/eslint-config": "workspace:*",
     "@vitejs/plugin-react": "catalog:",
     "eslint": "catalog:",
     "tailwindcss": "catalog:",
-    "tw-animate-css": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

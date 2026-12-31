@@ -26,7 +26,6 @@ catalog:
   astro: ^7.5.5
   better-sqlite3: ^13.2.0
   chalk: ^6.0.1
-  class-variance-authority: ^0.7.1
   clsx: ^2.1.1
   discord.js: ^14.29.0
   eslint: ^10.17.0
@@ -49,7 +48,6 @@ catalog:
   tailwind-merge: ^3.7.3
   tailwindcss: ^4.3.5
   turbo: ^2.11.17
-  tw-animate-css: ^1.5.0
   typescript: ^7.1.2
   typescript-eslint: ^8.78.0
   vite: ^8.4.6
