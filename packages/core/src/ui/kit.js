@@ -267,13 +267,24 @@ const MARK = { success: "✅", danger: "⛔", warning: "⚠️", info: "ℹ️" 
 export const notice = (tone, title, ...details) =>
   message(card(tone, text(`${MARK[tone] ?? ""} **${title}**`.trim(), ...details)));
 
+const PAGER = {
+  previous: "Previous",
+  next: "Next",
+  page: (page, pages) => `Page ${page} of ${pages}`,
+};
+
 /** Previous and next, with the page between them. */
-export function pager({ id, page, pages }) {
+export function pager({ id, page, pages, labels = PAGER }) {
   if (pages <= 1) return null;
   return row(
-    button({ id: `${id}:${page - 1}`, label: "Previous", emoji: "◀️", disabled: page <= 0 }),
-    button({ id: `${id}:now`, label: `Page ${page + 1} of ${pages}`, disabled: true }),
-    button({ id: `${id}:${page + 1}`, label: "Next", emoji: "▶️", disabled: page >= pages - 1 }),
+    button({ id: `${id}:${page - 1}`, label: labels.previous, emoji: "◀️", disabled: page <= 0 }),
+    button({ id: `${id}:now`, label: labels.page(page + 1, pages), disabled: true }),
+    button({
+      id: `${id}:${page + 1}`,
+      label: labels.next,
+      emoji: "▶️",
+      disabled: page >= pages - 1,
+    }),
   );
 }
 
@@ -306,7 +317,7 @@ export const ask = {
       type: ComponentType.TextInput,
       custom_id: id,
       style: long ? 2 : 1,
-      value: value ? String(value).slice(0, max ?? 4000) : undefined,
+      value: String(value ?? "").slice(0, max ?? 4000) || undefined,
       placeholder: placeholder ? truncate(placeholder, 100) : undefined,
       required,
       min_length: min,

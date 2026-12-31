@@ -1,1184 +1,698 @@
-/**
- * Music Bot Instance
- * Represents a single music bot running in the server
- */
-
+import { createHash, randomBytes } from "node:crypto";
 import {
-  Client,
-  GatewayIntentBits,
-  Collection,
   ActivityType,
-  MessageFlags,
+  Client,
+  Events,
+  GatewayIntentBits,
+  Options,
+  PermissionFlagsBits,
 } from "discord.js";
-import { getVoiceConnection } from "@discordjs/voice";
-import { DisTube } from "distube";
-import { YtDlpPlugin } from "@distube/yt-dlp";
-import YouTubePlugin from "../sources/YouTubePlugin.js";
+import { invalid, unavailable } from "@umc/core/utils/errors.js";
+import { withTimeout } from "@umc/core/utils/helpers.js";
 import logger from "@umc/core/utils/logger.js";
-import path from "path";
-import fs from "fs";
-import { fileURLToPath } from "url";
-import {
-  logInteraction,
-  logInfraction,
-} from "@umc/core/utils/interactionLogger.js";
+import Config from "@umc/core/config/config.js";
+import { notice, plain } from "@umc/core/ui/kit.js";
+import { AudioOutput } from "../engine/audio.js";
+import { GuildPlayer } from "../engine/GuildPlayer.js";
+import { VoiceLink } from "../engine/VoiceLink.js";
+import { assertPublicUrl } from "../sources/direct.js";
+import { handleClick } from "./clicks.js";
+import { findCommand, parseMessage, slashCommands } from "./commands.js";
+import { Context, Refusal } from "./Context.js";
+import { translator } from "./i18n.js";
+import { Panel } from "./Panel.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+/** Someone who changes channels is gone for a moment. */
+const EMPTY_GRACE_MS = 1_500;
+const EMPTY_LEAVE_MS = 3 * 60_000;
+const IDLE_LEAVE_MS = 5 * 60_000;
+const SAVE_EVERY_MS = 30_000;
+const HOME_RETRIES_MS = [2_000, 10_000, 60_000, 5 * 60_000];
+const LISTS = 200;
+const MAX_PICTURE = 8 * 1024 * 1024;
 
+const STATUSES = ["online", "idle", "dnd", "invisible"];
+const APPEARANCE = { name: "name", avatarUrl: "picture", bannerUrl: "banner" };
+
+const createClient = (intents) =>
+  new Client({
+    intents,
+    // A bot lives for months in one server. It has no use for old messages.
+    makeCache: Options.cacheWithLimits({
+      ...Options.DefaultMakeCacheSettings,
+      MessageManager: 10,
+      ReactionManager: 0,
+      GuildStickerManager: 0,
+      GuildEmojiManager: 0,
+      GuildScheduledEventManager: 0,
+      GuildInviteManager: 0,
+      PresenceManager: 0,
+    }),
+    allowedMentions: { parse: [] },
+  });
+
+/** One Discord account that plays music in the server of its subscription. */
 export class MusicBot {
-  constructor(config) {
-    this.config = config; // { botId, token, serverId, ownerId, profile, subscription, manager }
-    this.client = null;
-    this.distube = null;
-    this.commands = new Collection();
-    this.aliases = new Collection();
-    this.isReady = false;
-    this.loggerPrefix = `MusicBot[${config.botId}]`;
-    this._rejoinTimer = null;
-    this._isRejoining = false;
-    this._tempChannelEmptyTimers = new Map();
-    this._tempChannelEmptyDebounceMs = 1500;
+  /**
+   * @param {{
+   *   fleet: import("../Fleet.js").Fleet, id: string,
+   *   client?: (intents: number[], bot: MusicBot) => Client, output?: () => AudioOutput,
+   *   voice?: (options: object) => VoiceLink
+   * }} options the last three are replaced by the simulator
+   */
+  constructor({ fleet, id, client, output, voice }) {
+    this.fleet = fleet;
+    this.core = fleet.core;
+    this.sources = fleet.sources;
+    this.id = id;
+    this.name = `Bot ${id}`;
+    this.createClient = client ?? createClient;
+    this.icon = this.core.emojis.for(id);
+    this.textChannelId = null;
+    this.votes = new Set();
+    this.lists = new Map();
+    this.timers = new Map();
+    this.homeRetries = 0;
+    this.isPausedAlone = false;
+    this.hasMessageContent = true;
+    this.isStopping = false;
+    this.reload();
+
+    const audio = output?.() ?? new AudioOutput();
+    this.voice =
+      voice?.({ bot: this, output: audio }) ?? new VoiceLink({ botId: id, output: audio });
+    const settings = this.core.player.getSettings(id, this.guildId);
+    this.player = new GuildPlayer({
+      output: audio,
+      stream: (track, options) => this.sources.stream(track, options),
+      related: (track, seen) => this._related(track, seen),
+      volume: settings.volume,
+      autoplay: settings.autoplay,
+    });
+    this.panel = new Panel(this);
+    this._listenToPlayer();
   }
 
-  /**
-   * Initialize the music bot
-   */
-  async initialize() {
-    try {
-      logger.custom(
-        "🎵",
-        `Initializing music bot ${this.config.botId}...`,
-        this.loggerPrefix,
-      );
-
-      // Create Discord Client
-      this.client = new Client({
-        intents: [
-          GatewayIntentBits.Guilds,
-          GatewayIntentBits.GuildVoiceStates,
-          GatewayIntentBits.GuildMessages,
-          GatewayIntentBits.MessageContent,
-        ],
-      });
-
-      // Initialize DisTube
-      const ytDlpOptions = { update: true };
-      if (this.config.COOKIES_PATH) {
-        ytDlpOptions.cookies = this.config.COOKIES_PATH;
-      }
-
-      this.distube = new DisTube(this.client, {
-        emitAddSongWhenCreatingQueue: false,
-        emitAddListWhenCreatingQueue: false,
-        savePreviousSongs: true,
-        plugins: [
-          new YouTubePlugin(this.config),
-          new YtDlpPlugin(ytDlpOptions),
-        ],
-        emitNewSongOnly: true,
-        emitAddSongWhenCreatingQueue: false,
-        emitAddListWhenCreatingQueue: false,
-      });
-
-      // Load Handlers
-      await this._loadHandlers();
-
-      // Setup internal events
-      this._setupClientEvents();
-
-      logger.success(
-        `Music bot ${this.config.botId} initialized`,
-        this.loggerPrefix,
-      );
-    } catch (error) {
-      logger.error(
-        `Failed to initialize music bot ${this.config.botId}`,
-        this.loggerPrefix,
-        error,
-      );
-      throw error;
-    }
+  /** Reads the subscription and the profile again. */
+  reload() {
+    this.record = this.core.bots.get(this.id);
+    this.subscription = this.core.subscriptions.get(this.record.subscriptionId);
+    this.guildId = this.subscription.guildId;
+    this.profile = this.core.bots.getProfile(this.id) ?? {};
   }
 
-  /**
-   * Start the bot (Login)
-   */
+  get isReady() {
+    return Boolean(this.client?.isReady());
+  }
+
+  get guild() {
+    return this.client?.guilds.cache.get(this.guildId) ?? null;
+  }
+
+  get channelId() {
+    return this.guild?.members.me?.voice?.channelId ?? null;
+  }
+
+  get textChannel() {
+    return this.client?.channels.cache.get(this.textChannelId) ?? null;
+  }
+
+  /** The people who hear the bot. */
+  get listeners() {
+    const channel = this.client?.channels.cache.get(this.channelId);
+    return channel ? [...channel.members.values()].filter((member) => !member.user.bot) : [];
+  }
+
+  /** Busy bots stay where they are; the others may be sent to someone. */
+  get isBusy() {
+    return this.listeners.length > 0;
+  }
+
+  get t() {
+    const { locale } = this.core.player.getSettings(this.id, this.guildId);
+    return translator(locale ?? this.core.settings.defaultLocale);
+  }
+
+  // Life ------------------------------------------------------------------------------------------
+
   async start() {
+    const token = this.core.tokens.secretFor(this.id);
+    const base = [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildVoiceStates,
+      GatewayIntentBits.GuildMessages,
+    ];
     try {
-      if (!this.config.token) {
-        throw new Error("Bot token is missing");
-      }
-      if (!this.config.token.includes(".")) {
-        throw new Error("Invalid token format");
-      }
-
-      logger.info("Logging in...", this.loggerPrefix);
-      await this.client.login(this.config.token);
+      await this._connect([...base, GatewayIntentBits.MessageContent], token);
     } catch (error) {
-      logger.error("Failed to login", this.loggerPrefix, error);
+      if (!/disallowed intents/i.test(error.message) && error.code !== 4014) throw error;
+      this.hasMessageContent = false;
+      this.log("warn", "Message Content is off in the developer portal: only slash commands work");
+      await this._connect(base, token);
+    }
+    this.name = this.client.user.displayName ?? this.client.user.username;
+    this.log("success", `Online as ${this.client.user.username}`);
+    await this._settleIn(token);
+  }
+
+  async _connect(intents, token) {
+    const client = this.createClient(intents, this);
+    this.client = client;
+    this._listenToDiscord(client);
+    const ready = new Promise((resolve) => client.once(Events.ClientReady, resolve));
+    try {
+      await client.login(token);
+      await withTimeout(ready, Config.STARTUP.READY_TIMEOUT, "Discord didn't answer in time");
+    } catch (error) {
+      await client.destroy().catch(() => {});
       throw error;
     }
   }
 
-  /**
-   * Stop the bot
-   */
-  async shutdown() {
-    try {
-      logger.info("Shutting down...", this.loggerPrefix);
-      if (this.distube) {
+  /** What isn't needed to play. Nothing here may stop the bot. */
+  async _settleIn(token) {
+    for (const guild of this.client.guilds.cache.values()) await this._guardGuild(guild);
+    this.showPresence();
+    const steps = {
+      "Slash commands": () => this._registerCommands(),
+      Session: () => this._resume(),
+      Home: () => (this.player.isActive ? null : this.goHome()),
+      Appearance: () => this._applyChangedAppearance(),
+      Icons: () => this.core.emojis.sync(this.id, token),
+    };
+    void (async () => {
+      for (const [name, step] of Object.entries(steps)) {
+        if (this.isStopping) return;
         try {
-          const queue = this.distube.getQueue(this.config.serverId);
-          if (queue) await queue.stop();
-        } catch (e) {
-          /* Ignore */
-        }
-      }
-      if (this.client) {
-        this.client.destroy();
-      }
-      for (const timer of this._tempChannelEmptyTimers.values()) {
-        clearTimeout(timer);
-      }
-      this._tempChannelEmptyTimers.clear();
-      this.isReady = false;
-      logger.success("Bot shut down successfully", this.loggerPrefix);
-    } catch (error) {
-      logger.error("Error during shutdown", this.loggerPrefix, error);
-    }
-  }
-
-  /**
-   * Update bot profile/customization
-   */
-  async updateProfile(profile) {
-    try {
-      const oldProfile = { ...this.config.profile };
-      this.config.profile = { ...this.config.profile, ...profile };
-      if (!this.client.user) return;
-
-      // Update Name
-      if (
-        this.config.profile.name &&
-        this.config.profile.name !== this.client.user.username
-      ) {
-        try {
-          logger.info(
-            `Attempting to update name to: ${this.config.profile.name}`,
-            this.loggerPrefix,
-          );
-          await this.client.user.setUsername(this.config.profile.name);
-          logger.success(
-            `Updated bot name to: ${this.config.profile.name}`,
-            this.loggerPrefix,
-          );
-        } catch (err) {
-          logger.warn(
-            `Failed to update bot name: ${err.message}`,
-            this.loggerPrefix,
-          );
-
-          // Handle Name Collision or Rate Limit
-          if (
-            err.message.includes("Too many users have this username") ||
-            err.code === 50035
-          ) {
-            try {
-              const randomNum = Math.floor(1000 + Math.random() * 9000); // 4 digit random
-              const newName = `DevRoots Music Bot ${randomNum}`;
-              logger.info(
-                `Name collision detected. Retrying with default name: ${newName}`,
-                this.loggerPrefix,
-              );
-              await this.client.user.setUsername(newName);
-              // Update local config to reflect the forced change
-              this.config.profile.name = newName;
-              logger.success(
-                `Successfully updated bot name to fallback: ${newName}`,
-                this.loggerPrefix,
-              );
-            } catch (retryErr) {
-              logger.error(
-                `Failed to apply fallback name: ${retryErr.message}`,
-                this.loggerPrefix,
-              );
-            }
-          }
-        }
-      }
-
-      // Update Avatar
-      if (
-        this.config.profile.avatarUrl &&
-        (this.config.profile.avatarUrl !== oldProfile.avatarUrl ||
-          !this.client.user.avatar)
-      ) {
-        try {
-          logger.info(
-            `Attempting to update avatar from: ${this.config.profile.avatarUrl}`,
-            this.loggerPrefix,
-          );
-
-          // Fetch the image first to ensure it's valid and get the buffer
-          const response = await fetch(this.config.profile.avatarUrl);
-          if (!response.ok) {
-            throw new Error(
-              `Failed to fetch avatar image: ${response.statusText}`,
-            );
-          }
-
-          const arrayBuffer = await response.arrayBuffer();
-          const buffer = Buffer.from(arrayBuffer);
-
-          await this.client.user.setAvatar(buffer);
-          logger.success(`Updated bot avatar successfully`, this.loggerPrefix);
-        } catch (err) {
-          logger.warn(
-            `Failed to update bot avatar: ${err.message}`,
-            this.loggerPrefix,
-          );
-        }
-      }
-
-      // Sync voice channel status (Respecting Temp Channel Priority)
-      const targetChannelId =
-        this.config.profile.tempChannelId || this.config.profile.permChannelId;
-
-      if (targetChannelId) {
-        await this._rejoinTargetChannel(targetChannelId);
-      }
-
-      this._updatePresence();
-    } catch (error) {
-      logger.error("Failed to update bot profile", this.loggerPrefix, error);
-    }
-  }
-
-  isOnline() {
-    return this.isReady && this.client?.isReady();
-  }
-
-  getEmoji(key, fallback, options = {}) {
-    const emojiService =
-      this.config.manager?.subController?.mainController?.emojiService;
-    if (!emojiService?.get) {
-      return fallback;
-    }
-
-    return emojiService.get(this.config.botId, key, fallback, options);
-  }
-
-  /**
-   * Helper to get all files in a directory recursively
-   * @private
-   */
-  _getFilesRecursively(dir) {
-    let results = [];
-    const list = fs.readdirSync(dir);
-
-    for (const file of list) {
-      const filePath = path.join(dir, file);
-      const stat = fs.statSync(filePath);
-
-      if (stat && stat.isDirectory()) {
-        results = results.concat(this._getFilesRecursively(filePath));
-      } else if (file.endsWith(".js")) {
-        results.push(filePath);
-      }
-    }
-    return results;
-  }
-
-  /**
-   * Load commands, buttons, and events
-   * @private
-   */
-  async _loadHandlers() {
-    // Load Commands
-    const commandsPath = path.join(__dirname, "Commands");
-    if (fs.existsSync(commandsPath)) {
-      const commandFiles = this._getFilesRecursively(commandsPath);
-      for (const filePath of commandFiles) {
-        try {
-          const { default: command } = await import(`file://${filePath}`);
-          if (command && command.name) {
-            this.commands.set(command.name, command);
-            if (command.aliases && Array.isArray(command.aliases)) {
-              command.aliases.forEach((alias) =>
-                this.aliases.set(alias, command.name),
-              );
-            }
-            logger.debug(`Loaded command: ${command.name}`, this.loggerPrefix);
-          }
-        } catch (err) {
-          logger.error(
-            `Failed to load command at ${filePath}`,
-            this.loggerPrefix,
-            err,
-          );
-        }
-      }
-    }
-
-    // Load Events
-    const eventsPath = path.join(__dirname, "Events");
-    if (fs.existsSync(eventsPath)) {
-      const eventFiles = this._getFilesRecursively(eventsPath);
-      for (const filePath of eventFiles) {
-        try {
-          const { default: event } = await import(`file://${filePath}`);
-          if (event && event.name) {
-            if (event.type === "distube") {
-              this.distube.on(event.name, (...args) =>
-                event.execute(...args, this),
-              );
-            } else {
-              this.client.on(event.name, (...args) =>
-                event.execute(...args, this),
-              );
-            }
-            logger.debug(`Loaded event: ${event.name}`, this.loggerPrefix);
-          }
-        } catch (err) {
-          logger.error(
-            `Failed to load event at ${filePath}`,
-            this.loggerPrefix,
-            err,
-          );
-        }
-      }
-    }
-  }
-
-  /**
-   * Setup client events
-   * @private
-   */
-  _setupClientEvents() {
-    this.client.once("clientReady", async () => {
-      this.isReady = true;
-      logger.custom(
-        "🚀",
-        `Bot is ready! Logged in as ${this.client.user.tag}`,
-        this.loggerPrefix,
-      );
-
-      await this._reconcileAuthorizedGuilds("ready_guild_reconcile");
-
-      // Reset tempChannelId on startup (in memory and database)
-      this.config.profile.tempChannelId = null;
-
-      // Persist reset to database via BotProfileManager (single source of truth)
-      try {
-        const persisted = await this._persistProfilePatch({
-          tempChannelId: null,
-        });
-        if (persisted) {
-          logger.debug("Reset tempChannelId on startup", this.loggerPrefix);
-        } else {
-          logger.warn(
-            "BotProfileManager unavailable; tempChannelId reset in memory only (DB may be stale)",
-            this.loggerPrefix,
-          );
-        }
-      } catch (err) {
-        logger.warn(
-          "Failed to reset tempChannelId in database",
-          this.loggerPrefix,
-          err,
-        );
-      }
-
-      // updateProfile will handle joining persistent channel if set
-      await this.updateProfile(this.config.profile);
-
-      await this.config.manager?.subController?.mainController?.emojiService
-        ?.syncMusicBot(this)
-        .catch((error) => {
-          logger.warn(
-            `Failed to sync custom emojis on ready: ${error.message}`,
-            this.loggerPrefix,
-          );
-        });
-    });
-
-    this.client.on("error", (err) =>
-      logger.error("Discord Client Error", this.loggerPrefix, err),
-    );
-
-    this.client.on("guildCreate", async (guild) => {
-      await this._enforceAuthorizedGuildMembership(guild, "guild_join_guard", {
-        logJoin: true,
-      });
-    });
-
-    // Message Command Handler (Enhanced Multi-Bot Logic)
-    this.client.on("messageCreate", async (message) => {
-      if (message.author.bot || !message.guild) return;
-
-      // 1. Identify Command and Alias
-      // Load latest profile from Manager (SQL-aware)
-      const botProfileManager =
-        this.config.manager.subController.mainController.botProfileManager;
-      const currentProfile =
-        (await botProfileManager.getBotProfile(this.config.botId)) ||
-        this.config.profile;
-      this.config.profile = currentProfile;
-
-      // Prefix logic: Subscriptions manage the prefix (all bots in a sub share it)
-      const prefix = this.config.subscription.prefix ?? "";
-
-      if (prefix !== "" && !message.content.startsWith(prefix)) return;
-
-      const args = message.content.slice(prefix.length).trim().split(/ +/);
-      const cmdName = args.shift().toLowerCase();
-      const commandName = this.commands.has(cmdName)
-        ? cmdName
-        : this.aliases.get(cmdName);
-      const command = this.commands.get(commandName);
-
-      if (!command) return;
-
-      // 2. Determine Permission to Respond (Leader Election)
-      const scope = command.scope || "voice"; // Default to voice for safety
-      const serverId = message.guild.id;
-
-      if (scope === "global") {
-        // GLOBAL SCOPE LOGIC:
-        // Only the bot with the lowest ID among all ONLINE bots in this server responds.
-        const serverBots = this.config.manager.getBotsForServer(serverId);
-        const onlineBots = serverBots.filter((b) => b.isOnline());
-        onlineBots.sort((a, b) => a.config.botId.localeCompare(b.config.botId));
-
-        if (
-          onlineBots.length > 0 &&
-          onlineBots[0].config.botId !== this.config.botId
-        ) {
-          return; // I am not the leader for global commands
-        }
-      } else {
-        // VOICE SCOPE LOGIC (Current Affinity logic):
-        const userVoiceChannel = message.member?.voice?.channel;
-
-        if (userVoiceChannel) {
-          const myChannelId = message.guild.members.me?.voice?.channelId;
-
-          // A. Am I already in the user's channel?
-          if (myChannelId && myChannelId === userVoiceChannel.id) {
-            // I am the designated bot.
-          }
-          // B. Am I in a DIFFERENT channel?
-          else if (myChannelId && myChannelId !== userVoiceChannel.id) {
-            return; // I am busy elsewhere.
-          }
-          // C. I am free. Is someone else in that channel?
-          else {
-            const serverBots = this.config.manager.getBotsForServer(serverId);
-            const siblingInChannel = serverBots.find(
-              (b) =>
-                b.config.botId !== this.config.botId &&
-                b.client.guilds.cache.get(serverId)?.members.me?.voice
-                  ?.channelId === userVoiceChannel.id,
-            );
-
-            if (siblingInChannel) return; // Channel already has a bot.
-
-            // D. No bot is there. Allocation via Lowest ID among FREE bots.
-            const freeBots = serverBots.filter(
-              (b) =>
-                !b.client.guilds.cache.get(serverId)?.members.me?.voice
-                  ?.channelId,
-            );
-            freeBots.sort((a, b) =>
-              a.config.botId.localeCompare(b.config.botId),
-            );
-
-            if (
-              freeBots.length > 0 &&
-              freeBots[0].config.botId !== this.config.botId
-            ) {
-              return; // Another free bot will take this.
-            }
-          }
-        } else {
-          // User is not in voice, but this is a voice command (e.g., !play)
-          // We still need a leader to reply with "Join a voice channel"
-          const serverBots = this.config.manager.getBotsForServer(serverId);
-          const onlineBots = serverBots.filter((b) => b.isOnline());
-          onlineBots.sort((a, b) =>
-            a.config.botId.localeCompare(b.config.botId),
-          );
-
-          if (
-            onlineBots.length > 0 &&
-            onlineBots[0].config.botId !== this.config.botId
-          ) {
-            return;
-          }
-        }
-      }
-
-      // --- EXECUTE COMMAND ---
-      try {
-        if (
-          command.ownerOnly &&
-          message.author.id !== this.config.ownerId &&
-          this.config.subscription.ownerId !== message.author.id
-        ) {
-          return message.reply(
-            `${this.getEmoji("common.error", "❌")} This command is for the bot owner only.`,
-          );
-        }
-
-        if (scope === "voice") {
-          const userVoiceChannel = message.member?.voice?.channel;
-          const myChannelId = message.guild.members.me?.voice?.channelId;
-
-          if (!userVoiceChannel) {
-            const reason = "User is not in any voice channel.";
-            await logInfraction(this.client, {
-              userId: message.author.id,
-              guildName: message.guild.name,
-              guildId: message.guild.id,
-              action: `Command: ${cmdName}`,
-              reason,
-              botId: this.config.botId,
-            });
-            return;
-            // return message.reply(
-            //   `${this.getEmoji("common.error", "❌")} | ${reason}`,
-            // );
-          }
-          if (myChannelId && myChannelId !== userVoiceChannel.id) {
-            const reason = "User is in a different voice channel.";
-            await logInfraction(this.client, {
-              userId: message.author.id,
-              guildName: message.guild.name,
-              guildId: message.guild.id,
-              action: `Command: ${cmdName}`,
-              reason,
-              botId: this.config.botId,
-            });
-            return message.reply(
-              `${this.getEmoji("common.error", "❌")} | ${reason}`,
-            );
-          }
-        }
-
-        await command.execute(message, args, this);
-      } catch (error) {
-        logger.error(
-          `Error executing command ${cmdName}`,
-          this.loggerPrefix,
-          error,
-        );
-        message.reply(
-          `${this.getEmoji("common.error", "❌")} An error occurred while executing that command.`,
-        );
-      }
-    });
-
-    // Button/Interaction Handler
-    this.client.on("interactionCreate", async (interaction) => {
-      await logInteraction(interaction);
-
-      if (!interaction.isButton()) return;
-      try {
-        if (interaction.customId.startsWith("player_")) {
-          const vc = interaction.member?.voice?.channel;
-          const myVcId = interaction.guild?.members.me?.voice?.channelId;
-
-          if (!vc || (myVcId && myVcId !== vc.id)) {
-            const reason = !vc
-              ? "User is not in any voice channel."
-              : "User is in a different voice channel.";
-            await logInfraction(this.client, {
-              userId: interaction.user.id,
-              guildName: interaction.guild?.name || "DM",
-              guildId: interaction.guild?.id || "DM",
-              action: `Button: ${interaction.customId}`,
-              reason,
-              botId: this.config.botId,
-            });
-            return interaction.reply({
-              content: `${this.getEmoji("common.error", "❌")} | ${reason}`,
-              flags: MessageFlags.Ephemeral,
-            });
-          }
-        }
-
-        const buttonsPath = path.join(__dirname, "buttons");
-        const buttonAction = interaction.customId.split("_")[0];
-        const buttonFile = path.join(buttonsPath, `${buttonAction}.js`);
-        if (fs.existsSync(buttonFile)) {
-          const { default: button } = await import(`file://${buttonFile}`);
-          await button.execute(interaction, this);
-        }
-      } catch (err) {
-        logger.error(
-          `Failed to execute button interaction: ${interaction.customId}`,
-          this.loggerPrefix,
-          err,
-        );
-      }
-    });
-
-    // Integrated Voice State Management (Recovery + Auto-Return)
-    this.client.on("voiceStateUpdate", async (oldState, newState) => {
-      const myId = this.client.user?.id;
-      const isMe = newState.member?.id === myId;
-      const permChannelId = this.config.profile.permChannelId;
-      const tempChannelId = this.config.profile.tempChannelId;
-
-      // CASE 1: The Bot itself moved or disconnected (Recovery Logic)
-      if (isMe) {
-        // Determine where the bot SHOULD be
-        const targetChannelId = tempChannelId || permChannelId;
-        if (!targetChannelId) return;
-
-        // If the bot is NOT in its target channel
-        if (newState.channelId !== targetChannelId) {
-          if (!newState.channelId) {
-            // Case A: Bot was disconnected
-            logger.info(
-              `Bot disconnected. Rejoining ${tempChannelId ? "temporary" : "permanent"} channel: ${targetChannelId}`,
-              this.loggerPrefix,
-            );
-            if (this._rejoinTimer) clearTimeout(this._rejoinTimer);
-            this._rejoinTimer = setTimeout(
-              () => this._rejoinTargetChannel(targetChannelId),
-              2000,
-            );
-          } else if (tempChannelId && newState.channelId === permChannelId) {
-            // Case B: Bot has a temp channel but ended up in perm channel (e.g. manual move or leave command)
-            logger.debug(
-              `Bot in permanent channel while temp channel is set. Syncing state...`,
-              this.loggerPrefix,
-            );
-            await this._syncTempChannelState(null);
-          } else if (!tempChannelId && newState.channelId !== permChannelId) {
-            // Case C: No temp channel, but bot is not in perm channel
-            logger.info(
-              `Bot moved from permanent channel. Forcing return to: ${permChannelId}`,
-              this.loggerPrefix,
-            );
-            if (this._rejoinTimer) clearTimeout(this._rejoinTimer);
-            this._rejoinTimer = setTimeout(
-              () => this._rejoinTargetChannel(permChannelId),
-              2000,
-            );
-          }
-        }
-        return; // Processing for 'Me' is complete
-      }
-
-      // CASE 2: Someone else moved (Auto-Return Logic)
-      // We only care if they LEFT our current temp channel
-      if (tempChannelId && oldState.channelId === tempChannelId) {
-        try {
-          // Check occupancy of the temp channel
-          const tempChannel =
-            oldState.channel ||
-            (await this.client.channels.fetch(tempChannelId));
-          if (tempChannel?.isVoiceBased()) {
-            this._checkAndReturnFromTemp(tempChannel);
-          }
+          await step();
         } catch (error) {
-          logger.debug(
-            `Error triggering temp channel check: ${error.message}`,
-            this.loggerPrefix,
-          );
-          // If channel doesn't exist (Unknown Channel), clear it
-          if (
-            error.code === 10003 ||
-            error.message?.includes("Unknown Channel")
-          ) {
-            logger.warn(
-              `Temp channel ${tempChannelId} no longer exists. Clearing assignment.`,
-              this.loggerPrefix,
-            );
-            await this._syncTempChannelState(null);
-          }
+          this.log("warn", `${name}: ${error.message}`);
         }
       }
-    });
+    })();
+    this._every("save", SAVE_EVERY_MS, () => this._saveSession());
   }
 
-  _updatePresence() {
-    if (!this.client.user) return;
-
-    // Use profile.activity to set the bot's status (online, idle, dnd, etc.)
-    const statusInput = (
-      this.config.profile.activity || "online"
-    ).toLowerCase();
-    const validStatuses = ["online", "idle", "dnd", "invisible"];
-    const botStatus = validStatuses.includes(statusInput)
-      ? statusInput
-      : "online";
-
-    // Activity text ALWAYS uses the value from the bot's profile
-    const activityName = this.config.profile.activity || "Music";
-    const activityType = ActivityType.Playing;
-
-    this.client.user.setPresence({
-      activities: [{ name: activityName, type: activityType }],
-      status: botStatus,
-    });
+  async stop() {
+    if (this.isStopping) return;
+    this.isStopping = true;
+    this._saveSession();
+    for (const timer of this.timers.values()) clearTimeout(timer);
+    this.timers.clear();
+    const wasPlaying = this.player.isActive;
+    if (wasPlaying) await withTimeout(this._setVoiceStatus(null), 2_000).catch(() => {});
+    this.panel.destroy();
+    this.player.destroy();
+    this.voice.leave();
+    await this.client?.destroy().catch(() => {});
+    this.log("info", "Offline");
   }
 
-  /**
-   * Update the voice channel status or text channel topic with music info
-   * @param {string|null} statusText - The text to display, or null to clear
-   * @param {TextChannel} textChannel - Optional text channel to update topic
-   */
-  async _updateChannelStatus(statusText, textChannel = null) {
+  // Music -----------------------------------------------------------------------------------------
+
+  /** Goes to a voice channel. @param {string} channelId */
+  async join(channelId, { textChannelId = null } = {}) {
+    const channel =
+      this.client.channels.cache.get(channelId) ?? (await this.client.channels.fetch(channelId));
+    const mention = { channel: `<#${channelId}>` };
+    const permissions = channel.permissionsFor(this.client.user);
+    const needed = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect];
+    if (!permissions?.has([...needed, PermissionFlagsBits.Speak])) {
+      throw new Refusal("error.voice_permission", mention);
+    }
+    if (this.channelId !== channelId) {
+      if (channel.full && !permissions.has(PermissionFlagsBits.MoveMembers)) {
+        throw new Refusal("error.channel_full", mention);
+      }
+    }
+    if (textChannelId) this.textChannelId = textChannelId;
+    this._cancel("empty", "leave", "idle", "home");
     try {
-      const displayStatus = statusText
-        ? `Playing: ${statusText}`
-        : "No music playing";
-
-      // 1. Update Voice Channel Status
-      // Ensure we have a valid serverId string
-      const serverIdStr =
-        typeof this.config.serverId === "object"
-          ? this.config.serverId.server_id || this.config.serverId.serverId
-          : this.config.serverId;
-
-      const guild = this.client.guilds.cache.get(serverIdStr);
-      const voiceChannelId = guild?.members.me?.voice?.channelId;
-
-      if (voiceChannelId) {
-        try {
-          await this.client.rest.put(
-            `/channels/${voiceChannelId}/voice-status`,
-            {
-              body: {
-                status: displayStatus,
-              },
-            },
-          );
-        } catch (err) {
-          // Fallback if rest.put fails or not supported (e.g. newer djs version might have it differently)
-          const voiceChannel = await this.client.channels.fetch(voiceChannelId);
-          if (voiceChannel && typeof voiceChannel.setStatus === "function") {
-            await voiceChannel
-              .setStatus(displayStatus)
-              .catch((err) =>
-                logger.debug(
-                  `Failed to set voice status: ${err.message}`,
-                  this.loggerPrefix,
-                ),
-              );
-          }
-        }
-      }
-
-      // 2. Update Text Channel Topic (if provided)
-      if (textChannel && typeof textChannel.setTopic === "function") {
-        await textChannel.setTopic(displayStatus);
-      }
+      await this.voice.join(channel);
     } catch (error) {
-      // Silently fail as some channels might not support this or permissions might be missing
-      logger.debug(
-        `Failed to update channel status: ${error.message}`,
-        this.loggerPrefix,
-      );
+      this.log("warn", `Can't connect to voice: ${error.cause?.message ?? error.message}`);
+      throw new Refusal("error.voice_failed", mention);
+    }
+    // On a stage a bot starts in the audience.
+    if (channel.isVoiceBased?.() && this.guild.members.me?.voice?.suppress) {
+      await this.guild.members.me.voice.setSuppressed(false).catch(() => {});
     }
   }
 
-  /**
-   * Ensures the guild has no existing voice connection (DisTube or orphan)
-   * so that distube.voices.join() or distube.play() can succeed.
-   * If targetChannelId is provided and the bot is already in that channel, skips
-   * leave so the bot does not disconnect/reconnect unnecessarily.
-   * @param {import("discord.js").Guild} guild
-   * @param {string} [targetChannelId] - If set and bot is already in this channel, leave is skipped
-   */
-  async ensureGuildVoiceReadyForJoin(guild, targetChannelId) {
-    const me = guild.members.me;
-    if (targetChannelId && me?.voice?.channelId === targetChannelId) {
+  async stopPlaying({ by = null } = {}) {
+    this.player.stop();
+    this.core.player.deleteSession(this.id, this.guildId);
+    await this.panel.finish({ stoppedBy: by });
+    await this._setVoiceStatus(null);
+    this.showPresence();
+    this._waitForIdle();
+  }
+
+  /** To its permanent channel, or out of voice when it has none. */
+  async goHome() {
+    this._cancel("empty", "leave", "idle", "home");
+    const home = this.profile.permChannelId;
+    if (!home) {
+      this.voice.leave();
       return;
     }
-    const leaveResult = this.distube.voices.leave(guild);
-    if (leaveResult != null && typeof leaveResult.catch === "function") {
-      await leaveResult.catch(() => {});
-    }
-    const conn = getVoiceConnection(guild.id);
-    if (conn) conn.destroy();
-  }
-
-  async _joinPersistentChannel() {
-    const permChannelId = this.config.profile.permChannelId;
-    if (!permChannelId) return;
+    if (this.channelId === home) return;
     try {
-      const channel = await this.client.channels.fetch(permChannelId);
-      if (channel && channel.isVoiceBased()) {
-        const me = channel.guild.members.me;
-        if (me?.voice?.channelId === permChannelId) {
-          logger.debug(
-            `Already in persistent channel ${permChannelId}`,
-            this.loggerPrefix,
-          );
-          return;
-        }
-
-        logger.info(
-          `Joining persistent channel ${permChannelId}...`,
-          this.loggerPrefix,
-        );
-        await this.ensureGuildVoiceReadyForJoin(channel.guild);
-        await this.distube.voices.join(channel);
-      }
+      await this.join(home);
+      this.homeRetries = 0;
     } catch (error) {
-      logger.error(
-        `Failed to join persistent channel`,
-        this.loggerPrefix,
-        error,
-      );
-
-      // If channel doesn't exist, reset it in database to prevent infinite loops
-      if (error.code === 10003 || error.message?.includes("Unknown Channel")) {
-        logger.warn(
-          `Permanent channel ${permChannelId} no longer exists. Resetting in profile.`,
-          this.loggerPrefix,
-        );
-        await this._updateProfileField("permChannelId", null);
+      if (error.code === 10003) {
+        this.log("warn", "The permanent channel was deleted");
+        this.core.bots.profiles.patch(this.id, { permChannelId: null });
+        this.reload();
+        this.voice.leave();
+        return;
       }
+      const wait = HOME_RETRIES_MS[Math.min(this.homeRetries, HOME_RETRIES_MS.length - 1)];
+      this.homeRetries += 1;
+      this._after("home", wait, () => this.goHome());
     }
   }
 
-  /**
-   * Rejoin a target channel (either perm or temp)
-   * @private
-   */
-  async _rejoinTargetChannel(channelId) {
-    if (!channelId || this._isRejoining) return;
-    this._isRejoining = true;
-    try {
-      const channel = await this.client.channels.fetch(channelId);
-      if (channel && channel.isVoiceBased()) {
-        const me = channel.guild.members.me;
-        if (me?.voice?.channelId === channelId) {
-          logger.debug(
-            `Already in target channel ${channelId}`,
-            this.loggerPrefix,
-          );
-          return;
-        }
-
-        logger.info(
-          `Rejoining target channel ${channelId}...`,
-          this.loggerPrefix,
-        );
-        await this.ensureGuildVoiceReadyForJoin(channel.guild);
-        await this.distube.voices.join(channel);
-      }
-    } catch (error) {
-      logger.error(
-        `Failed to rejoin target channel ${channelId}`,
-        this.loggerPrefix,
-        error,
-      );
-
-      // If channel doesn't exist, reset it in database
-      if (error.code === 10003 || error.message?.includes("Unknown Channel")) {
-        logger.warn(
-          `Target channel ${channelId} no longer exists. Resetting in profile.`,
-          this.loggerPrefix,
-        );
-
-        if (channelId === this.config.profile.tempChannelId) {
-          await this._updateProfileField("tempChannelId", null);
-        } else if (channelId === this.config.profile.permChannelId) {
-          await this._updateProfileField("permChannelId", null);
-        }
-      }
-    } finally {
-      this._isRejoining = false;
-      this._rejoinTimer = null;
-    }
+  async _related(track, seen) {
+    const found = await this.sources.related(track, seen);
+    if (!found || !this.core.contentGuard.isEnabled) return found;
+    const { allowed } = await this.core.contentGuard.check(found);
+    return allowed ? found : null;
   }
 
-  /**
-   * Sync temp channel state to database
-   * @private
-   */
-  async _syncTempChannelState(tempChannelId) {
-    await this._updateProfileField("tempChannelId", tempChannelId);
-  }
-
-  /**
-   * Update a specific field in the bot's profile and persist to database
-   * @private
-   */
-  async _updateProfileField(field, value) {
-    try {
-      this.config.profile[field] = value;
-
-      await this._persistProfilePatch({
-        [field]: value,
+  _listenToPlayer() {
+    this.player.on("start", (track) => {
+      this.votes.clear();
+      this._cancel("idle");
+      this.core.player.recordPlay({
+        botId: this.id,
+        guildId: this.guildId,
+        userId: track.requestedBy ?? null,
+        ...track,
       });
-
-      logger.debug(
-        `Synced profile field '${field}': ${value || "null"}`,
-        this.loggerPrefix,
-      );
-    } catch (error) {
-      logger.warn(
-        `Failed to sync profile field '${field}'`,
-        this.loggerPrefix,
-        error,
-      );
-    }
+      void this._setVoiceStatus(track.title);
+      this.showPresence();
+      const { announce } = this.core.player.getSettings(this.id, this.guildId);
+      if (announce) void this.panel.show();
+      else this.panel.refresh();
+    });
+    this.player.on("change", () => this.panel.refresh());
+    this.player.on("fail", (track) => {
+      const text = this.t("play.failed", { title: plain(track.title, 100) });
+      this.textChannel?.send(notice("warning", text)).catch(() => {});
+    });
+    this.player.on("finish", () => {
+      this.core.player.deleteSession(this.id, this.guildId);
+      void this.panel.finish();
+      void this._setVoiceStatus(null);
+      this.showPresence();
+      this._waitForIdle();
+    });
   }
 
-  async _persistProfilePatch(profilePatch) {
-    const mainController = this.config.manager?.subController?.mainController;
-    const profileService = mainController?.profileService;
-
-    if (profileService) {
-      await profileService.patchProfile(this.config.botId, profilePatch);
-      return true;
-    }
-
-    const botProfileManager = mainController?.botProfileManager;
-    if (botProfileManager) {
-      await botProfileManager.updateBotProfile(this.config.botId, profilePatch);
-      return true;
-    }
-
-    return false;
+  _waitForIdle() {
+    if (this.channelId === this.profile.permChannelId) return;
+    this._after("idle", IDLE_LEAVE_MS, () => this.goHome());
   }
 
-  _resolveExpectedGuildId() {
-    const rawServerId =
-      this.config.serverId ??
-      this.config.subscription?.serverId ??
-      this.config.subscription?.server_id ??
-      null;
+  // Discord ---------------------------------------------------------------------------------------
 
-    if (!rawServerId) {
-      return null;
-    }
-
-    if (typeof rawServerId === "string") {
-      const normalized = rawServerId.trim();
-      return normalized === "" ? null : normalized;
-    }
-
-    if (typeof rawServerId === "object") {
-      const nested =
-        rawServerId.server_id || rawServerId.serverId || rawServerId.id || null;
-      if (typeof nested === "string" && nested.trim() !== "") {
-        return nested.trim();
-      }
-    }
-
-    return null;
+  _listenToDiscord(client) {
+    client.on(Events.Error, (error) => this.log("error", "Discord client", error));
+    client.on(Events.Invalidated, () => this.fleet.lost(this));
+    client.on(Events.GuildCreate, (guild) => void this._guardGuild(guild, { isNew: true }));
+    client.on(Events.MessageCreate, (message) => this._onMessage(message));
+    client.on(Events.InteractionCreate, (interaction) => this._onInteraction(interaction));
+    client.on(Events.VoiceStateUpdate, (before, after) => this._onVoice(before, after));
   }
 
-  async _auditGuildTenancy(
-    action,
-    {
-      actualGuildId = null,
-      source,
-      status = "success",
-      reason = null,
-      errorMessage = null,
-    } = {},
-  ) {
-    const auditManager =
-      this.config.manager?.subController?.mainController?.auditManager;
-    if (!auditManager?.log) {
+  /** A bot belongs to one server. Anywhere else someone would use what another person pays for. */
+  async _guardGuild(guild, { isNew = false } = {}) {
+    if (guild.id === this.guildId) return;
+    let error = null;
+    try {
+      await guild.leave();
+    } catch (reason) {
+      error = reason;
+    }
+    this.core.audit.log({
+      category: "high",
+      action: "Left a server outside the subscription",
+      botId: this.id,
+      guildId: guild.id,
+      status: error ? "failed" : "success",
+      details: { expectedGuildId: this.guildId, justJoined: isNew, error: error?.message ?? null },
+    });
+  }
+
+  async _onMessage(message) {
+    if (message.author.bot || message.guildId !== this.guildId || !message.content) return;
+    const { prefix } = this.subscription;
+    const parsed = parseMessage(message.content, { prefix, botId: this.id });
+    if (!parsed) return;
+    const isMentioned = /^<@!?\d+>/.test(message.content);
+    if (!isMentioned && !this.fleet.answers(this, message)) return;
+
+    const ctx = new Context(this, { message });
+    // Without a prefix the word may be part of a chat between people who don't listen.
+    if (!isMentioned && prefix === "" && !ctx.voiceChannel) return;
+    await this._run(ctx, async () => {
+      if (parsed.usage) throw new Refusal("error.usage", { usage: parsed.usage });
+      await parsed.command.run(ctx, parsed.options);
+    });
+  }
+
+  async _onInteraction(interaction) {
+    if (interaction.guildId !== this.guildId) return;
+    if (interaction.isAutocomplete()) {
+      await this._suggest(interaction);
       return;
     }
+    const ctx = new Context(this, { interaction });
+    if (interaction.isChatInputCommand()) {
+      const command = findCommand(interaction.commandName);
+      if (!command) return;
+      const options = Object.fromEntries(
+        interaction.options.data.map((option) => [option.name, option.value]),
+      );
+      await this._run(ctx, () => command.run(ctx, options));
+    } else if (interaction.customId) {
+      await this._run(ctx, () => handleClick(ctx));
+    }
+  }
 
-    await auditManager.log({
-      category: "high",
-      action,
-      serverId: actualGuildId,
-      botId: this.config.botId,
-      status,
+  async _run(ctx, work) {
+    try {
+      await work();
+    } catch (error) {
+      if (!(error instanceof Refusal) && error.name !== "DomainError") {
+        this.log("error", "A command failed", error);
+      }
+      await ctx.fail(error).catch((reason) => this.log("debug", `No answer: ${reason.message}`));
+    }
+  }
+
+  /** Completes a search while someone types. Discord waits three seconds at most. */
+  async _suggest(interaction) {
+    const typed = String(interaction.options.getFocused()).trim();
+    let choices = [];
+    try {
+      if (!typed) {
+        choices = this.core.player
+          .listFavorites(interaction.user.id)
+          .map(({ title, url }) => ({ name: title, value: url }));
+      } else if (!/^https?:/i.test(typed)) {
+        const found = await this.sources.suggest(typed);
+        choices = [...new Set([typed, ...found])].map((text) => ({ name: text, value: text }));
+      }
+    } catch (error) {
+      this.log("debug", `Suggestions: ${error.message}`);
+    }
+    await interaction
+      .respond(
+        choices
+          .filter(({ value }) => value.length <= 100)
+          .slice(0, 10)
+          .map(({ name, value }) => ({ name: name.slice(0, 100), value })),
+      )
+      .catch(() => {});
+  }
+
+  _onVoice(before, after) {
+    if (after.guild.id !== this.guildId || this.isStopping) return;
+    if (after.id === this.client.user.id) {
+      if (before.channelId && !after.channelId) this._onDisconnected();
+      else if (before.channelId !== after.channelId) this._checkListeners();
+      return;
+    }
+    const mine = this.channelId;
+    if (mine && (before.channelId === mine || after.channelId === mine)) this._checkListeners();
+  }
+
+  /** Someone sent the bot out, or the connection was lost for good. */
+  _onDisconnected() {
+    this._cancel("empty", "leave", "idle");
+    if (this.player.isActive) void this.stopPlaying();
+    if (this.profile.permChannelId) this._after("home", 2_000, () => this.goHome());
+  }
+
+  /** Music for nobody waits, and after a while the bot goes home. */
+  _checkListeners() {
+    if (this.listeners.length > 0) {
+      this._cancel("empty", "leave");
+      if (this.isPausedAlone) this.player.resume();
+      this.isPausedAlone = false;
+      return;
+    }
+    if (this.timers.has("empty") || this.timers.has("leave")) return;
+    this._after("empty", EMPTY_GRACE_MS, () => {
+      if (this.listeners.length > 0 || !this.channelId) return;
+      if (this.player.pause()) this.isPausedAlone = true;
+      if (this.channelId === this.profile.permChannelId) return;
+      this._after("leave", EMPTY_LEAVE_MS, async () => {
+        this.isPausedAlone = false;
+        if (this.player.isActive) await this.stopPlaying();
+        await this.goHome();
+      });
+    });
+  }
+
+  reportInfraction(ctx) {
+    this.core.audit.relay({
+      category: "infractions",
+      action: "Command from another voice channel",
+      userId: ctx.user.id,
+      botId: this.id,
+      guildId: this.guildId,
       details: {
-        botId: this.config.botId,
-        subscriptionId: this.config.subscription?.id || null,
-        expectedGuildId: this._resolveExpectedGuildId(),
-        actualGuildId,
-        actorUserId: null,
-        source,
-        reason,
-        errorMessage,
+        command: ctx.interaction?.commandName ?? ctx.interaction?.customId ?? ctx.message?.content,
       },
     });
   }
 
-  async _leaveUnauthorizedGuild(guild, source, reason = null) {
-    try {
-      await guild.leave();
-      await this._auditGuildTenancy("Bot Left Unauthorized Guild", {
-        actualGuildId: guild.id,
-        source,
-        reason,
-      });
-    } catch (error) {
-      await this._auditGuildTenancy("Bot Left Unauthorized Guild", {
-        actualGuildId: guild.id,
-        source,
-        reason,
-        status: "failed",
-        errorMessage: error?.message || "Unknown error",
-      });
-    }
+  // Appearance ------------------------------------------------------------------------------------
+
+  showPresence() {
+    if (!this.isReady) return;
+    const { activity, activityType, statusText } = this.profile;
+    const wanted = statusText?.toLowerCase();
+    const type = activityType ?? (activity ? "PLAYING" : "LISTENING");
+    const name = activity ?? this.player.current?.title ?? "/play";
+    this.client.user.setPresence({
+      status: STATUSES.includes(wanted) ? wanted : "online",
+      activities: [
+        type === "CUSTOM"
+          ? { name: "Custom Status", state: name, type: ActivityType.Custom }
+          : {
+              name: name.slice(0, 128),
+              type: ActivityType[type[0] + type.slice(1).toLowerCase()],
+            },
+      ],
+    });
   }
 
-  async _enforceAuthorizedGuildMembership(
-    guild,
-    source = "guild_join_guard",
-    { logJoin = false } = {},
-  ) {
-    if (!guild?.id) {
-      return true;
-    }
-
-    const expectedGuildId = this._resolveExpectedGuildId();
-    if (expectedGuildId && guild.id === expectedGuildId) {
-      return true;
-    }
-
-    const reason = expectedGuildId
-      ? "guild_not_assigned_to_subscription"
-      : "missing_expected_guild_assignment";
-
-    if (logJoin) {
-      await this._auditGuildTenancy("Unauthorized Guild Join Detected", {
-        actualGuildId: guild.id,
-        source,
-        status: "failed",
-        reason,
-      });
-    }
-
-    await this._leaveUnauthorizedGuild(guild, source, reason);
-    return false;
-  }
-
-  async _reconcileAuthorizedGuilds(source = "ready_guild_reconcile") {
-    const guildCache = this.client?.guilds?.cache;
-    if (!guildCache?.values) {
-      return;
-    }
-
-    for (const guild of guildCache.values()) {
-      await this._enforceAuthorizedGuildMembership(guild, source);
-    }
+  /** The song under the name of the voice channel. It needs a permission the bot may not have. */
+  async _setVoiceStatus(title) {
+    const channelId = this.channelId;
+    if (!channelId) return;
+    await this.client.rest
+      .put(`/channels/${channelId}/voice-status`, {
+        body: { status: title ? `♪ ${title}`.slice(0, 200) : "" },
+      })
+      .catch((error) => this.log("debug", `Voice status: ${error.message}`));
   }
 
   /**
-   * Check if temp channel is empty and return to permanent channel
-   * @private
+   * Shows changed profile fields on Discord.
+   * @returns {Promise<string[]>} what Discord didn't accept
    */
-  async _checkAndReturnFromTemp(channel) {
-    if (!channel || !channel.members) return;
-
-    const channelId = channel.id;
-
-    // Count non-bot members
-    const humanCount = channel.members.filter((m) => !m.user.bot).size;
-
-    if (humanCount > 0) {
-      const existingTimer = this._tempChannelEmptyTimers.get(channelId);
-      if (existingTimer) {
-        clearTimeout(existingTimer);
-        this._tempChannelEmptyTimers.delete(channelId);
+  async applyProfile(fields) {
+    this.reload();
+    const warnings = [];
+    for (const field of Object.keys(APPEARANCE)) {
+      if (!fields.includes(field)) continue;
+      try {
+        await this._applyAppearance(field);
+      } catch (error) {
+        warnings.push(`The ${APPEARANCE[field]} wasn't changed: ${error.message}`);
       }
+    }
+    if (warnings.length === 0) this._rememberAppearance();
+    if (["activity", "activityType", "statusText"].some((field) => fields.includes(field))) {
+      this.showPresence();
+    }
+    if (fields.includes("permChannelId") && !this.player.isActive) await this.goHome();
+    if (fields.includes("controlPanelImageUrl")) this.panel.refresh();
+    return warnings;
+  }
+
+  async _applyAppearance(field) {
+    const value = this.profile[field] ?? null;
+    const { user } = this.client;
+    if (field === "name") {
+      if (!value || value === user.username) return;
+      try {
+        await user.setUsername(value);
+      } catch (error) {
+        throw invalid(
+          /too fast|rate/i.test(error.message)
+            ? "Discord allows two new names per hour. Try again later."
+            : "Discord doesn't accept this name. It may be taken by too many others.",
+        );
+      }
+      this.name = value;
       return;
     }
-
-    const existingTimer = this._tempChannelEmptyTimers.get(channelId);
-    if (existingTimer) {
-      clearTimeout(existingTimer);
+    const picture = value ? await loadPicture(value) : null;
+    try {
+      await (field === "avatarUrl" ? user.setAvatar(picture) : user.setBanner(picture));
+    } catch (error) {
+      this.log("debug", `Picture refused: ${error.message}`);
+      throw invalid("Discord doesn't accept this picture right now. Try again in some minutes.");
     }
+  }
 
-    logger.debug(
-      `Temp channel ${channelId} is empty. Debouncing auto-return before stopping playback.`,
-      this.loggerPrefix,
-    );
+  _appearanceHash() {
+    const values = Object.keys(APPEARANCE).map((field) => this.profile[field] ?? null);
+    return createHash("sha256").update(JSON.stringify(values)).digest("hex").slice(0, 16);
+  }
 
-    const timer = setTimeout(async () => {
-      this._tempChannelEmptyTimers.delete(channelId);
+  _rememberAppearance() {
+    this.core.settings.store.setString(`bot.appearance.${this.id}`, this._appearanceHash());
+  }
 
-      if (this.config.profile.tempChannelId !== channelId) {
-        logger.debug(
-          `Skipping temp channel auto-return for ${channelId}; assignment already changed.`,
-          this.loggerPrefix,
-        );
-        return;
-      }
+  /** After a bot got another account the new one has to look like the old one. */
+  async _applyChangedAppearance() {
+    const fields = Object.keys(APPEARANCE).filter((field) => this.profile[field]);
+    const known = this.core.settings.store.getString(`bot.appearance.${this.id}`);
+    if (fields.length === 0 || known === this._appearanceHash()) return;
+    // Remembered first: names and pictures are limited, so a refused one isn't tried every start.
+    this._rememberAppearance();
+    for (const warning of await this.applyProfile(fields)) this.log("warn", warning);
+  }
 
-      let refreshedChannel = null;
-      try {
-        refreshedChannel = await this.client.channels.fetch(channelId);
-      } catch (error) {
-        logger.debug(
-          `Failed to refetch temp channel ${channelId}: ${error.message}`,
-          this.loggerPrefix,
-        );
-        return;
-      }
+  async _registerCommands() {
+    const commands = slashCommands();
+    const hash = createHash("sha256").update(JSON.stringify(commands)).digest("hex").slice(0, 16);
+    const key = `bot.commands.${this.id}`;
+    if (this.core.settings.store.getString(key) === hash) return;
+    await this.client.application.commands.set(commands);
+    this.core.settings.store.setString(key, hash);
+    this.log("info", `${commands.length} slash commands registered`);
+  }
 
-      if (!refreshedChannel?.isVoiceBased?.() || !refreshedChannel.members) {
-        return;
-      }
+  // Memory ----------------------------------------------------------------------------------------
 
-      const refreshedHumanCount = refreshedChannel.members.filter(
-        (member) => !member.user.bot,
-      ).size;
-      if (refreshedHumanCount > 0) {
-        logger.debug(
-          `Humans rejoined temp channel ${channelId} during debounce. Keeping playback active.`,
-          this.loggerPrefix,
-        );
-        return;
-      }
+  /** Keeps a list of songs for the buttons under a message. @returns {string} the ID prefix */
+  remember(tracks) {
+    if (this.lists.size >= LISTS) this.lists.delete(this.lists.keys().next().value);
+    const id = `list-${randomBytes(6).toString("base64url")}`;
+    this.lists.set(id, tracks);
+    return id;
+  }
 
-      const permChannelId = this.config.profile.permChannelId;
-      logger.info(
-        `Temp channel ${channelId} remained empty after debounce. Stopping playback and returning to permanent channel: ${permChannelId || "None"}`,
-        this.loggerPrefix,
-      );
+  recall(id) {
+    return this.lists.get(id) ?? null;
+  }
 
-      await this._syncTempChannelState(null);
+  _saveSession() {
+    if (!this.player.isActive || !this.channelId) return;
+    this.core.player.saveSession({
+      botId: this.id,
+      guildId: this.guildId,
+      voiceChannelId: this.channelId,
+      textChannelId: this.textChannelId,
+      state: this.player.snapshot(),
+    });
+  }
 
-      try {
-        const queue = this.distube.getQueue(refreshedChannel.guild.id);
-        if (queue) {
-          logger.info(
-            `Stopping queue because temporary channel ${channelId} remained empty after confirmation.`,
-            this.loggerPrefix,
-          );
-          await queue.stop();
-        }
-      } catch (err) {
-        logger.debug(`Failed to stop queue: ${err.message}`, this.loggerPrefix);
-      }
+  /** Continues the music after a restart when someone still waits for it. */
+  async _resume() {
+    const session = this.core.player
+      .takeSessions(this.id)
+      .find(({ guildId }) => guildId === this.guildId);
+    if (!session) return;
+    const channel = this.client.channels.cache.get(session.voiceChannelId);
+    const isWaited = channel?.members?.some((member) => !member.user.bot);
+    if (!isWaited) return;
+    await this.join(session.voiceChannelId, { textChannelId: session.textChannelId });
+    this.player.restore(session.state);
+    this.log("info", "Continuing the music from before the restart");
+  }
 
-      if (permChannelId) {
-        setTimeout(() => this._rejoinTargetChannel(permChannelId), 1500);
-      } else {
-        await this.distube.voices
-          .leave(refreshedChannel.guild)
-          .catch((err) =>
-            logger.debug(
-              `Failed to leave voice: ${err.message}`,
-              this.loggerPrefix,
-            ),
-          );
-      }
-    }, this._tempChannelEmptyDebounceMs);
+  status() {
+    const track = this.player.current;
+    return {
+      online: this.isReady,
+      name: this.name,
+      avatarUrl: this.client?.user?.displayAvatarURL({ extension: "png", size: 256 }) ?? null,
+      isInServer: Boolean(this.guild),
+      voiceChannelId: this.channelId,
+      listeners: this.listeners.length,
+      ping: Math.max(0, Math.round(this.client?.ws.ping ?? 0)),
+      messageContent: this.hasMessageContent,
+      queued: this.player.upcoming.length,
+      playing: track
+        ? {
+            title: track.title,
+            artist: track.artist,
+            url: track.url,
+            thumbnail: track.thumbnail,
+            duration: track.duration,
+            position: Math.floor(this.player.position),
+            paused: this.player.isPaused,
+          }
+        : null,
+    };
+  }
 
-    this._tempChannelEmptyTimers.set(channelId, timer);
+  log(level, message, error) {
+    logger[level](message, `Bot ${this.name}`, error);
+  }
+
+  _after(name, ms, work) {
+    clearTimeout(this.timers.get(name));
+    const timer = setTimeout(() => {
+      this.timers.delete(name);
+      Promise.resolve()
+        .then(work)
+        .catch((error) => this.log("warn", `${name}: ${error.message}`));
+    }, ms);
+    timer.unref();
+    this.timers.set(name, timer);
+  }
+
+  _every(name, ms, work) {
+    this._after(name, ms, async () => {
+      await work();
+      if (!this.isStopping) this._every(name, ms, work);
+    });
+  }
+
+  _cancel(...names) {
+    for (const name of names) {
+      clearTimeout(this.timers.get(name));
+      this.timers.delete(name);
+    }
   }
 }
 
-export default MusicBot;
+async function loadPicture(value) {
+  const url = await assertPublicUrl(value);
+  let response;
+  try {
+    response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(15_000) });
+  } catch (error) {
+    throw unavailable("The picture can't be downloaded.", error);
+  }
+  if (!response.ok || !response.headers.get("content-type")?.startsWith("image/")) {
+    throw invalid("That link doesn't lead to a picture.");
+  }
+  if (Number(response.headers.get("content-length")) > MAX_PICTURE) {
+    throw invalid("The picture is larger than 8 MB.");
+  }
+  const data = Buffer.from(await response.arrayBuffer());
+  if (data.length > MAX_PICTURE) throw invalid("The picture is larger than 8 MB.");
+  return data;
+}

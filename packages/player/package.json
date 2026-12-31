@@ -9,15 +9,13 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "test": "node --test --test-force-exit \"test/**/*.test.js\""
+    "test": "node --import ./test/env.js --test --test-force-exit \"test/**/*.test.js\""
   },
   "dependencies": {
     "@discordjs/opus": "catalog:",
     "@discordjs/voice": "catalog:",
-    "@napi-rs/canvas": "catalog:",
     "@umc/core": "workspace:*",
     "discord.js": "catalog:",
-    "distube": "catalog:",
     "ffmpeg-static": "catalog:",
     "youtubei.js": "catalog:"
   },
