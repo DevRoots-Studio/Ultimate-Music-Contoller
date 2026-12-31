@@ -7,7 +7,7 @@ const unusedVars = [
   "error",
   { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
 ];
-const ignores = { ignores: ["dist/**", ".astro/**", "node_modules/**", "types/**"] };
+const ignores = { ignores: ["dist/**", "hosted/**", ".astro/**", "node_modules/**", "types/**"] };
 
 /** The bot, the player and everything else that runs in Node as plain JavaScript. */
 export const node = [

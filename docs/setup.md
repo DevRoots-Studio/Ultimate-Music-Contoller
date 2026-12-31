@@ -77,6 +77,8 @@ SITE_URL=https://example.com PUBLIC_DASHBOARD_URL=https://music.example.com PUBL
 
 `apps/landing/dist` can go to any host for static files. `PUBLIC_CONTACT_URL` is where people get a code. Without `PUBLIC_DASHBOARD_URL`, the website has no links to the dashboard.
 
+When it's hosted straight from this folder, build it with `--outDir hosted` and serve `apps/landing/hosted`. `dist` is overwritten by each `pnpm check`.
+
 ## Updating
 
 ```bash

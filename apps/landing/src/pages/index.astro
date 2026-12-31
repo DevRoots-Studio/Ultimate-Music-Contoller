@@ -34,7 +34,7 @@ const SECTIONS = [
     <nav aria-label="Main">
       {
         SECTIONS.map(([id, label]) => (
-          <a href={`#${id}`} class:list={{ keep: id === "how" && !LINKS.dashboard }}>
+          <a href={`#${id}`} class:list={{ keep: id === "commands" && !LINKS.dashboard }}>
             {label}
           </a>
         ))
