@@ -12,7 +12,5 @@
     "outDir": "types",
     "strict": false
   },
-  "include": [
-    "src/**/*.js"
-  ]
+  "include": ["src/**/*.js"]
 }

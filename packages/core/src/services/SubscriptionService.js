@@ -156,6 +156,11 @@ export class SubscriptionService {
     return this._apply(id);
   }
 
+  /** Its name still shows when the bots are off and Discord doesn't tell it any more. */
+  rememberServer(guildId, name) {
+    this.repository.rememberGuildName(guildId, name);
+  }
+
   /** Stops the clock and the bots. Each subscription can do this once. */
   async freeze(id, { by = null, force = false } = {}) {
     const subscription = this.get(id);

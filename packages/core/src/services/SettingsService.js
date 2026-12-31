@@ -74,7 +74,10 @@ export class SettingsService {
    */
   update(changes, { by = null } = {}) {
     if (changes.ownerIds !== undefined) {
-      const ids = [...new Set(changes.ownerIds.map(String))];
+      // The ones from the environment aren't saved too, or they would stay after a change there.
+      const ids = [...new Set(changes.ownerIds.map(String))].filter(
+        (id) => !Config.PERMISSIONS.OWNER_IDS.includes(id),
+      );
       const wrong = ids.find((id) => !isValidDiscordId(id));
       if (wrong) throw invalid(`"${wrong}" isn't a Discord user ID.`);
       if (ids.length + Config.PERMISSIONS.OWNER_IDS.length === 0) {

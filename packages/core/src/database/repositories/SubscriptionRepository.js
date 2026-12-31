@@ -5,6 +5,7 @@ const SELECT = `SELECT
   s.id,
   s.owner_user_id AS ownerId,
   s.home_guild_id AS guildId,
+  s.guild_name AS guildName,
   s.status,
   s.max_bots AS maxBots,
   s.prefix,
@@ -32,6 +33,13 @@ export class SubscriptionRepository {
          (id, owner_user_id, home_guild_id, max_bots, starts_at, ends_at, status, prefix, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, 'active', ?, datetime('now'), datetime('now'))`,
       [id, ownerId, guildId, maxBots, startsAt, endsAt, prefix],
+    );
+  }
+
+  rememberGuildName(guildId, name) {
+    return db.run(
+      "UPDATE subscriptions SET guild_name = ? WHERE home_guild_id = ? AND guild_name IS NOT ?",
+      [name, guildId, name],
     );
   }
 

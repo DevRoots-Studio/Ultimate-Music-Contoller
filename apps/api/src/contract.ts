@@ -18,7 +18,7 @@ export interface Subscription {
   id: string;
   ownerId: string;
   guildId: string;
-  /** Null while none of its bots is in the server. */
+  /** Null until one of its bots has been in the server. */
   serverName: string | null;
   status: SubscriptionStatus;
   isRunning: boolean;

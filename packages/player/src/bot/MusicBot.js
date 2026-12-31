@@ -349,14 +349,22 @@ export class MusicBot {
     client.on(Events.Error, (error) => this.log("error", "Discord client", error));
     client.on(Events.Invalidated, () => this.fleet.lost(this));
     client.on(Events.GuildCreate, (guild) => void this._guardGuild(guild, { isNew: true }));
+    client.on(Events.GuildUpdate, () => this._rememberServer());
     client.on(Events.MessageCreate, (message) => this._onMessage(message));
     client.on(Events.InteractionCreate, (interaction) => this._onInteraction(interaction));
     client.on(Events.VoiceStateUpdate, (before, after) => this._onVoice(before, after));
   }
 
+  _rememberServer() {
+    if (this.guild) this.core.subscriptions.rememberServer(this.guildId, this.guild.name);
+  }
+
   /** A bot belongs to one server. Anywhere else someone would use what another person pays for. */
   async _guardGuild(guild, { isNew = false } = {}) {
-    if (guild.id === this.guildId) return;
+    if (guild.id === this.guildId) {
+      this._rememberServer();
+      return;
+    }
     let error = null;
     try {
       await guild.leave();

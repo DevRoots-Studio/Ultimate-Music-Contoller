@@ -27,7 +27,7 @@ export function endLine(subscription) {
     : `Active until ${date} · ${formatTimeRemaining(subscription.endsAt)} left`;
 }
 
-/** The server's name, when the controller or one of the music bots is there. */
+/** The server's name, or the last known one when none of the bots is there. */
 export function serverName(request, subscription, bots = []) {
   const name =
     request.controller.client.guilds.cache.get(subscription.guildId)?.name ??
@@ -35,7 +35,8 @@ export function serverName(request, subscription, bots = []) {
     request.core.bots
       .listBySubscription(subscription.id)
       .map((bot) => request.core.fleet.statusOf(bot.botId)?.serverName)
-      .find(Boolean);
+      .find(Boolean) ??
+    subscription.guildName;
   return name ? plain(name, 80) : `Server ${subscription.guildId}`;
 }
 

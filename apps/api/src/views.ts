@@ -72,7 +72,7 @@ export function subscriptionView(core: Core, subscription: any, actor: Actor): S
     id: subscription.id,
     ownerId: subscription.ownerId,
     guildId: subscription.guildId,
-    serverName: names.find(Boolean) ?? null,
+    serverName: names.find(Boolean) ?? subscription.guildName,
     status: subscription.status,
     isRunning: core.subscriptions.isRunning(subscription),
     maxBots: subscription.maxBots,

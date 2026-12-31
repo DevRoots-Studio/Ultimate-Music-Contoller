@@ -3,7 +3,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { forbidden, invalid, unavailable } from "@umc/core/utils/errors.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { CONFIG, type ApiConfig } from "../tokens.js";
+import { CONFIG, CORE, type ApiConfig, type Core } from "../tokens.js";
 import { readCookie } from "./cookies.js";
 import type { Profile } from "./Sessions.js";
 
@@ -27,7 +27,10 @@ const pageOf = (value: unknown) =>
  */
 @Injectable()
 export class DiscordLogin {
-  constructor(@Inject(CONFIG) private readonly config: ApiConfig) {}
+  constructor(
+    @Inject(CONFIG) private readonly config: ApiConfig,
+    @Inject(CORE) private readonly core: Core,
+  ) {}
 
   /** Remembers where the person was and gives the address of Discord. */
   begin(request: Request, response: Response): string {
@@ -45,7 +48,7 @@ export class DiscordLogin {
       maxAge: TEN_MINUTES,
     });
     if (isMockLogin) {
-      const as = String(request.query.as ?? "");
+      const as = String(request.query.as ?? this.core.settings.ownerIds[0] ?? "");
       return `${this.callbackUrl}?${new URLSearchParams({ state, code: as })}`;
     }
     const query = new URLSearchParams({
@@ -72,9 +75,20 @@ export class DiscordLogin {
     if (error) throw invalid("Discord says that you didn't agree. You can try again.");
     if (typeof code !== "string" || !code) throw invalid("Discord's answer has no code.");
     const profile = this.config.isMockLogin
-      ? { id: code, username: `user-${code.slice(-4)}`, globalName: null, avatarUrl: null }
+      ? await this.pretend(code)
       : await this.profileFor(code, started.verifier);
     return { profile, page: started.page };
+  }
+
+  /** Anyone, with the name Discord gives when it can be asked. */
+  private async pretend(id: string): Promise<Profile> {
+    const known = await this.core.discord.user(id).catch(() => null);
+    return {
+      id,
+      username: known?.name ?? `user-${id.slice(-4)}`,
+      globalName: null,
+      avatarUrl: known?.avatarUrl ?? null,
+    };
   }
 
   private readStart(request: Request) {
