@@ -191,11 +191,14 @@ import { EXAMPLES } from "../data/tracks";
       field.follow(levels);
       listen = field.listen;
       root.classList.add("ready");
-      dispatchEvent(new Event("resize"));
     } catch (error) {
       console.warn("The moving picture needs WebGL.", error);
     }
   };
-  if (document.readyState === "complete") void start();
-  else addEventListener("load", start);
+  const whenIdle = () =>
+    "requestIdleCallback" in window
+      ? requestIdleCallback(() => void start(), { timeout: 1_500 })
+      : setTimeout(start, 200);
+  if (document.readyState === "complete") whenIdle();
+  else addEventListener("load", whenIdle);
 </script>

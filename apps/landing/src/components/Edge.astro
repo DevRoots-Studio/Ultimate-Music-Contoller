@@ -9,9 +9,19 @@ const WIDTH = 100;
 const TALL = 190;
 const columns = Array.from({ length: 30 }, (_, index) => {
   const random = Math.abs(Math.sin((index + 1) * 12.9898 * (seed + 0.37)) * 43758.5453) % 1;
-  return { x: index * WIDTH, y: Math.round(18 + 118 * random) };
+  return { x: index * WIDTH, y: 18 + 24 * Math.round(5 * random) };
 });
 const [tip, rise] = [WIDTH / 4, 15];
+
+/** Columns of the same height share their paths, so that the browser has few things to draw. */
+const heights = [...new Set(columns.map(({ y }) => y))];
+const join = (draw: (left: number, right: number, x: number, end: number, y: number) => string, y?: number) =>
+  columns
+    .filter((column) => y === undefined || column.y === y)
+    .map((column) =>
+      draw(column.x + tip, column.x + WIDTH - tip, column.x, column.x + WIDTH, column.y),
+    )
+    .join("");
 ---
 
 <svg
@@ -26,33 +36,33 @@ const [tip, rise] = [WIDTH / 4, 15];
       <stop offset="1" stop-color="#000" stop-opacity="0"></stop>
     </linearGradient>
   </defs>
-  {
-    columns.map(({ x, y }) => {
-      const [left, right] = [x + tip, x + WIDTH - tip];
-      const end = x + WIDTH;
-      return (
-        <g>
-          <path fill={color} d={`M${x} ${y}L${left} ${y - rise}H${right}L${end} ${y}V${TALL}H${x}Z`} />
+  <path
+    fill={color}
+    d={join((a, b, x, end, y) => `M${x} ${y}L${a} ${y - rise}H${b}L${end} ${y}V${TALL}H${x}Z`)}></path>
+  <g fill={`url(#edge-${seed})`}>
+    {
+      heights.map((height) => (
+        <>
           <path
-            fill={`url(#edge-${seed})`}
-            d={`M${left} ${y + rise}H${right}V${TALL}H${left}Z`}
             opacity=".38"
+            d={join((a, b, _x, _end, y) => `M${a} ${y + rise}H${b}V${TALL}H${a}Z`, height)}
           />
-          <path fill={`url(#edge-${seed})`} d={`M${right} ${y + rise}L${end} ${y}V${TALL}H${right}Z`} />
+          <path d={join((_a, b, _x, end, y) => `M${b} ${y + rise}L${end} ${y}V${TALL}H${b}Z`, height)} />
           <path
-            fill={`url(#edge-${seed})`}
-            d={`M${x} ${y}L${left} ${y + rise}V${TALL}H${x}Z`}
             opacity=".7"
+            d={join((a, _b, x, _end, y) => `M${x} ${y}L${a} ${y + rise}V${TALL}H${x}Z`, height)}
           />
-          <path
-            fill="#fff"
-            opacity=".22"
-            d={`M${x} ${y}L${left} ${y - rise}H${right}L${end} ${y}L${right} ${y + rise}H${left}Z`}
-          />
-        </g>
-      );
-    })
-  }
+        </>
+      ))
+    }
+  </g>
+  <path
+    fill="#fff"
+    opacity=".22"
+    d={join(
+      (a, b, x, end, y) =>
+        `M${x} ${y}L${a} ${y - rise}H${b}L${end} ${y}L${b} ${y + rise}H${a}Z`,
+    )}></path>
 </svg>
 
 <style>

@@ -11,7 +11,9 @@ The website should show in seconds what several bots are good for, and let peopl
 
 Astro writes plain HTML with small scripts for the examples. [sound.ts](../../apps/landing/src/scripts/sound.ts) makes three short loops with the Web Audio API. The effects use the values of the real FFmpeg filters.
 
-The opening is the logo as a place: a field of hexagon columns, drawn with three.js. Each example channel is an island with one colour, and that colour means the same channel on the whole page. The columns of an island follow the real sound. three.js loads after the text, and [field.webp](../../apps/landing/public/field.webp) stands there until then, and for good where there is no WebGL. With reduced motion the field stands still.
+The opening is the logo as a place: a field of hexagon columns, drawn with WebGL. Each example channel is an island with one colour, and that colour means the same channel on the whole page. The columns of an island follow the real sound. The field starts when the page is loaded and idle. [field.webp](../../apps/landing/public/field.webp) stands there until then, and for good where there is no fast WebGL. With reduced motion the field stands still.
+
+[field.ts](../../apps/landing/src/scripts/field.ts) draws it without a library, because it's one shape many times. The graphics card works out the heights, only visible columns are drawn, and it draws 30 pictures a second while nothing happens. Outside the window it stops.
 
 The footer names DevRoots as the maker and links to the team.
 
@@ -26,6 +28,7 @@ Tests compare the page with the bots: each command and effect it names has to ex
 
 ## Not chosen
 
+- **three.js for the field**: how it was first drawn. That was 574 kB of script, drew 3.8 million triangles for each picture and kept a mid-range graphics card at 98 %. The own code is 11 kB, draws about 3 % of the triangles and looks the same.
 - **A page of the dashboard**: it would load React for people who only want to read.
 - **A dark page with one bright green**: the first version. It looked like every other bot website.
 - **A video for the opening**: larger than the code, and it couldn't react to a click.

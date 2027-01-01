@@ -16,12 +16,10 @@
     "@fontsource-variable/alexandria": "catalog:",
     "@fontsource-variable/mona-sans": "catalog:",
     "@umc/brand": "workspace:*",
-    "astro": "catalog:",
-    "three": "catalog:"
+    "astro": "catalog:"
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
-    "@types/three": "catalog:",
     "@umc/eslint-config": "workspace:*",
     "@umc/player": "workspace:*",
     "eslint": "catalog:",

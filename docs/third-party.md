@@ -6,7 +6,6 @@
 | [Geist](https://github.com/vercel/geist-font)        | Font of the dashboard                                            | SIL OFL 1.1      |
 | [Mona Sans](https://github.com/github/mona-sans)     | Font of the website                                              | SIL OFL 1.1      |
 | [Alexandria](https://github.com/Gue3bara/Alexandria) | Arabic words on the website                                      | SIL OFL 1.1      |
-| [three.js](https://threejs.org)                      | The 3D field on the website                                      | MIT              |
 | [FFmpeg](https://ffmpeg.org) through `ffmpeg-static` | Reads and changes sound. Runs as its own program                 | GPL 3.0 or later |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp)           | Finds streams. Downloaded while running, runs as its own program | Unlicense        |
 

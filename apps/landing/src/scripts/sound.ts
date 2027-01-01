@@ -237,6 +237,8 @@ function addNoise(
 let context: AudioContext | null = null;
 let master: GainNode;
 let analyser: AnalyserNode;
+let bins: Uint8Array<ArrayBuffer>;
+let rest = 0;
 let playing: { source: AudioBufferSourceNode; gain: GainNode; owner: string } | null = null;
 let turn = 0;
 
@@ -248,6 +250,7 @@ function prepare() {
   context = new AudioContext();
   master = new GainNode(context, { gain: 0.8 });
   analyser = new AnalyserNode(context, { fftSize: 2048, smoothingTimeConstant: 0.7 });
+  bins = new Uint8Array(analyser.frequencyBinCount);
   master.connect(analyser).connect(context.destination);
   return context;
 }
@@ -258,6 +261,7 @@ export async function play(
 ) {
   const audio = prepare();
   const mine = (turn += 1);
+  clearTimeout(rest);
   await audio.resume();
   if (!rendered.has(id)) rendered.set(id, render(id));
   const buffer = await rendered.get(id)!;
@@ -290,6 +294,7 @@ function applyEffect(audio: AudioContext, input: AudioNode, effect: EffectId): A
     const wave = new OscillatorNode(audio, { frequency: 0.09 });
     wave.connect(panner.pan);
     wave.start();
+    input.addEventListener("ended", () => wave.stop());
     return input.connect(panner);
   }
   if (effect === "karaoke") {
@@ -324,27 +329,37 @@ function fadeOut() {
 export function stop() {
   turn += 1;
   fadeOut();
+  // A silent sound engine keeps working until someone sends it to sleep.
+  clearTimeout(rest);
+  rest = window.setTimeout(() => void context?.suspend(), 800);
   events.dispatchEvent(new CustomEvent("change", { detail: null }));
 }
 
 /** How loud the parts between these limits are now, each from 0 to 1. The limits are in Hz. */
 function measure(limits: number[]): number[] {
-  const silence = limits.slice(1).map(() => 0);
-  if (!playing || !context) return silence;
-  const bins = new Uint8Array(analyser.frequencyBinCount);
+  const parts = new Array<number>(limits.length - 1).fill(0);
+  if (!playing || !context) return parts;
   analyser.getByteFrequencyData(bins);
   const width = context.sampleRate / analyser.fftSize;
-  return silence.map((_, index) => {
+  for (let index = 0; index < parts.length; index += 1) {
     const from = Math.floor(limits[index]! / width);
-    const part = bins.slice(from, Math.max(from + 1, Math.floor(limits[index + 1]! / width)));
-    return part.reduce((sum, value) => sum + value, 0) / part.length / 255;
-  });
+    const to = Math.max(from + 1, Math.floor(limits[index + 1]! / width));
+    let sum = 0;
+    for (let bin = from; bin < to; bin += 1) sum += bins[bin]!;
+    parts[index] = sum / (to - from) / 255;
+  }
+  return parts;
 }
 
+const RINGS = [40, 150, 340, 800, 2_200, 8_000];
 /** Five parts from low to high, for the rings of an island. */
-export const levels = () =>
-  measure([40, 150, 340, 800, 2_200, 8_000]).map((level) => Math.min(1, level ** 1.6 * 1.5));
+export const levels = () => measure(RINGS).map((level) => Math.min(1, level ** 1.6 * 1.5));
 
+let limits: number[] = [];
 /** The whole sound from low to high in as many bars as wanted. */
-export const spectrum = (bars: number) =>
-  measure(Array.from({ length: bars + 1 }, (_, index) => 45 * 240 ** (index / bars)));
+export function spectrum(bars: number) {
+  if (limits.length !== bars + 1) {
+    limits = Array.from({ length: bars + 1 }, (_, index) => 45 * 240 ** (index / bars));
+  }
+  return measure(limits);
+}

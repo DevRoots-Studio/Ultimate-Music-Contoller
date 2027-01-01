@@ -200,7 +200,8 @@ import Edge from "./Edge.astro";
     halt.disabled = !effect;
     const { label, about: text } = EFFECTS.find(({ id }) => id === (effect ?? "off"))!;
     about.textContent = `${label}. ${text}`;
-    root.style.setProperty("--song", EXAMPLES.find(({ id }) => id === song())!.colors[0]);
+    color = EXAMPLES.find(({ id }) => id === song())!.colors[0];
+    root.style.setProperty("--song", color);
   }
   root.addEventListener("click", (event) => {
     const target = event.target as Element;
@@ -224,12 +225,21 @@ import Edge from "./Edge.astro";
   let isVisible = false;
   let frame = 0;
 
+  /** The same face of all columns in one go, because each fill costs time. */
+  const FACES: [shade: string, points: (step: number, rise: number) => [number, number][]][] = [
+    ["", (step, rise) => [[0, 0], [step / 4, -rise], [step * 0.75, -rise], [step, 0], [step, NaN], [0, NaN]]],
+    ["rgb(0 0 0 / .3)", (step, rise) => [[0, 0], [step / 4, rise], [step / 4, NaN], [0, NaN]]],
+    ["rgb(0 0 0 / .14)", (step, rise) => [[step / 4, rise], [step * 0.75, rise], [step * 0.75, NaN], [step / 4, NaN]]],
+    ["rgb(0 0 0 / .46)", (step, rise) => [[step * 0.75, rise], [step, 0], [step, NaN], [step * 0.75, NaN]]],
+    ["rgb(255 255 255 / .2)", (step, rise) => [[0, 0], [step / 4, -rise], [step * 0.75, -rise], [step, 0], [step * 0.75, rise], [step / 4, rise]]],
+  ];
+  const size = { width: 0, height: 0 };
+  let color = "";
+
   /** The sound as a row of hexagon columns. Without sound they show the shape of the song. */
   function draw() {
-    const scale = Math.min(devicePixelRatio, 2);
-    const [width, height] = [canvas.clientWidth, canvas.clientHeight];
-    if (canvas.width !== Math.round(width * scale)) canvas.width = Math.round(width * scale);
-    if (canvas.height !== Math.round(height * scale)) canvas.height = Math.round(height * scale);
+    const { width, height } = size;
+    if (!width) return;
     const count = Math.max(18, Math.min(52, Math.round(width / 28)));
     const goal = effect ? spectrum(count) : waveform(song(), count).map((level) => level * 0.34);
     if (heights.length !== count) heights = goal;
@@ -237,30 +247,31 @@ import Edge from "./Edge.astro";
       const next = goal[index]!;
       return isStill ? next : now + (next - now) * (next > now ? 0.55 : 0.16);
     });
-    pen.setTransform(scale, 0, 0, scale, 0, 0);
     pen.clearRect(0, 0, width, height);
-    const color = getComputedStyle(root).getPropertyValue("--song");
     const step = width / count;
-    const tip = step / 4;
     const rise = step * 0.15;
-    heights.forEach((level, index) => {
-      const left = index * step;
-      const top = height - rise - level * (height - rise * 2) * 0.97;
-      const face = (points: [number, number][], shade: string) => {
-        pen.beginPath();
-        for (const [x, y] of points) pen.lineTo(left + x, y);
-        pen.closePath();
-        pen.fillStyle = color;
-        pen.fill();
-        pen.fillStyle = shade;
-        pen.fill();
-      };
-      const [a, b] = [tip, step - tip];
-      face([[0, top], [a, top + rise], [a, height], [0, height]], "rgb(0 0 0 / .3)");
-      face([[a, top + rise], [b, top + rise], [b, height], [a, height]], "rgb(0 0 0 / .14)");
-      face([[b, top + rise], [step, top], [step, height], [b, height]], "rgb(0 0 0 / .46)");
-      face([[0, top], [a, top - rise], [b, top - rise], [step, top], [b, top + rise], [a, top + rise]], "rgb(255 255 255 / .2)");
-    });
+    for (const [shade, points] of FACES) {
+      pen.beginPath();
+      heights.forEach((level, index) => {
+        const top = height - rise - level * (height - rise * 2) * 0.97;
+        // A point without a height is on the floor.
+        points(step, rise).forEach(([x, y], at) => {
+          const down = Number.isNaN(y) ? height : top + y;
+          if (at) pen.lineTo(index * step + x, down);
+          else pen.moveTo(index * step + x, down);
+        });
+      });
+      pen.fillStyle = shade || color;
+      pen.fill();
+    }
+  }
+  function resize() {
+    const scale = Math.min(devicePixelRatio, 1.5);
+    Object.assign(size, { width: canvas.clientWidth, height: canvas.clientHeight });
+    canvas.width = Math.round(size.width * scale);
+    canvas.height = Math.round(size.height * scale);
+    pen.setTransform(scale, 0, 0, scale, 0, 0);
+    wake();
   }
   let calm = 0;
   function loop() {
@@ -274,7 +285,7 @@ import Edge from "./Edge.astro";
     calm = 0;
     if (isVisible) loop();
   }
-  new ResizeObserver(wake).observe(canvas);
+  new ResizeObserver(resize).observe(canvas);
   new IntersectionObserver(([entry]) => {
     isVisible = entry!.isIntersecting;
     wake();
