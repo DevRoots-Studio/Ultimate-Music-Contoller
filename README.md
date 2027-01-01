@@ -6,7 +6,7 @@
 
 <p align="center">Several music bots for one Discord server. Each voice channel plays its own songs.</p>
 
-![The overview of the dashboard, with example data](apps/landing/src/assets/overview.png)
+![The overview of the dashboard, with example data](docs/images/dashboard.png)
 
 One controller runs a whole fleet of music bots, for one server or for many customers:
 
