@@ -1,19 +1,20 @@
-@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/mona-sans/standard.css";
+@import "@fontsource-variable/alexandria/index.css";
 
 :root {
-  --ink: #060c09;
-  --panel: #0b1410;
-  --raised: #13201a;
-  --line: #22342b;
-  --edge: #5c7468;
-  --text: #eaf3ee;
-  --muted: #a3b7ab;
-  --mint: #42f2a7;
   --emerald: #1ad688;
+  --mint: #a9f3d1;
+  --forest: #063a28;
+  --ink: #07150f;
   --paper: #f2f7f4;
-  --side: clamp(1.25rem, 5vw, 6.5rem);
-  --cut: 0.65em;
-  color-scheme: dark;
+  --sun: #ffc53d;
+  --coral: #ff6b4a;
+  --sky: #8ecbff;
+  /** What a section stands on. Each section sets both. */
+  --ground: var(--paper);
+  --text: var(--ink);
+  --side: clamp(1.25rem, 4.5vw, 5.5rem);
+  --press: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 *,
@@ -21,154 +22,160 @@
 ::after {
   box-sizing: border-box;
 }
-
 html {
-  background: var(--ink);
-  color: var(--text);
-  font-family: "Figtree Variable", system-ui, sans-serif;
+  background: var(--emerald);
+  color: var(--ink);
+  font-family: "Mona Sans Variable", system-ui, sans-serif;
   font-size: clamp(1rem, 0.94rem + 0.25vw, 1.2rem);
   line-height: 1.5;
-  scroll-padding-top: 2rem;
-  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  scroll-behavior: smooth;
+  scroll-padding-top: 4rem;
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
+body {
+  margin: 0;
+  overflow-x: clip;
 }
-
-body,
 h1,
 h2,
 h3,
 p,
-ul,
 ol,
+ul,
 dl,
 dd,
 figure,
-fieldset,
-legend {
+fieldset {
   margin: 0;
   padding: 0;
 }
-
-ul,
-ol {
-  list-style: none;
-}
-
 fieldset {
   border: 0;
   min-width: 0;
 }
-
-img,
-svg {
+ol,
+ul {
+  list-style: none;
+}
+h1,
+h2,
+.wide {
+  font-stretch: 125%;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 0.96;
+  text-wrap: balance;
+}
+h2 {
+  font-size: clamp(2.1rem, 5.6vw, 5.4rem);
+}
+h3 {
+  font-stretch: 112%;
+  font-weight: 750;
+  font-size: 1.3rem;
+  line-height: 1.15;
+}
+p {
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+.lead {
+  font-size: 1.22em;
+  line-height: 1.42;
+  max-width: 36ch;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 0.08em;
+}
+svg,
+img {
   display: block;
   max-width: 100%;
 }
-
 button,
-input,
-select {
+input {
   font: inherit;
   color: inherit;
 }
-
-a {
-  color: inherit;
-  text-underline-offset: 0.25em;
+button,
+summary,
+label {
+  touch-action: manipulation;
 }
-
-h1,
-h2 {
-  font-weight: 560;
-  line-height: 1.06;
-  text-wrap: balance;
+button,
+summary {
+  cursor: pointer;
 }
-
-h1 {
-  font-size: clamp(2.5rem, 6vw, 6.4rem);
-}
-
-h2 {
-  font-size: clamp(2rem, 4vw, 4.2rem);
-}
-
 :focus-visible {
-  outline: 3px solid var(--mint);
-  outline-offset: 3px;
+  outline: 3px solid var(--text);
+  outline-offset: 4px;
 }
-
 ::selection {
-  background: var(--emerald);
-  color: var(--ink);
+  background: var(--ink);
+  color: var(--emerald);
 }
 
-.lead {
-  max-width: 34ch;
-  font-size: 1.16em;
-  text-wrap: pretty;
+.section {
+  position: relative;
+  background: var(--ground);
+  color: var(--text);
+  padding: clamp(4.5rem, 9vw, 9.5rem) var(--side) clamp(8rem, 15vw, 15rem);
 }
 
-.note {
-  font-size: 0.86rem;
-  color: var(--muted);
-  max-width: 62ch;
-}
-
-.band {
-  padding: clamp(3.5rem, 7vw, 8rem) var(--side);
-}
-
-/* The cut corners come from the hexagon of the logo. */
-.button {
+/* Everything that can be pressed is a column: it has a side, and it goes down. */
+.key {
+  --top: var(--ink);
+  --label: var(--paper);
+  --below: color-mix(in oklab, var(--top), black 38%);
+  --depth: 0.42rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.6em;
-  min-height: 3.1em;
-  padding: 0.7em 1.5em;
+  gap: 0.6rem;
+  min-height: 3.1rem;
+  padding: 0.55rem 1.3rem;
   border: 0;
-  background: var(--fill, var(--emerald));
-  color: var(--label, var(--ink));
-  font-weight: 600;
-  line-height: 1.2;
-  text-align: center;
+  border-radius: 0.8rem;
+  background: var(--top);
+  color: var(--label);
+  font-weight: 650;
+  line-height: 1.15;
   text-decoration: none;
-  cursor: pointer;
-  clip-path: polygon(
-    var(--cut) 0,
-    100% 0,
-    100% calc(100% - var(--cut)),
-    calc(100% - var(--cut)) 100%,
-    0 100%,
-    0 var(--cut)
-  );
-  transition: background-color 0.15s;
+  box-shadow: 0 var(--depth) 0 var(--below);
+  transition:
+    translate 160ms var(--press),
+    box-shadow 160ms var(--press),
+    background-color 160ms ease;
 }
-
-.button:hover {
-  background: var(--fill-hover, var(--mint));
+.key.ink {
+  --below: #3b5a4b;
 }
-
-/* An outline would be cut off with the corners. */
-.button:focus-visible {
-  outline: 0;
-  box-shadow: inset 0 0 0 3px var(--label, var(--ink));
+.key.paper {
+  --top: #fff;
+  --label: var(--ink);
+  --below: #a9bfb3;
 }
-
-.quiet {
-  --fill: var(--raised);
-  --fill-hover: var(--line);
-  --label: var(--text);
+.key:active,
+.key[aria-pressed="true"],
+label.key:has(:checked) {
+  translate: 0 calc(var(--depth) - 0.08rem);
+  box-shadow: 0 0.08rem 0 var(--below);
 }
-
-.button svg {
-  width: 1.05em;
-  height: 1.05em;
+@media (hover: hover) and (pointer: fine) {
+  .key:hover:not(:active, [aria-pressed="true"], :has(:checked)) {
+    translate: 0 0.12rem;
+    box-shadow: 0 calc(var(--depth) - 0.12rem) 0 var(--below);
+  }
+}
+.key:has(:focus-visible) {
+  outline: 3px solid var(--text);
+  outline-offset: 4px;
+}
+.key svg {
+  width: 1.1em;
+  height: 1.1em;
   flex: none;
 }
 
@@ -180,7 +187,30 @@ h2 {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-
+.skip {
+  position: absolute;
+  z-index: 10;
+  left: var(--side);
+  top: -9rem;
+}
+.skip:focus {
+  top: 1rem;
+}
 [hidden] {
   display: none !important;
+}
+.numbers {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition-duration: 1ms !important;
+  }
 }

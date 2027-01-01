@@ -1,22 +1,20 @@
 ---
 import { EXAMPLES } from "../data/tracks";
-import Cover from "./Cover.astro";
+import BotFace from "./BotFace.astro";
+import Edge from "./Edge.astro";
 ---
 
-<section class="band" data-look>
-  <div class="profile">
-    <div class="banner"></div>
-    <div class="body">
-      <div class="faces">
-        {EXAMPLES.map((example, index) => <Cover example={example} class={`face face-${index}`} />)}
-        <i></i>
-      </div>
-      <p class="name"><span data-name>Night Owl Radio</span> <b>APP</b></p>
-      <p class="doing">Listening to <strong data-doing>Paper Boats</strong></p>
+<section class="section" data-look>
+  <div class="preview">
+    <div class="faces">
+      {EXAMPLES.map((example, index) => <BotFace {example} class={`face face-${index}`} />)}
     </div>
+    <p class="name wide" data-name>Night Owl Radio</p>
+    <p class="doing">Listening to <b data-doing>Paper Boats</b></p>
   </div>
   <div class="edit">
-    <h2>Give each bot its own name and face</h2>
+    <h2>Your bots, your names</h2>
+    <p class="lead">Each bot can look like a part of your server.</p>
     <div class="field">
       <label for="look-name">Name</label>
       <input id="look-name" maxlength="32" value="Night Owl Radio" autocomplete="off" />
@@ -33,109 +31,84 @@ import Cover from "./Cover.astro";
             <label>
               <input type="radio" name="face" value={index} checked={index === 0} />
               <span class="hidden">{["Hills", "Bars", "Half moons"][index]}</span>
-              <Cover example={example} />
+              <BotFace {example} />
             </label>
           ))
         }
       </div>
     </fieldset>
-    <p class="note">For your own bots you can upload any picture and add a banner.</p>
+    <p>For your own bots you can upload any picture and add a banner.</p>
   </div>
+  <Edge color="var(--paper)" seed={4} />
 </section>
 
 <style>
-  section {
+  .section {
+    --ground: var(--sky);
     display: grid;
-    grid-template-columns: 4fr 5fr;
-    gap: clamp(2rem, 8vw, 9rem);
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
     align-items: center;
+    gap: clamp(2.5rem, 7vw, 8rem);
   }
-  .profile {
-    background: #232428;
-    color: #f2f3f5;
-    border-radius: 14px;
-    overflow: hidden;
-    font-size: clamp(1rem, 1.35vw, 1.4rem);
-  }
-  .banner {
-    height: 9em;
-    background: var(--ground, #17324d);
-  }
-  .body {
-    padding: 0 1.4em 1.6em;
+  .preview {
+    min-width: 0;
   }
   .faces {
-    position: relative;
-    width: 8em;
-    height: 8em;
-    margin-top: -4em;
+    display: grid;
+    width: min(86%, 25rem);
   }
-  .faces :global(.face) {
-    position: absolute;
-    inset: 0;
-    border: 0.45em solid #232428;
-    border-radius: 50%;
-    visibility: hidden;
+  .faces :global(svg) {
+    grid-area: 1 / 1;
+    width: 100%;
+    opacity: 0;
+    scale: 0.95;
+    transition:
+      opacity 200ms ease,
+      scale 320ms var(--press);
   }
-  section:has([value="0"]:checked) :global(.face-0),
-  section:has([value="1"]:checked) :global(.face-1),
-  section:has([value="2"]:checked) :global(.face-2) {
-    visibility: visible;
-  }
-  section:has([value="1"]:checked) {
-    --ground: #4a1f2b;
-  }
-  section:has([value="2"]:checked) {
-    --ground: #2b2540;
-  }
-  i {
-    position: absolute;
-    right: 0.45em;
-    bottom: 0.45em;
-    width: 1.9em;
-    height: 1.9em;
-    border: 0.4em solid #232428;
-    border-radius: 50%;
-    background: #23a55a;
+  .section:has([value="0"]:checked) :global(.face-0),
+  .section:has([value="1"]:checked) :global(.face-1),
+  .section:has([value="2"]:checked) :global(.face-2) {
+    opacity: 1;
+    scale: 1;
   }
   .name {
-    margin-top: 0.6em;
-    font-size: 1.4em;
-    font-weight: 650;
-    line-height: 1.25;
+    margin-top: 1.4rem;
+    font-size: clamp(1.7rem, 3.4vw, 3.3rem);
+    line-height: 1.02;
     overflow-wrap: anywhere;
-  }
-  b {
-    font-size: 0.5em;
-    font-weight: 600;
-    background: #5865f2;
-    border-radius: 4px;
-    padding: 0.2em 0.45em;
-    vertical-align: 0.25em;
   }
   .doing {
-    color: #dbdee1;
+    margin-top: 0.6rem;
+    font-size: 1.15rem;
     overflow-wrap: anywhere;
   }
-  .field,
-  fieldset {
-    margin-top: 1.5rem;
+  .edit {
+    display: grid;
+    gap: 1.5rem;
+  }
+  .field {
+    display: grid;
+    gap: 0.4rem;
   }
   .field label,
   legend {
-    display: block;
-    margin-bottom: 0.4rem;
+    font-weight: 650;
+  }
+  legend {
+    margin-bottom: 0.6rem;
   }
   .field input {
+    min-height: 3.3rem;
     width: 100%;
-    max-width: 26rem;
-    padding: 0.7rem 0.9rem;
-    background: var(--panel);
-    border: 1px solid var(--edge);
-    border-radius: 7px;
+    padding: 0.5rem 1rem;
+    border: 0;
+    border-radius: 0.8rem;
+    background: #fff;
+    box-shadow: inset 0 0.28rem 0 #b4cde4;
   }
   ::placeholder {
-    color: var(--muted);
+    color: #47617a;
     opacity: 1;
   }
   .pictures {
@@ -143,32 +116,28 @@ import Cover from "./Cover.astro";
     gap: 0.9rem;
   }
   .pictures label {
-    width: 4.6rem;
-    border-radius: 9px;
-    overflow: hidden;
-    outline: 3px solid transparent;
-    outline-offset: 3px;
+    width: 5rem;
+    padding: 0.35rem;
+    border-radius: 1.1rem;
     cursor: pointer;
+  }
+  .pictures label:has(:checked) {
+    background: var(--ink);
+  }
+  .pictures label:has(:focus-visible) {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
   }
   .pictures input {
     position: absolute;
     opacity: 0;
   }
-  .pictures label:has(:checked) {
-    outline-color: var(--emerald);
-  }
-  .pictures label:has(:focus-visible) {
-    outline-color: var(--text);
-  }
-  .note {
-    margin-top: 1.5rem;
-  }
-  @media (max-width: 760px) {
-    section {
+  @media (max-width: 860px) {
+    .section {
       grid-template-columns: minmax(0, 1fr);
     }
-    .profile {
-      order: 1;
+    .faces {
+      width: min(62%, 20rem);
     }
   }
 </style>

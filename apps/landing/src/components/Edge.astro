@@ -1,0 +1,69 @@
+---
+/** Columns of the next section that stand in front of the one above. */
+interface Props {
+  color: string;
+  seed?: number;
+}
+const { color, seed = 1 } = Astro.props;
+const WIDTH = 100;
+const TALL = 190;
+const columns = Array.from({ length: 30 }, (_, index) => {
+  const random = Math.abs(Math.sin((index + 1) * 12.9898 * (seed + 0.37)) * 43758.5453) % 1;
+  return { x: index * WIDTH, y: Math.round(18 + 118 * random) };
+});
+const [tip, rise] = [WIDTH / 4, 15];
+---
+
+<svg
+  class="edge"
+  viewBox={`0 0 ${columns.length * WIDTH} ${TALL}`}
+  preserveAspectRatio="xMidYMax slice"
+  aria-hidden="true"
+>
+  <defs>
+    <linearGradient id={`edge-${seed}`} x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#000" stop-opacity=".34"></stop>
+      <stop offset="1" stop-color="#000" stop-opacity="0"></stop>
+    </linearGradient>
+  </defs>
+  {
+    columns.map(({ x, y }) => {
+      const [left, right] = [x + tip, x + WIDTH - tip];
+      const end = x + WIDTH;
+      return (
+        <g>
+          <path fill={color} d={`M${x} ${y}L${left} ${y - rise}H${right}L${end} ${y}V${TALL}H${x}Z`} />
+          <path
+            fill={`url(#edge-${seed})`}
+            d={`M${left} ${y + rise}H${right}V${TALL}H${left}Z`}
+            opacity=".38"
+          />
+          <path fill={`url(#edge-${seed})`} d={`M${right} ${y + rise}L${end} ${y}V${TALL}H${right}Z`} />
+          <path
+            fill={`url(#edge-${seed})`}
+            d={`M${x} ${y}L${left} ${y + rise}V${TALL}H${x}Z`}
+            opacity=".7"
+          />
+          <path
+            fill="#fff"
+            opacity=".22"
+            d={`M${x} ${y}L${left} ${y - rise}H${right}L${end} ${y}L${right} ${y + rise}H${left}Z`}
+          />
+        </g>
+      );
+    })
+  }
+</svg>
+
+<style>
+  .edge {
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    bottom: -1px;
+    width: 100%;
+    max-width: none;
+    height: clamp(5rem, 9vw, 9rem);
+    pointer-events: none;
+  }
+</style>

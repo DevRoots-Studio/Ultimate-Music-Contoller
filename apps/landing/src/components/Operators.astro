@@ -1,42 +1,60 @@
 ---
 import { Image } from "astro:assets";
 import overview from "../assets/overview.png";
+import Edge from "./Edge.astro";
 ---
 
-<section class="band" id="operators">
-  <div class="head">
+<section class="section" id="operators">
+  <div class="words">
     <h2>Run bots for many servers</h2>
     <p class="lead">Keep bot tokens in a stock, create codes for customers, and see who changed what.</p>
   </div>
-  <Image
-    src={overview}
-    alt="The overview for system owners: one bot plays now, a chart of songs per day, free tokens, and a subscription that ends within a week."
-    widths={[640, 1100, 1600, overview.width]}
-    sizes="(max-width: 760px) 100vw, 90vw"
-    quality="high"
-  />
-  <p class="note">The real dashboard with example data.</p>
+  <figure>
+    <Image
+      src={overview}
+      alt="The overview for system owners: one bot plays now, a chart of songs per day, free tokens, and a subscription that ends within a week."
+      widths={[640, 1100, 1600, overview.width]}
+      sizes="(max-width: 760px) 120vw, 85vw"
+      quality="high"
+    />
+    <figcaption>The dashboard with example data</figcaption>
+  </figure>
+  <Edge color="var(--paper)" seed={8} />
 </section>
 
 <style>
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
+  .section {
+    --ground: var(--sun);
+    overflow-x: clip;
+  }
+  .words {
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
     align-items: end;
-    gap: 1.4rem 3rem;
-    margin-bottom: clamp(2rem, 4vw, 4rem);
+    gap: 1.5rem clamp(2rem, 5vw, 6rem);
   }
-  h2 {
-    max-width: 12ch;
+  figure {
+    margin-top: clamp(2.5rem, 5vw, 5rem);
+    /* It runs out of the page on the right, like a window that is moved aside. */
+    width: calc(100% + 1.6 * var(--side));
   }
-  img {
+  figure :global(img) {
     width: 100%;
     height: auto;
-    border: 1px solid var(--line);
-    border-radius: 11px;
+    border-radius: 1.2rem;
+    box-shadow: 0 0.8rem 0 #7e5a00;
   }
-  .note {
-    margin-top: 1rem;
+  figcaption {
+    margin-top: 1.8rem;
+  }
+  @media (max-width: 1000px) {
+    .words {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 620px) {
+    figure {
+      width: 155%;
+    }
   }
 </style>

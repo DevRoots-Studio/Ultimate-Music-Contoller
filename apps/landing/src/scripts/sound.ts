@@ -247,7 +247,7 @@ function prepare() {
   if (context) return context;
   context = new AudioContext();
   master = new GainNode(context, { gain: 0.8 });
-  analyser = new AnalyserNode(context, { fftSize: 512, smoothingTimeConstant: 0.72 });
+  analyser = new AnalyserNode(context, { fftSize: 2048, smoothingTimeConstant: 0.7 });
   master.connect(analyser).connect(context.destination);
   return context;
 }
@@ -327,19 +327,24 @@ export function stop() {
   events.dispatchEvent(new CustomEvent("change", { detail: null }));
 }
 
-/** How loud five parts of the sound are now, from low to high, each from 0 to 1. */
-export function levels(): number[] {
-  if (!playing) return [0, 0, 0, 0, 0];
+/** How loud the parts between these limits are now, each from 0 to 1. The limits are in Hz. */
+function measure(limits: number[]): number[] {
+  const silence = limits.slice(1).map(() => 0);
+  if (!playing || !context) return silence;
   const bins = new Uint8Array(analyser.frequencyBinCount);
   analyser.getByteFrequencyData(bins);
-  return [
-    [1, 2],
-    [2, 4],
-    [4, 9],
-    [9, 24],
-    [24, 90],
-  ].map(([from, to]) => {
-    const part = bins.slice(from, to);
+  const width = context.sampleRate / analyser.fftSize;
+  return silence.map((_, index) => {
+    const from = Math.floor(limits[index]! / width);
+    const part = bins.slice(from, Math.max(from + 1, Math.floor(limits[index + 1]! / width)));
     return part.reduce((sum, value) => sum + value, 0) / part.length / 255;
   });
 }
+
+/** Five parts from low to high, for the rings of an island. */
+export const levels = () =>
+  measure([40, 150, 340, 800, 2_200, 8_000]).map((level) => Math.min(1, level ** 1.6 * 1.5));
+
+/** The whole sound from low to high in as many bars as wanted. */
+export const spectrum = (bars: number) =>
+  measure(Array.from({ length: bars + 1 }, (_, index) => 45 * 240 ** (index / bars)));

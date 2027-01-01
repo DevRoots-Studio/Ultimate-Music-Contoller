@@ -9,7 +9,10 @@ export interface Example {
   /** Where the song is when the page opens. */
   at: number;
   people: string[];
+  /** The first one is also the colour of the channel, everywhere on the page. */
   colors: [ground: string, shape: string];
+  /** The speed of its loop in sound.ts. */
+  bpm: number;
 }
 
 /** An invented server. The songs only exist as the short loops that this page makes itself. */
@@ -22,7 +25,8 @@ export const EXAMPLES: Example[] = [
     seconds: 204,
     at: 74,
     people: ["Nora", "Sam", "Yusuf"],
-    colors: ["#17324d", "#f2b84b"],
+    colors: ["#ffc53d", "#4a2500"],
+    bpm: 78,
   },
   {
     id: "grid",
@@ -32,7 +36,8 @@ export const EXAMPLES: Example[] = [
     seconds: 251,
     at: 168,
     people: ["Lina", "Tarek"],
-    colors: ["#4a1f2b", "#e98a6d"],
+    colors: ["#ff6b4a", "#4d0f05"],
+    bpm: 122,
   },
   {
     id: "lantern",
@@ -42,7 +47,8 @@ export const EXAMPLES: Example[] = [
     seconds: 312,
     at: 31,
     people: ["Mira"],
-    colors: ["#2b2540", "#8fd3d1"],
+    colors: ["#8ecbff", "#0c2c4f"],
+    bpm: 64,
   },
 ];
 
@@ -50,7 +56,7 @@ export const EXAMPLES: Example[] = [
 export const COVERS: Record<TrackId, string> = {
   boats: '<path d="M-60 500V353L130 90l110 160 60-70 160 144v176z"/>',
   grid: '<path d="M60 60h85v280H60zM175 130h85v210h-85zM290 200h55v140h-55z"/>',
-  lantern: '<path d="M200 50a150 150 0 0 1 0 300zM170 350a150 150 0 0 1 0-300z"/>',
+  lantern: '<path d="M215 50a150 150 0 0 1 0 300zM185 350a150 150 0 0 1 0-300z"/>',
 };
 
 /** Heights of sound bars from 0.12 to 1. The same song always looks the same. */

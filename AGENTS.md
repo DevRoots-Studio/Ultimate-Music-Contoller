@@ -43,7 +43,7 @@ pnpm --filter @umc/player test
 
 ## Pages
 
-- Green comes from the logo; see the variables in the stylesheets. The hexagon and its cut corners are the only decoration.
+- Green comes from the logo; see the variables in the stylesheets. The hexagon is the only decoration. On the website it's a column: what can be pressed goes down, and each channel keeps its own colour.
 - Plain words. A button says what it does, an error says what to do now.
 - Everything works with the keyboard and at 320 pixels.
 - The website only promises what exists. Its tests compare commands and effects with the bots.

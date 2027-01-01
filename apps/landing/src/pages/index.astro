@@ -1,17 +1,18 @@
 ---
-import Ask from "../components/Ask.astro";
-import Channels from "../components/Channels.astro";
 import Commands from "../components/Commands.astro";
-import Control from "../components/Control.astro";
+import DevRoots from "../components/DevRoots.astro";
 import Effects from "../components/Effects.astro";
-import Freeze from "../components/Freeze.astro";
+import Footer from "../components/Footer.astro";
+import Hero from "../components/Hero.astro";
 import Logo from "../components/Logo.astro";
 import Look from "../components/Look.astro";
 import Operators from "../components/Operators.astro";
 import Questions from "../components/Questions.astro";
+import Remote from "../components/Remote.astro";
 import Rights from "../components/Rights.astro";
+import Server from "../components/Server.astro";
 import Start from "../components/Start.astro";
-import Waits from "../components/Waits.astro";
+import Time from "../components/Time.astro";
 import { LINKS } from "../data/links";
 import Page from "../layouts/Page.astro";
 
@@ -25,155 +26,87 @@ const SECTIONS = [
 ---
 
 <Page
-  title="Ultimate Music Controller: a Discord music bot for every voice channel"
-  description="Several music bots for one Discord server. Each voice channel plays its own songs, controlled with buttons, commands or a web page."
+  title="Ultimate Music Controller: music bots for every voice channel"
+  description="Several music bots for one Discord server. Each voice channel plays its own songs, controlled with buttons, commands or a web page. Made by DevRoots."
 >
-  <a class="skip button" href="#main">Skip to the content</a>
+  <a class="skip key ink" href="#main">Skip to the content</a>
   <header>
-    <a href="/" class="brand"><Logo id="mark-top" /> <span>Ultimate Music Controller</span></a>
+    <a href="/" class="brand"><Logo /> <span>Ultimate Music Controller</span></a>
     <nav aria-label="Main">
-      {
-        SECTIONS.map(([id, label]) => (
-          <a href={`#${id}`} class:list={{ keep: id === "commands" && !LINKS.dashboard }}>
-            {label}
-          </a>
-        ))
-      }
-      {
-        LINKS.dashboard && (
-          <a href={LINKS.dashboard} class="keep">
-            Dashboard
-          </a>
-        )
-      }
+      {SECTIONS.slice(0, 4).map(([id, label]) => <a href={`#${id}`}>{label}</a>)}
+      {LINKS.dashboard && <a href={LINKS.dashboard}>Dashboard</a>}
     </nav>
+    <a href="#devroots" class="by">by <DevRoots /> <b>DevRoots</b></a>
   </header>
   <main id="main">
-    <section class="opening">
-      <h1>A music bot for every voice channel</h1>
-      <div class="offer">
-        <p class="lead">
-          One bot can only play in one channel. With several in your Discord server, each channel
-          hears its own songs.
-        </p>
-        {
-          LINKS.redeem ? (
-            <a class="button" href={LINKS.redeem}>
-              Redeem a code
-            </a>
-          ) : (
-            <a class="button" href="#effects">
-              Hear the effects
-            </a>
-          )
-        }
-      </div>
-      <div class="live"><Channels /></div>
-    </section>
-    <Ask />
-    <Control />
+    <Hero />
+    <Server />
+    <Remote />
     <Effects />
     <Look />
-    <Commands />
+    <Time />
     <Rights />
-    <Waits />
-    <Freeze />
+    <Commands />
     <Operators />
     <Questions />
     <Start />
   </main>
-  <footer>
-    <nav aria-label="Sections" class="sections">
-      {SECTIONS.map(([id, label]) => <a href={`#${id}`}>{label}</a>)}
-    </nav>
-    <p>Made by DevRoots. Not connected to Discord Inc.</p>
-    <p>The server, people and songs on this page are examples.</p>
-    <a href="#main">Back to the top</a>
-  </footer>
+  <Footer sections={SECTIONS} />
 </Page>
 
 <style>
-  .skip {
-    position: absolute;
-    left: 1rem;
-    top: -6rem;
-    z-index: 5;
-  }
-  .skip:focus {
-    top: 1rem;
-  }
   header {
+    position: absolute;
+    z-index: 2;
+    inset: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
-    padding: 1.3rem var(--side);
+    gap: 1rem 2rem;
+    padding: 1.1rem var(--side);
   }
-  .brand {
+  header a {
+    text-decoration: none;
+  }
+  .brand,
+  .by {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
-    font-weight: 650;
-    font-size: 1.1rem;
-    text-decoration: none;
-    line-height: 1.15;
+    gap: 0.6rem;
+  }
+  .brand {
+    font-stretch: 112%;
+    font-weight: 750;
+    line-height: 1.1;
   }
   .brand :global(svg) {
-    width: 2.6rem;
+    width: 2.1rem;
+    flex: none;
+  }
+  .by {
+    gap: 0.35rem;
+    white-space: nowrap;
+  }
+  .by :global(svg) {
+    flex: none;
+    width: 1.25rem;
   }
   nav {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0 1.6rem;
+    gap: 0 1.9rem;
+    font-weight: 550;
   }
   nav a {
     padding: 0.5rem 0;
-    text-decoration: none;
   }
-  nav a:hover {
-    text-decoration: underline;
-  }
-  /* Small screens have no room for these links at the top. */
-  .sections {
-    display: none;
-    width: 100%;
-    color: var(--text);
-  }
-  .opening {
-    display: grid;
-    grid-template-columns: 7fr 4fr;
-    gap: clamp(1.5rem, 3vw, 3rem) clamp(2rem, 5vw, 6rem);
-    align-items: end;
-    padding: clamp(1.5rem, 4vw, 4.5rem) var(--side) clamp(3rem, 6vw, 6rem);
-  }
-  .live {
-    grid-column: 1 / -1;
-  }
-  .offer {
-    display: grid;
-    gap: 1.4rem;
-    justify-items: start;
-  }
-  footer {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.5rem 2rem;
-    padding: 2rem var(--side);
-    font-size: 0.92rem;
-    color: var(--muted);
+  @media (hover: hover) and (pointer: fine) {
+    header a:hover {
+      text-decoration: underline;
+    }
   }
   @media (max-width: 1000px) {
-    header nav a:not(.keep) {
+    nav {
       display: none;
-    }
-    footer .sections {
-      display: flex;
-    }
-  }
-  @media (max-width: 760px) {
-    .opening {
-      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

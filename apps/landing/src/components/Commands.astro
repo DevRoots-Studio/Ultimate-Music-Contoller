@@ -1,114 +1,78 @@
 ---
 import { COMMANDS } from "../data/commands";
+import Edge from "./Edge.astro";
 ---
 
-<section class="band" id="commands">
-  <h2>Write to them in English or Arabic</h2>
-  <div class="scroll" tabindex="0" role="region" aria-label="Commands">
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">What it does</th>
-          <th scope="col">Slash command</th>
-          <th scope="col">In chat</th>
-          <th scope="col" lang="ar" dir="rtl">بالعربية</th>
-        </tr>
-      </thead>
-      <tbody>
-        {
-          COMMANDS.map(({ what, slash, english, arabic }) => (
-            <tr>
-              <th scope="row">{what}</th>
-              <td>{slash}</td>
-              <td>{english}</td>
-              <td lang="ar" dir="rtl">
-                {arabic}
-              </td>
-            </tr>
-          ))
-        }
-      </tbody>
-    </table>
+<section class="section" id="commands">
+  <div class="head">
+    <h2>Say it in English or Arabic</h2>
+    <p class="lead">
+      Write the command with a slash, or only the word if your server has a music chat.
+    </p>
   </div>
-  <p>
-    You can put a sign such as ! before the words in chat. The answers of the bots are in the
-    language that you choose for your server. <code>/help</code> lists all commands.
-  </p>
+  <dl>
+    {
+      COMMANDS.map(({ what, slash, arabic }) => (
+        <div>
+          <dt>
+            <span class="wide">{slash}</span>
+            <span class="arabic" lang="ar" dir="rtl">
+              {arabic}
+            </span>
+          </dt>
+          <dd>{what}</dd>
+        </div>
+      ))
+    }
+  </dl>
+  <Edge color="var(--sun)" seed={6} />
 </section>
 
 <style>
-  section {
-    background: var(--paper);
-    color: var(--ink);
-    color-scheme: light;
+  .section {
+    --ground: var(--mint);
   }
-  h2 {
-    max-width: 14ch;
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+    align-items: end;
+    gap: 1.5rem clamp(2rem, 5vw, 6rem);
   }
-  .scroll {
-    margin-top: clamp(2rem, 5vw, 5rem);
-    overflow-x: auto;
+  dl {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(2.2rem, 4.4vw, 4.6rem) clamp(1.5rem, 5vw, 6rem);
+    margin-top: clamp(3rem, 6vw, 6rem);
   }
-  .scroll:focus-visible {
-    outline-color: var(--ink);
+  dt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 1rem;
+    font-size: clamp(1.4rem, 2.35vw, 2.4rem);
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: clamp(1rem, 1.45vw, 1.5rem);
+  .arabic {
+    font-family: "Alexandria Variable", sans-serif;
+    font-weight: 700;
+    line-height: 1.5;
+    color: #08704a;
   }
-  th,
-  td {
-    text-align: start;
-    padding: 0.6em 1.4em 0.6em 0;
-    font-weight: 450;
-    white-space: nowrap;
+  dd {
+    margin-top: 0.2rem;
   }
-  td:last-child,
-  th:last-child {
-    padding-inline: 0;
-  }
-  thead th {
-    font-size: 0.95rem;
-    color: #4d6156;
-  }
-  tbody tr {
-    border-top: 1px solid #cddad2;
-  }
-  tbody td {
-    font-weight: 620;
-  }
-  p {
-    margin-top: 2rem;
-    max-width: 60ch;
-  }
-  code {
-    font: inherit;
-    font-weight: 620;
-  }
-  @media (max-width: 760px) {
-    /* Each command becomes a small block, so nothing has to be scrolled sideways. */
-    table,
-    tbody,
-    tr,
-    tbody th {
-      display: block;
+  @media (max-width: 1000px) {
+    .head {
+      grid-template-columns: minmax(0, 1fr);
     }
-    thead {
-      display: none;
+    dl {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    tr {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      padding: 0.8rem 0;
-    }
-    tbody th {
-      grid-column: 1 / -1;
-      white-space: normal;
-      padding: 0;
-    }
-    td {
-      padding: 0.2rem 0 0;
+  }
+  @media (max-width: 620px) {
+    dl {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.5rem;
     }
   }
 </style>

@@ -1,5 +1,7 @@
 ---
-const PEOPLE = ["Everyone in the channel", "DJ role", "Admins", "Owner"];
+import Edge from "./Edge.astro";
+
+const PEOPLE = ["Everyone", "DJ", "Admin", "Owner"];
 const RIGHTS: [string, number][] = [
   ["Add songs and vote to skip", 0],
   ["Pause, skip, volume and effects", 1],
@@ -8,114 +10,114 @@ const RIGHTS: [string, number][] = [
 ];
 ---
 
-<section class="band" id="rights">
-  <div class="head">
-    <h2>Decide who controls the music</h2>
-    <p>
-      Without a DJ role everyone in the channel has all the buttons. Choose one, and the others can
-      still add songs and vote.
+<section class="section" id="rights">
+  <div class="ask">
+    <h2>Who may touch the music?</h2>
+    <p class="lead">
+      Without a DJ role, everyone in the channel has all the buttons. With one, the others can still
+      add songs and vote.
     </p>
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <td></td>
-        {PEOPLE.map((name) => <th scope="col">{name}</th>)}
-      </tr>
-    </thead>
-    <tbody>
+    <fieldset>
+      <legend>Show what this person can do</legend>
       {
-        RIGHTS.map(([what, from]) => (
-          <tr>
-            <th scope="row">{what}</th>
-            {PEOPLE.map((name, index) => (
-              <td class:list={{ yes: index >= from }} data-who={name}>
-                <span>{index >= from ? "Yes" : "No"}</span>
-              </td>
-            ))}
-          </tr>
+        PEOPLE.map((name, index) => (
+          <label class="key paper">
+            <input class="hidden" type="radio" name="who" value={index} checked={index === 1} />
+            {name}
+          </label>
         ))
       }
-    </tbody>
-  </table>
+    </fieldset>
+  </div>
+  <ul>
+    {
+      RIGHTS.map(([what, from]) => (
+        <li data-from={from}>
+          <span>{what}</span>
+          <b class="yes">Yes</b>
+          <b class="no">No</b>
+        </li>
+      ))
+    }
+  </ul>
+  <Edge color="var(--mint)" seed={3} />
 </section>
 
 <style>
-  section {
-    background: var(--paper);
-    color: var(--ink);
-    padding-top: 0;
-  }
-  .head {
+  .section {
+    --ground: var(--coral);
     display: grid;
-    grid-template-columns: 5fr 4fr;
-    gap: 1.5rem clamp(2rem, 7vw, 8rem);
-    align-items: end;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: clamp(2.5rem, 6vw, 7rem);
+    align-items: center;
   }
-  table {
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 5px;
-    margin-top: clamp(2rem, 4vw, 4rem);
-    table-layout: fixed;
+  .ask {
+    display: grid;
+    gap: 1.6rem;
   }
-  th {
-    font-weight: 500;
-    text-align: start;
-    padding: 0.6rem 0.8rem 0.6rem 0;
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8rem;
   }
-  thead td,
-  tbody th {
-    width: 32%;
-  }
-  thead th {
-    vertical-align: bottom;
-    padding-inline-start: 0.9rem;
-  }
-  tbody td {
-    height: 4.6rem;
-    padding: 0.9rem;
-    background: #e1ebe5;
-    color: #4d6156;
-    border-radius: 5px;
-  }
-  tbody .yes {
-    background: #0a7549;
-    color: #fff;
+  legend {
+    margin-bottom: 0.8rem;
     font-weight: 600;
   }
-  @media (max-width: 760px) {
-    .head {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    table,
-    tbody {
-      display: block;
-    }
-    thead {
+  .key {
+    cursor: pointer;
+  }
+  .key:has(:checked) {
+    --top: var(--ink);
+    --label: var(--paper);
+    --below: #000;
+  }
+  ul {
+    display: grid;
+    gap: 1.1rem;
+  }
+  /* A right is a column too: it stands up for those who have it. */
+  li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 1.2rem;
+    min-height: clamp(4.6rem, 7.4vw, 7.4rem);
+    padding: 1rem clamp(1.1rem, 2vw, 2rem);
+    border-radius: 1.2rem;
+    background: #fff;
+    box-shadow: 0 0.7rem 0 #a8321a;
+    font-weight: 650;
+    font-size: clamp(1.1rem, 1.75vw, 1.75rem);
+    line-height: 1.15;
+    transition:
+      translate 220ms var(--press),
+      box-shadow 220ms var(--press),
+      background-color 220ms ease;
+  }
+  b {
+    font-stretch: 125%;
+    font-weight: 800;
+  }
+  .no {
+    display: none;
+  }
+  .section:has([value="0"]:checked) li:not([data-from="0"]),
+  .section:has([value="1"]:checked) li:is([data-from="2"], [data-from="3"]),
+  .section:has([value="2"]:checked) li[data-from="3"] {
+    translate: 0 0.7rem;
+    background: #ee5a3a;
+    box-shadow: 0 0 0 #a8321a;
+    & .yes {
       display: none;
     }
-    tr {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 5px;
-      margin-bottom: 1.6rem;
-    }
-    tbody th {
-      width: auto;
-      grid-column: 1 / -1;
-      font-size: 1.1em;
-      padding: 0 0 0.2rem;
-    }
-    tbody td {
-      height: auto;
-      padding: 0.6rem 0.8rem;
-    }
-    tbody td::before {
-      content: attr(data-who);
+    & .no {
       display: block;
-      font-weight: 450;
-      font-size: 0.88rem;
+    }
+  }
+  @media (max-width: 860px) {
+    .section {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

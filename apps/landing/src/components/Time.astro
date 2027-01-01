@@ -1,0 +1,188 @@
+---
+import { BREAK_AFTER, PLAN_DAYS } from "../data/freeze";
+import { waveform } from "../data/tracks";
+import Edge from "./Edge.astro";
+
+const MOMENTS = [
+  { title: "Everyone leaves", text: "The song pauses at 1:14." },
+  { title: "Someone comes back", text: "Within three minutes it goes on at 1:14." },
+  { title: "The bot restarts", text: "It returns with the same song and the same queue." },
+];
+const bars = waveform("boats", 72);
+---
+
+<section class="section" data-freeze>
+  <h2>Nothing gets lost</h2>
+  <ol>
+    {
+      MOMENTS.map(({ title, text }, index) => (
+        <li>
+          <svg viewBox="0 0 240 90" preserveAspectRatio="none" aria-hidden="true">
+            {bars.slice(index * 24, index * 24 + 24).map((level, bar) => {
+              const isSilent = index === 0 && bar > 13;
+              const height = isSilent ? 4 : level * 86;
+              return (
+                <rect
+                  x={bar * 10}
+                  y={90 - height}
+                  width="7.4"
+                  height={height}
+                  fill={isSilent ? "#9db3a7" : index === 2 && bar < 5 ? "#9db3a7" : "currentColor"}
+                />
+              );
+            })}
+          </svg>
+          <h3>{title}</h3>
+          <p>{text}</p>
+        </li>
+      ))
+    }
+  </ol>
+  <p class="more">
+    After three empty minutes the bot leaves. Give it a permanent channel, and it stays there day
+    and night.
+  </p>
+  <div class="freeze">
+    <div>
+      <h3 class="wide">Going away? Freeze your time.</h3>
+      <p>The bots switch off, and no day of your subscription is lost. You can do this once.</p>
+    </div>
+    <div>
+      <label for="break">Your break: <output for="break" data-days>14 days</output></label>
+      <input id="break" type="range" min="1" max="60" value="14" />
+      <div class="days" role="img" aria-label="Your days before, during and after the break">
+        <div data-part="before"><span>{BREAK_AFTER} days</span></div>
+        <div class="ice" data-part="pause"><span>Frozen</span></div>
+        <div data-part="after"><span>{PLAN_DAYS - BREAK_AFTER} days</span></div>
+      </div>
+      <p aria-live="polite">
+        A {PLAN_DAYS}-day subscription that starts today ends <strong data-end>14 days later</strong>.
+      </p>
+    </div>
+  </div>
+  <Edge color="var(--coral)" seed={7} />
+</section>
+
+<style>
+  ol {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: clamp(2.5rem, 5vw, 5rem);
+  }
+  li svg {
+    width: 100%;
+    height: clamp(5rem, 11vw, 11rem);
+    margin-bottom: 1.3rem;
+    color: #0da366;
+  }
+  li h3,
+  li p {
+    padding-right: 1.5rem;
+  }
+  li p {
+    margin-top: 0.3rem;
+  }
+  .more {
+    margin-top: 2rem;
+  }
+  .freeze {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 2rem clamp(2rem, 6vw, 7rem);
+    align-items: center;
+    margin-top: clamp(3rem, 6vw, 6rem);
+    padding: clamp(1.4rem, 3.6vw, 4rem);
+    border-radius: 1.8rem;
+    background: #cfe8ff;
+    box-shadow: 0 0.6rem 0 #8aabc9;
+  }
+  .freeze h3 {
+    font-size: clamp(1.6rem, 2.9vw, 2.9rem);
+    margin-bottom: 1rem;
+  }
+  output {
+    font-weight: 750;
+  }
+  input {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 3rem;
+    margin: 0.3rem 0 0.6rem;
+    background: linear-gradient(var(--ink), var(--ink)) center / 100% 0.3rem no-repeat;
+    cursor: pointer;
+  }
+  input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 2.6rem;
+    height: 2.4rem;
+    border: 0;
+    background: var(--ink);
+    clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  }
+  input::-moz-range-thumb {
+    width: 2.6rem;
+    height: 2.4rem;
+    border: 0;
+    border-radius: 0;
+    background: var(--ink);
+    clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+  }
+  .days {
+    display: flex;
+    gap: 0.25rem;
+    margin-bottom: 1.1rem;
+    border-radius: 0.8rem;
+    overflow: hidden;
+  }
+  .days div {
+    flex: 1 1 0;
+    min-width: 0;
+    display: grid;
+    align-items: center;
+    height: 3.6rem;
+    padding: 0 0.9rem;
+    background: var(--emerald);
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  .days .ice {
+    background: #fff;
+  }
+  @media (max-width: 760px) {
+    ol {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2.2rem;
+    }
+    .freeze {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
+
+<script>
+  import { planWithBreak } from "../data/freeze";
+
+  const root = document.querySelector<HTMLElement>("[data-freeze]")!;
+  const slider = root.querySelector("input")!;
+  const day = new Intl.DateTimeFormat("en", { day: "numeric", month: "long", year: "numeric" });
+  const show = () => {
+    const days = slider.valueAsNumber;
+    const plan = planWithBreak(new Date(), days);
+    const text = `${days} ${days === 1 ? "day" : "days"}`;
+    root.querySelector("[data-days]")!.textContent = text;
+    root.querySelector("[data-end]")!.textContent = `on ${day.format(plan.end)}`;
+    slider.setAttribute("aria-valuetext", text);
+    for (const part of ["before", "pause", "after"] as const) {
+      const node = root.querySelector<HTMLElement>(`[data-part="${part}"]`)!;
+      node.style.flexGrow = String(plan[part]);
+      const label = node.querySelector("span")!;
+      label.style.visibility = "visible";
+      if (label.offsetWidth + 24 > node.offsetWidth) label.style.visibility = "hidden";
+    }
+  };
+  slider.addEventListener("input", show);
+  addEventListener("resize", show);
+  show();
+</script>

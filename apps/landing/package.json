@@ -13,12 +13,15 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource-variable/figtree": "catalog:",
+    "@fontsource-variable/alexandria": "catalog:",
+    "@fontsource-variable/mona-sans": "catalog:",
     "@umc/brand": "workspace:*",
-    "astro": "catalog:"
+    "astro": "catalog:",
+    "three": "catalog:"
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
+    "@types/three": "catalog:",
     "@umc/eslint-config": "workspace:*",
     "@umc/player": "workspace:*",
     "eslint": "catalog:",

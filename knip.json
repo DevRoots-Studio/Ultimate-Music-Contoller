@@ -3,7 +3,9 @@
   "ignoreExportsUsedInFile": true,
   "workspaces": {
     "apps/api": { "entry": ["src/main.ts", "src/create-service-account.ts"] },
-    "apps/landing": { "ignoreDependencies": ["@fontsource-variable/figtree"] },
+    "apps/landing": {
+      "ignoreDependencies": ["@fontsource-variable/alexandria", "@fontsource-variable/mona-sans"]
+    },
     "packages/player": { "ignoreDependencies": ["@discordjs/opus"] }
   }
 }

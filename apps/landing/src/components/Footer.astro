@@ -1,0 +1,110 @@
+---
+import { DEVROOTS } from "../data/links";
+import DevRoots from "./DevRoots.astro";
+
+interface Props {
+  sections?: string[][];
+}
+const { sections = [] } = Astro.props;
+---
+
+<footer id="devroots">
+  <div class="made">
+    <DevRoots class="mark" />
+    <div>
+      <p class="wide">Made by the DevRoots team</p>
+      <p class="about">
+        Ultimate Music Controller is a project created by DevRoots. We build Discord bots and tools
+        for the people who run them.
+      </p>
+      <p class="links">
+        <a class="key" href={DEVROOTS.home}>DevRoots on GitHub</a>
+        <a class="key quiet" href={DEVROOTS.selfhost}>See SelfHost Helper</a>
+      </p>
+      <p class="about small">
+        SelfHost Helper is another app of ours. It runs bots, websites and servers on your own
+        computer, from one window.
+      </p>
+    </div>
+  </div>
+  {
+    sections.length > 0 && (
+      <nav aria-label="Sections">
+        {sections.map(([id, label]) => (
+          <a href={`#${id}`}>{label}</a>
+        ))}
+      </nav>
+    )
+  }
+  <p class="end">
+    Ultimate Music Controller by <a href={DEVROOTS.home}>DevRoots</a>. Not connected to Discord Inc.
+  </p>
+</footer>
+
+<style>
+  footer {
+    background: var(--forest);
+    color: var(--paper);
+    --text: var(--paper);
+    padding: clamp(4rem, 8vw, 8rem) var(--side) 2.4rem;
+  }
+  .made {
+    display: grid;
+    grid-template-columns: clamp(8rem, 24vw, 25rem) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(1.8rem, 6vw, 7rem);
+  }
+  .mark {
+    width: 100%;
+    color: var(--emerald);
+  }
+  .wide {
+    font-size: clamp(2.1rem, 6.2vw, 6.4rem);
+    max-width: none;
+  }
+  .about {
+    margin-top: 1.5rem;
+    font-size: 1.15em;
+    max-width: 46ch;
+  }
+  .small {
+    font-size: 1em;
+    color: var(--mint);
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-top: 1.8rem;
+  }
+  .key {
+    --top: var(--emerald);
+    --label: var(--ink);
+  }
+  .key.quiet {
+    --top: #10694b;
+    --label: var(--paper);
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 1.8rem;
+    margin-top: clamp(3rem, 6vw, 6rem);
+  }
+  nav a {
+    padding: 0.5rem 0;
+  }
+  .end {
+    margin-top: 1.2rem;
+    color: var(--mint);
+    max-width: none;
+  }
+  @media (max-width: 760px) {
+    .made {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .mark {
+      width: 7rem;
+    }
+  }
+</style>

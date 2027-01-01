@@ -1,13 +1,7 @@
 ---
 import { MARK_PATH } from "@umc/brand/mark.js";
-
-const { id = "mark", ...rest } = Astro.props;
 ---
 
-<svg viewBox="16 16 168 168" aria-hidden="true" {...rest}>
-  <linearGradient {id}>
-    <stop offset=".5" stop-color="#42F2A7"></stop>
-    <stop offset=".5" stop-color="#0DA366"></stop>
-  </linearGradient>
-  <path fill-rule="evenodd" d={MARK_PATH} fill={`url(#${id})`}></path>
+<svg viewBox="26 16 148 168" aria-hidden="true" {...Astro.props}>
+  <path fill="currentColor" fill-rule="evenodd" d={MARK_PATH}></path>
 </svg>

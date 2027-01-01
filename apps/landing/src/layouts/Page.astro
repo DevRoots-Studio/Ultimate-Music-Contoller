@@ -17,14 +17,15 @@ const picture = new URL("/og.png", Astro.site);
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta name="author" content="DevRoots" />
     {isHidden && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
-    <meta name="theme-color" content="#060c09" />
+    <meta name="theme-color" content="#1ad688" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:image" content={picture} />
-    <meta property="og:image:alt" content="The hexagon logo of Ultimate Music Controller" />
+    <meta property="og:image:alt" content="Three islands of coloured hexagon columns in a green field" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />

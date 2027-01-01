@@ -9,3 +9,9 @@ export const LINKS = {
   redeem: dashboard && `${dashboard}/redeem`,
   contact: PUBLIC_CONTACT_URL || null,
 };
+
+/** The team behind this project. */
+export const DEVROOTS = {
+  home: "https://github.com/DevRoots-Studio",
+  selfhost: "https://github.com/DevRoots-Studio/SelfHost-Helper",
+};

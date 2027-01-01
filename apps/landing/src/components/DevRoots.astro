@@ -1,0 +1,16 @@
+---
+import { HEXAGON_PATH } from "@umc/brand/mark.js";
+---
+
+{/* The isometric hexagon of DevRoots. */}
+<svg viewBox="26 16 148 168" aria-hidden="true" {...Astro.props}>
+  <mask id="devroots-roots">
+    <path d="M0 0h200v200H0z" fill="#fff"></path>
+    <path
+      d="M100 50V192M100 84 62 106V186M100 84l38 22v80"
+      fill="none"
+      stroke="#000"
+      stroke-width="13"></path>
+  </mask>
+  <path fill="currentColor" d={HEXAGON_PATH} mask="url(#devroots-roots)"></path>
+</svg>
