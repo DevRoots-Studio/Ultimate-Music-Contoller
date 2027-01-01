@@ -72,7 +72,7 @@ Leave `API_HOST` as it is when the proxy is on the same computer. `0.0.0.0` is f
 ## The website
 
 ```bash
-SITE_URL=https://example.com PUBLIC_DASHBOARD_URL=https://music.example.com PUBLIC_CONTACT_URL=https://discord.gg/… pnpm --filter @umc/landing build
+SITE_URL=https://example.com PUBLIC_DASHBOARD_URL=https://music.example.com PUBLIC_CONTACT_URL=https://shop.example.com pnpm --filter @umc/landing build
 ```
 
 `apps/landing/dist` can go to any host for static files. `PUBLIC_CONTACT_URL` is where people get a code. Without `PUBLIC_DASHBOARD_URL`, the website has no links to the dashboard.
