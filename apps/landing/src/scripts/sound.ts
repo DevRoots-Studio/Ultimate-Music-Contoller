@@ -257,7 +257,8 @@ function prepare() {
 
 export async function play(
   id: TrackId,
-  { owner, effect = "off" }: { owner: string; effect?: EffectId },
+  // The volume is in percent, like in the bots.
+  { owner, effect = "off", volume = 100 }: { owner: string; effect?: EffectId; volume?: number },
 ) {
   const audio = prepare();
   const mine = (turn += 1);
@@ -270,7 +271,7 @@ export async function play(
   const rate = effect === "nightcore" ? 1.25 : effect === "vaporwave" ? 0.8 : 1;
   const source = new AudioBufferSourceNode(audio, { buffer, loop: true, playbackRate: rate });
   const gain = new GainNode(audio, { gain: 0 });
-  gain.gain.linearRampToValueAtTime(1, audio.currentTime + 0.12);
+  gain.gain.linearRampToValueAtTime(volume / 100, audio.currentTime + 0.12);
   applyEffect(audio, source, effect).connect(gain).connect(master);
   source.start();
   playing = { source, gain, owner };
@@ -324,6 +325,12 @@ function fadeOut() {
   gain.gain.setTargetAtTime(0, context.currentTime, 0.04);
   source.stop(context.currentTime + 0.3);
   playing = null;
+}
+
+/** Makes what plays louder or quieter, in percent. */
+export function setVolume(volume: number) {
+  if (!playing || !context) return;
+  playing.gain.gain.setTargetAtTime(volume / 100, context.currentTime, 0.04);
 }
 
 export function stop() {
