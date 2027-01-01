@@ -28,7 +28,7 @@ Tests compare the page with the bots: each command and effect it names has to ex
 
 ## Not chosen
 
-- **three.js for the field**: how it was first drawn. That was 574 kB of script, drew 3.8 million triangles for each picture and kept a mid-range graphics card at 98 %. The own code is 11 kB, draws about 3 % of the triangles and looks the same.
+- **three.js for the field**: how it was first drawn. That was 574 kB of script, drew 3.8 million triangles for each picture and kept a mid-range graphics card at 98 %. The own code is 11 kB, draws about 4 % of the triangles and looks the same.
 - **A page of the dashboard**: it would load React for people who only want to read.
 - **A dark page with one bright green**: the first version. It looked like every other bot website.
 - **A video for the opening**: larger than the code, and it couldn't react to a click.
