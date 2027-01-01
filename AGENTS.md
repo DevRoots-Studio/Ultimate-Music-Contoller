@@ -47,6 +47,7 @@ pnpm --filter @umc/player test
 - Plain words. A button says what it does, an error says what to do now.
 - Everything works with the keyboard and at 320 pixels.
 - The website only promises what exists. Its tests compare commands and effects with the bots.
+- A new request of the dashboard also needs an answer in `apps/dashboard/demo/server.ts`, for the example on the website.
 
 ## Easy to break
 

@@ -19,14 +19,14 @@ It keeps its data in a temporary folder and never reads `.env`, so nothing here 
 
 ## What is tested where
 
-|                        |                                                                       |
-| ---------------------- | --------------------------------------------------------------------- |
-| `packages/core/test`   | The rules, with a database in memory                                  |
-| `packages/player/test` | Queue, FFmpeg, commands, reading of links                             |
-| `apps/simulator/test`  | The controller, music bots and API together, used by different people |
-| `apps/api/test`        | Signing in, access, routes                                            |
-| `apps/dashboard/test`  | The calculations of the pages                                         |
-| `apps/landing/test`    | That the website only promises commands and effects that exist        |
+|                        |                                                                                          |
+| ---------------------- | ---------------------------------------------------------------------------------------- |
+| `packages/core/test`   | The rules, with a database in memory                                                     |
+| `packages/player/test` | Queue, FFmpeg, commands, reading of links                                                |
+| `apps/simulator/test`  | The controller, music bots and API together, used by different people                    |
+| `apps/api/test`        | Signing in, access, routes                                                               |
+| `apps/dashboard/test`  | The calculations of the pages, and that the example on the website answers every request |
+| `apps/landing/test`    | That the website only promises commands and effects that exist                           |
 
 The simulator refuses messages that Discord would refuse: too long, too many parts, answered too late. The rules are in [payloadRules.js](../apps/simulator/src/sim/payloadRules.js).
 

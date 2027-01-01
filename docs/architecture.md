@@ -9,6 +9,7 @@ flowchart TD
   core --> brand["packages/brand<br>logo, colours, icons"]
   dashboard["apps/dashboard<br>React"] -. types .-> api
   landing["apps/landing<br>Astro"] --> brand
+  landing -. builds the example .-> dashboard
   simulator["apps/simulator<br>a pretended Discord"] --> bot
 ```
 
@@ -16,19 +17,20 @@ Imports only go along the arrows. All in one process, except the dashboard in th
 
 ## Folders
 
-|                                |                                                            |
-| ------------------------------ | ---------------------------------------------------------- |
-| `packages/core/src/services`   | The rules. One service for each concern                    |
-| `packages/core/src/database`   | SQLite, migrations and repositories. SQL is only here      |
-| `packages/core/src/ui/kit.js`  | Builds all Discord messages and dialogs                    |
-| `packages/player/src/Fleet.js` | Keeps the right bots online                                |
-| `packages/player/src/bot`      | One music bot: commands, clicks, player message, languages |
-| `packages/player/src/engine`   | Queue, FFmpeg, voice connection                            |
-| `packages/player/src/sources`  | Finds songs and streams                                    |
-| `apps/bot/src/areas`           | Commands, buttons and dialogs of the controller, by topic  |
-| `apps/api/src/routes`          | The HTTP routes                                            |
-| `apps/api/src/contract.ts`     | The shapes of all answers, shared with the dashboard       |
-| `database/`                    | Everything the system writes. Not in Git                   |
+|                                |                                                                    |
+| ------------------------------ | ------------------------------------------------------------------ |
+| `packages/core/src/services`   | The rules. One service for each concern                            |
+| `packages/core/src/database`   | SQLite, migrations and repositories. SQL is only here              |
+| `packages/core/src/ui/kit.js`  | Builds all Discord messages and dialogs                            |
+| `packages/player/src/Fleet.js` | Keeps the right bots online                                        |
+| `packages/player/src/bot`      | One music bot: commands, clicks, player message, languages         |
+| `packages/player/src/engine`   | Queue, FFmpeg, voice connection                                    |
+| `packages/player/src/sources`  | Finds songs and streams                                            |
+| `apps/bot/src/areas`           | Commands, buttons and dialogs of the controller, by topic          |
+| `apps/api/src/routes`          | The HTTP routes                                                    |
+| `apps/api/src/contract.ts`     | The shapes of all answers, shared with the dashboard               |
+| `apps/dashboard/demo`          | The example on the website: an invented system in place of the API |
+| `database/`                    | Everything the system writes. Not in Git                           |
 
 ## From `/play` to sound
 

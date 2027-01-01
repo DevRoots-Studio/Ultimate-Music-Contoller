@@ -24,3 +24,4 @@ To add one, copy [template.md](template.md) to the next number.
 | [0016](0016-api-serves-dashboard.md)  | The API delivers the dashboard                      | Accepted |
 | [0017](0017-landing.md)               | A static website that makes its own sound           | Accepted |
 | [0018](0018-dependencies.md)          | Current versions, in one list                       | Accepted |
+| [0019](0019-live-example.md)          | The real dashboard as an example on the website     | Accepted |
