@@ -4,6 +4,9 @@
   "private": true,
   "description": "Web dashboard for owners and customers.",
   "type": "module",
+  "exports": {
+    "./demo": "./demo/build.js"
+  },
   "scripts": {
     "dev": "vite",
     "start": "vite preview",

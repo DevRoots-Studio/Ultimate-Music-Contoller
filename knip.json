@@ -3,6 +3,7 @@
   "ignoreExportsUsedInFile": true,
   "workspaces": {
     "apps/api": { "entry": ["src/main.ts", "src/create-service-account.ts"] },
+    "apps/dashboard": { "entry": ["demo/main.tsx"] },
     "apps/landing": {
       "ignoreDependencies": ["@fontsource-variable/alexandria", "@fontsource-variable/mona-sans"]
     },
