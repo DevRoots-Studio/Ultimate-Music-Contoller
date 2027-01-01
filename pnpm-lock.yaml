@@ -528,6 +528,9 @@ importers:
       '@astrojs/check':
         specifier: 'catalog:'
         version: 0.9.12(prettier@3.10.3)(typescript@6.0.3)
+      '@umc/dashboard':
+        specifier: workspace:*
+        version: link:../dashboard
       '@umc/eslint-config':
         specifier: workspace:*
         version: link:../../packages/eslint-config

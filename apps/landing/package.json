@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "catalog:",
+    "@umc/dashboard": "workspace:*",
     "@umc/eslint-config": "workspace:*",
     "@umc/player": "workspace:*",
     "eslint": "catalog:",

@@ -1,23 +1,43 @@
 ---
-import { Image } from "astro:assets";
-import overview from "../assets/overview.png";
 import Edge from "./Edge.astro";
+import Logo from "./Logo.astro";
+
+/** Where the buttons lead, as the example dashboard calls its pages. */
+const PLACES = [
+  ["", "See the overview"],
+  ["player", "Play music"],
+  ["look", "Dress up a bot"],
+  ["codes", "Create a code"],
+  ["activity", "See who did what"],
+];
 ---
 
-<section class="section" id="operators">
+<section class="section" id="operators" data-dashboard>
   <div class="words">
     <h2>Run bots for many servers</h2>
-    <p class="lead">Keep bot tokens in a stock, create codes for customers, and see who changed what.</p>
+    <p class="lead">
+      Keep bot tokens in a stock, create codes for customers, and see who changed what. Try it, this
+      is the real dashboard.
+    </p>
+  </div>
+  <div class="places" role="group" aria-label="Places in the dashboard">
+    {
+      PLACES.map(([page, label]) => (
+        <button type="button" class="key paper" data-page={page}>
+          {label}
+        </button>
+      ))
+    }
   </div>
   <figure>
-    <Image
-      src={overview}
-      alt="The overview for system owners: one bot plays now, a chart of songs per day, free tokens, and a subscription that ends within a week."
-      widths={[640, 1100, 1600, overview.width]}
-      sizes="(max-width: 760px) 120vw, 85vw"
-      quality="high"
-    />
-    <figcaption>The dashboard with example data</figcaption>
+    <div class="window" data-window>
+      <Logo />
+      <p data-status role="status">The dashboard is loading.</p>
+      <noscript><p>The dashboard needs JavaScript.</p></noscript>
+    </div>
+    <figcaption>
+      The system in it is invented. Change what you like: nothing is saved, and a reload brings everything back. <a href="/demo/" target="_blank">Open it on a page of its own</a>
+    </figcaption>
   </figure>
   <Edge color="var(--paper)" seed={8} />
 </section>
@@ -25,7 +45,6 @@ import Edge from "./Edge.astro";
 <style>
   .section {
     --ground: var(--sun);
-    overflow-x: clip;
   }
   .words {
     display: grid;
@@ -33,19 +52,47 @@ import Edge from "./Edge.astro";
     align-items: end;
     gap: 1.5rem clamp(2rem, 5vw, 6rem);
   }
-  figure {
-    margin-top: clamp(2.5rem, 5vw, 5rem);
-    /* It runs out of the page on the right, like a window that is moved aside. */
-    width: calc(100% + 1.6 * var(--side));
+  .places {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 0.8rem;
+    margin-top: clamp(2.2rem, 4vw, 3.6rem);
   }
-  figure :global(img) {
-    width: 100%;
-    height: auto;
+  figure {
+    margin-top: 1.9rem;
+  }
+  .window {
+    position: relative;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 1rem;
+    height: clamp(31rem, 84svh, 54rem);
     border-radius: 1.2rem;
+    background: #0a120e;
+    color: #a3b5ac;
     box-shadow: 0 0.8rem 0 #7e5a00;
+    overflow: hidden;
+  }
+  .window > :global(svg) {
+    width: 4.5rem;
+    color: var(--emerald);
+  }
+  .window :global(iframe) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    opacity: 0;
+    transition: opacity 400ms ease;
+  }
+  .window :global(iframe.ready) {
+    opacity: 1;
   }
   figcaption {
-    margin-top: 1.8rem;
+    margin-top: 2rem;
+    max-width: 62ch;
   }
   @media (max-width: 1000px) {
     .words {
@@ -53,8 +100,104 @@ import Edge from "./Edge.astro";
     }
   }
   @media (max-width: 620px) {
-    figure {
-      width: 155%;
+    .window {
+      /* Nearly the whole width, with enough left and right to scroll past it. */
+      margin-inline: calc(-0.5 * var(--side));
+      height: min(38rem, 76svh);
+    }
+    .places {
+      gap: 0.9rem 0.6rem;
+    }
+    .places .key {
+      min-height: 2.75rem;
+      padding-inline: 0.95rem;
     }
   }
 </style>
+
+<script>
+  import type { EffectId } from "../data/effects";
+  import { EFFECTS } from "../data/effects";
+  import type { TrackId } from "../data/tracks";
+  import { events, play, setVolume, stop } from "../scripts/sound";
+
+  interface Sound {
+    loop: TrackId;
+    filter: string;
+    volume: number;
+    /** Changes with each start, so that the same song can begin again. */
+    since: number;
+  }
+
+  const root = document.querySelector<HTMLElement>("[data-dashboard]")!;
+  const frame = root.querySelector<HTMLElement>("[data-window]")!;
+  const OWNER = "dashboard";
+  let dashboard: HTMLIFrameElement | null = null;
+  let isReady = false;
+  let wanted: string | null = null;
+  let sound: Sound | null = null;
+
+  const tell = (message: object) =>
+    dashboard?.contentWindow?.postMessage(message, location.origin);
+
+  // It is larger than the rest of the page, so it only comes when someone gets near.
+  function load() {
+    if (dashboard) return;
+    nearby.disconnect();
+    dashboard = document.createElement("iframe");
+    dashboard.title = "The dashboard with invented data";
+    dashboard.src = "/demo/";
+    frame.append(dashboard);
+  }
+  const nearby = new IntersectionObserver(
+    ([entry]) => {
+      if (!entry?.isIntersecting) return;
+      if ("requestIdleCallback" in window) requestIdleCallback(load, { timeout: 1_500 });
+      else load();
+    },
+    { rootMargin: "120% 0px" },
+  );
+  nearby.observe(frame);
+
+  root.addEventListener("click", (event) => {
+    const page = (event.target as Element).closest<HTMLElement>("[data-page]")?.dataset.page;
+    if (page === undefined) return;
+    load();
+    if (isReady) tell({ type: "open", page });
+    else wanted = page;
+    frame.scrollIntoView({ block: "nearest" });
+  });
+
+  addEventListener("message", ({ source, origin, data }) => {
+    if (origin !== location.origin || source !== dashboard?.contentWindow) return;
+    if (data.type === "ready") {
+      isReady = true;
+      dashboard!.classList.add("ready");
+      frame.querySelector("[data-status]")!.textContent = "";
+      if (wanted !== null) tell({ type: "open", page: wanted });
+      wanted = null;
+    } else if (data.type === "sound") hear(data.sound as Sound | null);
+  });
+
+  /** The bots of the example play the loops of this page. */
+  function hear(next: Sound | null) {
+    const before = sound;
+    sound = next;
+    if (!next) {
+      if (before) stop();
+      return;
+    }
+    const isSame =
+      before?.loop === next.loop && before.filter === next.filter && before.since === next.since;
+    if (isSame) setVolume(next.volume);
+    else {
+      const effect = EFFECTS.find(({ id }) => id === next.filter)?.id as EffectId | undefined;
+      void play(next.loop, { owner: OWNER, effect, volume: next.volume });
+    }
+  }
+  events.addEventListener("change", (event) => {
+    if ((event as CustomEvent<string | null>).detail === OWNER || !sound) return;
+    sound = null;
+    tell({ type: "silence" });
+  });
+</script>
