@@ -1,0 +1,294 @@
+---
+import { EFFECTS } from "../data/effects";
+import { EXAMPLES } from "../data/tracks";
+import Edge from "./Edge.astro";
+---
+
+<section class="section" id="effects" data-effects>
+  <div class="head">
+    <h2>Bend the sound</h2>
+    <p class="lead">
+      Press a pad and hear it here. The bots use the same values for the songs in your channel.
+    </p>
+  </div>
+  <canvas aria-hidden="true"></canvas>
+  <div class="pads" role="group" aria-label="Effects">
+    {
+      EFFECTS.map(({ id, label, about }) => (
+        <button type="button" data-effect={id} data-about={about} aria-pressed="false">
+          <span>{label}</span>
+        </button>
+      ))
+    }
+  </div>
+  <div class="foot">
+    <p class="about" data-about-text aria-live="polite">No effect. The song as it is.</p>
+    <fieldset>
+      <legend>Song</legend>
+      {
+        EXAMPLES.map(({ id, title, colors }, index) => (
+          <label class="key" style={`--top: ${colors[0]}; --label: ${colors[1]}`}>
+            <input class="hidden" type="radio" name="song" value={id} checked={index === 1} />
+            {title}
+          </label>
+        ))
+      }
+    </fieldset>
+    <button type="button" class="key paper" data-stop disabled>Stop</button>
+  </div>
+  <Edge color="var(--sky)" seed={9} />
+</section>
+
+<style>
+  .section {
+    --ground: var(--forest);
+    --text: var(--paper);
+    --song: var(--coral);
+  }
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+    align-items: end;
+    gap: 1.5rem clamp(2rem, 5vw, 6rem);
+  }
+  h2 {
+    font-size: clamp(2.6rem, 9.6vw, 10rem);
+  }
+  canvas {
+    display: block;
+    width: calc(100% + 2 * var(--side));
+    margin: clamp(-5rem, -3vw, -1rem) calc(-1 * var(--side)) 0;
+    height: clamp(11rem, 22vw, 23rem);
+  }
+  .pads {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: clamp(0.5rem, 1vw, 1.1rem);
+    margin-top: clamp(1.5rem, 3vw, 3rem);
+  }
+  /* A hexagon with a side: both layers have the same shape, one below the other. */
+  .pads button {
+    --size: clamp(7.2rem, 11.2vw, 12.5rem);
+    --hexagon: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--size);
+    aspect-ratio: 1 / 0.94;
+    padding: 0 0 0.8rem;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: clamp(0.95rem, 1.15vw, 1.25rem);
+    line-height: 1.1;
+  }
+  .pads button::before,
+  .pads button::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0.8rem;
+    clip-path: var(--hexagon);
+    background: #7d9a8b;
+    translate: 0 0.8rem;
+  }
+  .pads button::after {
+    background: var(--paper);
+    translate: 0 0;
+    transition:
+      translate 150ms var(--press),
+      background-color 150ms ease;
+  }
+  .pads span {
+    position: relative;
+    z-index: 1;
+    max-width: 62%;
+    transition: translate 150ms var(--press);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .pads button:hover::after,
+    .pads button:hover span {
+      translate: 0 0.2rem;
+    }
+  }
+  .pads button:active::after,
+  .pads button:active span,
+  .pads [aria-pressed="true"]::after,
+  .pads [aria-pressed="true"] span {
+    translate: 0 0.6rem;
+  }
+  .pads [aria-pressed="true"]::after {
+    background: var(--song);
+  }
+  .pads button:focus-visible {
+    outline-offset: 0;
+    border-radius: 1rem;
+  }
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.4rem 2rem;
+    margin-top: clamp(2rem, 4vw, 3.5rem);
+  }
+  .about {
+    flex: 1 1 18rem;
+    min-height: 3.2em;
+    display: grid;
+    align-items: center;
+    font-size: 1.22em;
+    line-height: 1.4;
+  }
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8rem;
+  }
+  legend {
+    float: left;
+    margin-right: 0.4rem;
+    align-self: center;
+  }
+  label {
+    cursor: pointer;
+  }
+  [data-stop]:disabled {
+    visibility: hidden;
+  }
+  @media (max-width: 1000px) {
+    .head {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 620px) {
+    .pads button {
+      --size: 30%;
+      font-size: 0.86rem;
+    }
+    .pads span {
+      max-width: 76%;
+    }
+    .pads {
+      gap: 0.4rem;
+    }
+  }
+</style>
+
+<script>
+  import { EFFECTS, type EffectId } from "../data/effects";
+  import { EXAMPLES, waveform, type TrackId } from "../data/tracks";
+  import { events, play, spectrum, stop } from "../scripts/sound";
+
+  const root = document.querySelector<HTMLElement>("[data-effects]")!;
+  const canvas = root.querySelector("canvas")!;
+  const about = root.querySelector<HTMLElement>("[data-about-text]")!;
+  const halt = root.querySelector<HTMLButtonElement>("[data-stop]")!;
+  const pads = [...root.querySelectorAll<HTMLButtonElement>("[data-effect]")];
+  const song = () => root.querySelector<HTMLInputElement>("[name=song]:checked")!.value as TrackId;
+  const isStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const OWNER = "effects";
+  let effect: EffectId | null = null;
+
+  function start(id: EffectId) {
+    effect = id;
+    void play(song(), { owner: OWNER, effect: id });
+  }
+  function show() {
+    for (const pad of pads) pad.ariaPressed = String(pad.dataset.effect === effect);
+    halt.disabled = !effect;
+    const { label, about: text } = EFFECTS.find(({ id }) => id === (effect ?? "off"))!;
+    about.textContent = `${label}. ${text}`;
+    color = EXAMPLES.find(({ id }) => id === song())!.colors[0];
+    root.style.setProperty("--song", color);
+  }
+  root.addEventListener("click", (event) => {
+    const target = event.target as Element;
+    const id = target.closest<HTMLElement>("[data-effect]")?.dataset.effect as EffectId | undefined;
+    if (id) start(id);
+    else if (target.closest("[data-stop]")) stop();
+  });
+  root.addEventListener("change", () => {
+    if (effect) start(effect);
+    show();
+    draw();
+  });
+  events.addEventListener("change", (event) => {
+    if ((event as CustomEvent<string | null>).detail !== OWNER) effect = null;
+    show();
+    wake();
+  });
+
+  const pen = canvas.getContext("2d")!;
+  let heights: number[] = [];
+  let isVisible = false;
+  let frame = 0;
+
+  /** The same face of all columns in one go, because each fill costs time. */
+  const FACES: [shade: string, points: (step: number, rise: number) => [number, number][]][] = [
+    ["", (step, rise) => [[0, 0], [step / 4, -rise], [step * 0.75, -rise], [step, 0], [step, NaN], [0, NaN]]],
+    ["rgb(0 0 0 / .3)", (step, rise) => [[0, 0], [step / 4, rise], [step / 4, NaN], [0, NaN]]],
+    ["rgb(0 0 0 / .14)", (step, rise) => [[step / 4, rise], [step * 0.75, rise], [step * 0.75, NaN], [step / 4, NaN]]],
+    ["rgb(0 0 0 / .46)", (step, rise) => [[step * 0.75, rise], [step, 0], [step, NaN], [step * 0.75, NaN]]],
+    ["rgb(255 255 255 / .2)", (step, rise) => [[0, 0], [step / 4, -rise], [step * 0.75, -rise], [step, 0], [step * 0.75, rise], [step / 4, rise]]],
+  ];
+  const size = { width: 0, height: 0 };
+  let color = "";
+
+  /** The sound as a row of hexagon columns. Without sound they show the shape of the song. */
+  function draw() {
+    const { width, height } = size;
+    if (!width) return;
+    const count = Math.max(18, Math.min(52, Math.round(width / 28)));
+    const goal = effect ? spectrum(count) : waveform(song(), count).map((level) => level * 0.34);
+    if (heights.length !== count) heights = goal;
+    heights = heights.map((now, index) => {
+      const next = goal[index]!;
+      return isStill ? next : now + (next - now) * (next > now ? 0.55 : 0.16);
+    });
+    pen.clearRect(0, 0, width, height);
+    const step = width / count;
+    const rise = step * 0.15;
+    for (const [shade, points] of FACES) {
+      pen.beginPath();
+      heights.forEach((level, index) => {
+        const top = height - rise - level * (height - rise * 2) * 0.97;
+        // A point without a height is on the floor.
+        points(step, rise).forEach(([x, y], at) => {
+          const down = Number.isNaN(y) ? height : top + y;
+          if (at) pen.lineTo(index * step + x, down);
+          else pen.moveTo(index * step + x, down);
+        });
+      });
+      pen.fillStyle = shade || color;
+      pen.fill();
+    }
+  }
+  function resize() {
+    const scale = Math.min(devicePixelRatio, 1.5);
+    Object.assign(size, { width: canvas.clientWidth, height: canvas.clientHeight });
+    canvas.width = Math.round(size.width * scale);
+    canvas.height = Math.round(size.height * scale);
+    pen.setTransform(scale, 0, 0, scale, 0, 0);
+    wake();
+  }
+  let calm = 0;
+  function loop() {
+    draw();
+    calm = effect ? 0 : calm + 1;
+    // Nothing moves any more a second after the sound has stopped.
+    if (isVisible && calm < 60) frame = requestAnimationFrame(loop);
+  }
+  function wake() {
+    cancelAnimationFrame(frame);
+    calm = 0;
+    if (isVisible) loop();
+  }
+  new ResizeObserver(resize).observe(canvas);
+  new IntersectionObserver(([entry]) => {
+    isVisible = entry!.isIntersecting;
+    wake();
+  }).observe(canvas);
+  show();
+</script>

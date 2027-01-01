@@ -1,0 +1,37 @@
+---
+import Footer from "../components/Footer.astro";
+import Logo from "../components/Logo.astro";
+import Page from "../layouts/Page.astro";
+---
+
+<Page
+  title="Page not found: Ultimate Music Controller"
+  description="There is no page here."
+  isHidden
+>
+  <main>
+    <Logo />
+    <h1>No music on this page</h1>
+    <p class="lead">The address is wrong or the page has moved.</p>
+    <a class="key ink" href="/">Go to the start page</a>
+  </main>
+  <Footer />
+</Page>
+
+<style>
+  main {
+    min-height: 88svh;
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    gap: 1.6rem;
+    padding: var(--side);
+    background: var(--emerald);
+  }
+  h1 {
+    font-size: clamp(2.4rem, 8vw, 8rem);
+  }
+  main :global(svg) {
+    width: 7rem;
+  }
+</style>

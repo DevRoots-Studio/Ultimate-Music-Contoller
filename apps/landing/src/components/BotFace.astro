@@ -1,0 +1,21 @@
+---
+import { HEXAGON_PATH } from "@umc/brand/mark.js";
+import { COVERS, type Example } from "../data/tracks";
+
+interface Props {
+  example: Example;
+  class?: string;
+}
+const { example, class: className } = Astro.props;
+/** The same bot is on the page more than once, so each clip counts on. */
+Astro.locals.faces = (Astro.locals.faces ?? 0) + 1;
+const clip = `face-${Astro.locals.faces}`;
+---
+
+<svg viewBox="26 16 148 168" class={className} aria-hidden="true">
+  <clipPath id={clip}><path d={HEXAGON_PATH}></path></clipPath>
+  <g clip-path={`url(#${clip})`}>
+    <path d="M0 0h200v200H0z" fill={example.colors[1]}></path>
+    <g fill={`color-mix(in oklab, ${example.colors[0]}, white 42%)`} transform="translate(18 20) scale(.41)" set:html={COVERS[example.id]} />
+  </g>
+</svg>

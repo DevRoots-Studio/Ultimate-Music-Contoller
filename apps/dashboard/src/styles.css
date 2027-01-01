@@ -1,0 +1,226 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+@theme {
+  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --radius-sm: 4px;
+  --radius-md: 7px;
+  --radius-lg: 11px;
+}
+
+/* Colours by their job. The ramp has a little of the brand's green in it. */
+@theme inline {
+  --color-*: initial;
+  --color-page: var(--page);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-brand: var(--brand);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-bad-fill: var(--bad-fill);
+  --color-info: var(--info);
+  --color-white: #fff;
+  --color-black: #000;
+}
+
+:root {
+  color-scheme: dark;
+  --page: #060c09;
+  --panel: #0b1410;
+  --raised: #13201a;
+  --line: #1c2b23;
+  --edge: #5c7468;
+  --text: #eaf3ee;
+  --muted: #9bb0a4;
+  --accent: #1ad688;
+  --on-accent: #03140b;
+  --brand: #42f2a7;
+  --warn: #f3c04f;
+  --bad: #ff938b;
+  --bad-fill: #b8322c;
+  --info: #8fc7ff;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --page: #f2f7f4;
+  --panel: #ffffff;
+  --raised: #e6efe9;
+  --line: #d3e0d8;
+  --edge: #74897d;
+  --text: #0b1410;
+  --muted: #4d6156;
+  --accent: #0a7549;
+  --on-accent: #ffffff;
+  --brand: #0a6c44;
+  --warn: #855600;
+  --bad: #b0241d;
+  --bad-fill: #b8322c;
+  --info: #0d5c9f;
+}
+
+@layer base {
+  html {
+    background: var(--page);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100dvh;
+    line-height: 1.5;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="menuitem"],
+  select:not(:disabled),
+  label:has(input[type="checkbox"]) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+}
+
+/* A slider whose filled part has the colour of the brand. --at is a number from 0 to 100. */
+.range {
+  --at: 0;
+  appearance: none;
+  height: 28px;
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  cursor: pointer;
+
+  &::-webkit-slider-runnable-track {
+    height: 5px;
+    border-radius: 3px;
+    background: linear-gradient(
+      to right,
+      var(--accent) calc(var(--at) * 1%),
+      var(--line) calc(var(--at) * 1%)
+    );
+  }
+
+  &::-moz-range-track {
+    height: 5px;
+    border-radius: 3px;
+    background: var(--line);
+  }
+
+  &::-moz-range-progress {
+    height: 5px;
+    border-radius: 3px;
+    background: var(--accent);
+  }
+
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  &::-moz-range-thumb {
+    width: 15px;
+    height: 15px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+}
+
+/* The bars of the logo, moving while a bot plays. */
+.sound-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+
+  i {
+    width: 2.5px;
+    border-radius: 2px;
+    background: var(--brand);
+    height: 100%;
+    transform: scaleY(0.35);
+    animation: sound 0.9s ease-in-out infinite alternate;
+  }
+
+  i:nth-child(2) {
+    animation-delay: -0.5s;
+  }
+
+  i:nth-child(3) {
+    animation-delay: -0.2s;
+  }
+
+  i:nth-child(4) {
+    animation-delay: -0.7s;
+  }
+
+  &[data-paused] i {
+    animation: none;
+  }
+}
+
+@keyframes sound {
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.appear {
+  animation: appear 0.16s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .sound-bars i {
+    animation: none;
+    transform: scaleY(0.7);
+  }
+}

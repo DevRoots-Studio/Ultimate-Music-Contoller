@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 dist
+hosted
 dist-ssr
 *.local
 
@@ -35,3 +36,21 @@ AnotherVersionFromAnotherBot.js
 database/data
 database/sqlite
 database/backups
+
+# Secrets and personal data. Never commit these.
+.env.*
+!.env.example
+*cookies*.txt
+plain.txt
+*.pem
+*.key
+
+# Monorepo
+.turbo
+.astro
+tmp
+coverage
+packages/core/types
+
+# Files of one person
+/count-loc.js

@@ -1,0 +1,112 @@
+---
+import Commands from "../components/Commands.astro";
+import DevRoots from "../components/DevRoots.astro";
+import Effects from "../components/Effects.astro";
+import Footer from "../components/Footer.astro";
+import Hero from "../components/Hero.astro";
+import Logo from "../components/Logo.astro";
+import Look from "../components/Look.astro";
+import Operators from "../components/Operators.astro";
+import Questions from "../components/Questions.astro";
+import Remote from "../components/Remote.astro";
+import Rights from "../components/Rights.astro";
+import Server from "../components/Server.astro";
+import Start from "../components/Start.astro";
+import Time from "../components/Time.astro";
+import { LINKS } from "../data/links";
+import Page from "../layouts/Page.astro";
+
+const SECTIONS = [
+  ["how", "How it works"],
+  ["effects", "Effects"],
+  ["commands", "Commands"],
+  ["operators", "For operators"],
+  ["questions", "Questions"],
+];
+---
+
+<Page
+  title="Ultimate Music Controller: music bots for every voice channel"
+  description="Several music bots for one Discord server. Each voice channel plays its own songs, controlled with buttons, commands or a web page. Made by DevRoots."
+>
+  <a class="skip key ink" href="#main">Skip to the content</a>
+  <header>
+    <a href="/" class="brand"><Logo /> <span>Ultimate Music Controller</span></a>
+    <nav aria-label="Main">
+      {SECTIONS.slice(0, 4).map(([id, label]) => <a href={`#${id}`}>{label}</a>)}
+      {LINKS.dashboard && <a href={LINKS.dashboard}>Dashboard</a>}
+    </nav>
+    <a href="#devroots" class="by">by <DevRoots /> <b>DevRoots</b></a>
+  </header>
+  <main id="main">
+    <Hero />
+    <Server />
+    <Remote />
+    <Effects />
+    <Look />
+    <Time />
+    <Rights />
+    <Commands />
+    <Operators />
+    <Questions />
+    <Start />
+  </main>
+  <Footer sections={SECTIONS} />
+</Page>
+
+<style>
+  header {
+    position: absolute;
+    z-index: 2;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+    padding: 1.1rem var(--side);
+  }
+  header a {
+    text-decoration: none;
+  }
+  .brand,
+  .by {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .brand {
+    font-stretch: 112%;
+    font-weight: 750;
+    line-height: 1.1;
+  }
+  .brand :global(svg) {
+    width: 2.1rem;
+    flex: none;
+  }
+  .by {
+    gap: 0.35rem;
+    white-space: nowrap;
+  }
+  .by :global(svg) {
+    flex: none;
+    width: 1.25rem;
+  }
+  nav {
+    display: flex;
+    gap: 0 1.9rem;
+    font-weight: 550;
+  }
+  nav a {
+    padding: 0.5rem 0;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    header a:hover {
+      text-decoration: underline;
+    }
+  }
+  @media (max-width: 1000px) {
+    nav {
+      display: none;
+    }
+  }
+</style>

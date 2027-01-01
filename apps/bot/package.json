@@ -1,0 +1,26 @@
+{
+  "name": "@umc/bot",
+  "version": "3.0.0",
+  "private": true,
+  "description": "The controller bot. Starts the fleet and, unless told not to, the API.",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "scripts": {
+    "dev": "node --watch src/main.js",
+    "start": "node --max-old-space-size=2048 src/main.js",
+    "start:bot": "node --max-old-space-size=2048 src/main.js --no-api",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@umc/api": "workspace:*",
+    "@umc/core": "workspace:*",
+    "@umc/player": "workspace:*",
+    "discord.js": "catalog:"
+  },
+  "devDependencies": {
+    "@umc/eslint-config": "workspace:*",
+    "eslint": "catalog:"
+  }
+}

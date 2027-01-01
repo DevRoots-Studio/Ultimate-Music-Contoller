@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Simulated Discord · Ultimate Music Controller</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --page: #060c09;
+        --side: #0b1410;
+        --box: #13201a;
+        --line: #1f3028;
+        --text: #eaf3ee;
+        --muted: #9bb0a4;
+        --green: #1ad688;
+        --bad: #ff938b;
+        font:
+          15px/1.45 system-ui,
+          sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        height: 100dvh;
+        display: grid;
+        grid-template: minmax(0, 1fr) / 15rem minmax(0, 1fr) 17rem;
+        background: var(--page);
+        color: var(--text);
+      }
+      aside {
+        background: var(--side);
+        padding: 1rem;
+        overflow-y: auto;
+      }
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        line-height: 1.3;
+      }
+      aside h1 {
+        font-size: 1.1rem;
+        margin-bottom: 1rem;
+      }
+      aside h2 {
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: var(--muted);
+        margin: 1.2rem 0 0.4rem;
+      }
+      button,
+      select,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+        background: var(--box);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 0.4rem 0.7rem;
+        max-width: 100%;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      :focus-visible {
+        outline: 2px solid #42f2a7;
+        outline-offset: 1px;
+      }
+      select,
+      textarea,
+      input:not([type="checkbox"], [type="radio"]) {
+        width: 100%;
+      }
+      a {
+        color: #42f2a7;
+      }
+      .channel {
+        display: block;
+        width: 100%;
+        text-align: start;
+        border-color: transparent;
+        background: none;
+        color: var(--muted);
+      }
+      .channel[aria-current="true"],
+      .channel:hover {
+        background: var(--box);
+        color: var(--text);
+      }
+      .inside {
+        margin: 0 0 0.3rem 1.6rem;
+        padding: 0;
+        list-style: none;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      main {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+      }
+      #messages {
+        overflow-y: auto;
+        padding: 1.2rem;
+      }
+      .message {
+        margin-bottom: 1.2rem;
+        max-width: 38rem;
+      }
+      .author {
+        font-weight: 600;
+        margin-bottom: 0.3rem;
+      }
+      .author small {
+        font-weight: 400;
+        color: var(--muted);
+      }
+      .icon {
+        height: 1.15em;
+        width: 1.15em;
+        vertical-align: -0.2em;
+        margin-inline-end: 0.35em;
+      }
+      .container {
+        background: var(--box);
+        border: 1px solid var(--line);
+        border-inline-start: 4px solid var(--tone, var(--line));
+        border-radius: 8px;
+        padding: 0.9rem 1rem;
+      }
+      .container > * + *,
+      .fold > * + * {
+        margin-top: 0.6rem;
+      }
+      .text {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .text h1 {
+        font-size: 1.3rem;
+      }
+      .text h2 {
+        font-size: 1.15rem;
+      }
+      .text h3 {
+        font-size: 1rem;
+      }
+      .text small {
+        color: var(--muted);
+        font-size: 0.8rem;
+      }
+      .text blockquote {
+        margin: 0;
+        border-inline-start: 3px solid var(--line);
+        padding-inline-start: 0.7rem;
+      }
+      .text code {
+        background: var(--page);
+        border-radius: 4px;
+        padding: 0.05rem 0.3rem;
+      }
+      .mention {
+        background: #1ad6882b;
+        border-radius: 3px;
+        padding: 0 0.2rem;
+      }
+      .section {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+      .section > img {
+        width: 84px;
+        height: 84px;
+        object-fit: cover;
+        border-radius: 6px;
+      }
+      .gallery {
+        width: 100%;
+        max-height: 260px;
+        object-fit: cover;
+        border-radius: 6px;
+      }
+      hr {
+        border: 0;
+        border-top: 1px solid var(--line);
+      }
+      hr.plain {
+        border-color: transparent;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .style-1 {
+        background: #5865f2;
+        border-color: transparent;
+      }
+      .style-3 {
+        background: #248046;
+        border-color: transparent;
+      }
+      .style-4 {
+        background: #da373c;
+        border-color: transparent;
+      }
+      button.style-2 {
+        background: #ffffff14;
+        border-color: transparent;
+      }
+      details.menu {
+        position: relative;
+      }
+      details.menu > summary {
+        list-style: none;
+        cursor: pointer;
+        padding: 0.4rem 0.8rem;
+        border-radius: 6px;
+        background: #ffffff14;
+      }
+      details.menu > div {
+        position: absolute;
+        z-index: 5;
+        inset-inline-end: 0;
+        min-width: 15rem;
+        background: var(--side);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 0.4rem;
+      }
+      details.menu button {
+        display: block;
+        width: 100%;
+        text-align: start;
+        background: none;
+        border: 0;
+      }
+      details.menu button:hover {
+        background: var(--box);
+      }
+      details.menu small {
+        display: block;
+        color: var(--muted);
+      }
+      .danger {
+        color: var(--bad);
+      }
+      .fold {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 0.5rem 0.8rem;
+      }
+      .fold summary {
+        cursor: pointer;
+      }
+      .fold summary small {
+        color: var(--muted);
+      }
+      #bar {
+        border-top: 1px solid var(--line);
+        padding: 0.8rem 1.2rem;
+      }
+      #bar form {
+        display: flex;
+        gap: 0.6rem;
+      }
+      #error {
+        color: var(--bad);
+        margin: 0 0 0.5rem;
+      }
+      #error:empty {
+        display: none;
+      }
+      label {
+        display: block;
+        margin-bottom: 0.7rem;
+      }
+      label > span,
+      fieldset legend {
+        display: block;
+        margin-bottom: 0.2rem;
+      }
+      label small,
+      fieldset small {
+        display: block;
+        color: var(--muted);
+      }
+      fieldset {
+        border: 0;
+        padding: 0;
+        margin: 0 0 0.8rem;
+      }
+      fieldset label {
+        margin: 0.2rem 0;
+      }
+      .primary {
+        background: var(--green);
+        color: #03140b;
+        border-color: transparent;
+        font-weight: 500;
+      }
+      dialog {
+        width: min(32rem, 94vw);
+        background: var(--side);
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 1.3rem;
+      }
+      dialog::backdrop {
+        background: #000a;
+      }
+      #problems li {
+        color: var(--bad);
+      }
+      @media (max-width: 62rem) {
+        body {
+          display: block;
+          height: auto;
+        }
+        #messages {
+          max-height: 75dvh;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <h1 id="server"></h1>
+      <label>
+        <span>You are</span>
+        <select id="as"></select>
+      </label>
+      <h2>Text channels</h2>
+      <div id="texts"></div>
+      <h2>Voice channels</h2>
+      <div id="voices"></div>
+      <button id="leave" type="button">Leave voice</button>
+    </aside>
+    <main>
+      <div id="messages" role="log" aria-label="Messages"></div>
+      <div id="bar">
+        <p id="error" role="alert"></p>
+        <form id="say">
+          <input
+            name="content"
+            aria-label="Message"
+            autocomplete="off"
+            placeholder="Write !play Fairuz"
+          />
+          <button class="primary">Send</button>
+        </form>
+      </div>
+    </main>
+    <aside>
+      <h1>Slash commands</h1>
+      <form id="command">
+        <label>
+          <span>Bot</span>
+          <select id="bot"></select>
+        </label>
+        <label>
+          <span>Command</span>
+          <select id="name"></select>
+          <small id="about"></small>
+        </label>
+        <div id="options"></div>
+        <button class="primary">Use command</button>
+      </form>
+      <h2>Dashboard</h2>
+      <a id="dashboard">Open it as this person</a>
+      <h2>Broken rules of Discord</h2>
+      <ul id="problems" class="inside"></ul>
+    </aside>
+    <dialog id="dialog"><form></form></dialog>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const make = (tag, props = {}, ...children) => {
+        const node = Object.assign(document.createElement(tag), props);
+        node.append(...children.filter((child) => child !== null && child !== undefined));
+        return node;
+      };
+      let state = null;
+      let as = null;
+      let channelId = null;
+      /** Parts someone opened stay open when the message changes. */
+      const opened = new Set();
+
+      const escape = (text) => text.replace(/[&<>"]/g, (sign) => `&#${sign.charCodeAt(0)};`);
+      const nameOf = (id) => state.people.find((person) => person.id === id)?.name ?? id;
+
+      function time(seconds, style) {
+        const date = new Date(seconds * 1000);
+        if (style !== "R")
+          return date.toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+        const minutes = Math.round((date - Date.now()) / 60_000);
+        const format = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+        if (Math.abs(minutes) < 60) return format.format(minutes, "minute");
+        if (Math.abs(minutes) < 1440) return format.format(Math.round(minutes / 60), "hour");
+        return format.format(Math.round(minutes / 1440), "day");
+      }
+
+      /** The part of Discord's Markdown that the bots use. */
+      function markdown(source) {
+        const kept = [];
+        const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
+        const inline = (line) =>
+          escape(line.replace(/\\([\\*_~`|>#[\]().-])/g, (_, sign) => keep(escape(sign))))
+            .replace(/`([^`]+)`/g, (_, code) => keep(`<code>${code}</code>`))
+            .replace(/&#60;@(\d+)&#62;/g, (_, id) =>
+              keep(`<span class="mention">@${escape(nameOf(id))}</span>`),
+            )
+            .replace(/&#60;#(\d+)&#62;/g, (_, id) => {
+              const channel = state.channels.find((entry) => entry.id === id);
+              return keep(`<span class="mention">#${escape(channel?.name ?? id)}</span>`);
+            })
+            .replace(/&#60;t:(\d+)(?::(\w))?&#62;/g, (_, at, style) =>
+              keep(`<time>${time(Number(at), style)}</time>`),
+            )
+            .replace(/&#60;a?:(\w+):\d+&#62;/g, (_, name) =>
+              keep(`<img class="icon" alt="" src="/sim/icons/${name.replace("umc_", "")}.png">`),
+            )
+            .replace(
+              /\[([^\]]+)\]\((?:&#60;)?(https?:[^)\s]+?)(?:&#62;)?\)/g,
+              (_, label, url) =>
+                `${keep(`<a href="${url}" target="_blank" rel="noreferrer">`)}${label}${keep("</a>")}`,
+            )
+            .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+            .replace(/\*(.+?)\*/g, "<em>$1</em>")
+            .replace(/~~(.+?)~~/g, "<s>$1</s>");
+        const html = source
+          .split("\n")
+          .map((line) => {
+            const heading = /^(#{1,3}) (.*)$/.exec(line);
+            if (heading)
+              return `<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`;
+            if (line.startsWith("-# ")) return `<small>${inline(line.slice(3))}</small>\n`;
+            if (line.startsWith("> ")) return `<blockquote>${inline(line.slice(2))}</blockquote>`;
+            return `${inline(line.replace(/^- /, "• "))}\n`;
+          })
+          .join("")
+          .trimEnd();
+        let result = html;
+        while (result.includes("\u0000"))
+          result = result.replace(/\u0000(\d+)\u0000/g, (_, index) => kept[index]);
+        return result;
+      }
+
+      async function act(type, details) {
+        $("error").textContent = "";
+        const response = await fetch("/sim/act", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ as, type, channelId, ...details }),
+        });
+        const answer = await response.json();
+        if (answer.error) $("error").textContent = answer.error;
+        if (answer.dialog) openDialog(answer.dialog);
+        await load();
+        return !answer.error;
+      }
+
+      const emoji = (value) => {
+        if (!value) return null;
+        if (!value.id) return `${value.name} `;
+        const src = `/sim/icons/${value.name.replace("umc_", "")}.png`;
+        return make("img", { className: "icon", alt: "", src });
+      };
+      const click = (message, customId, values) =>
+        act("click", { messageId: message.id, customId, values });
+
+      function choices(item) {
+        if (item.options)
+          return item.options.map((entry) => [
+            entry.value,
+            entry.label,
+            entry.default,
+            entry.description,
+          ]);
+        const wanted = new Set((item.default_values ?? []).map((entry) => entry.id));
+        const isPeople = item.type === 5 || item.type === 7;
+        const list = isPeople
+          ? state.people
+          : state.channels.filter(
+              (entry) => !item.channel_types || item.channel_types.includes(entry.voice ? 2 : 0),
+            );
+        return list.map((entry) => [entry.id, entry.name, wanted.has(entry.id)]);
+      }
+
+      function select(item) {
+        const isMany = (item.max_values ?? 1) > 1;
+        const list = choices(item);
+        const hasDefault = list.some((entry) => entry[2]);
+        return make(
+          "select",
+          {
+            multiple: isMany,
+            disabled: item.disabled ?? false,
+            ariaLabel: item.placeholder ?? "Choose",
+          },
+          !isMany && !hasDefault
+            ? make("option", { value: "", textContent: item.placeholder ?? "Choose" })
+            : null,
+          ...list.map(([value, label, chosen, about]) =>
+            make("option", {
+              value,
+              selected: Boolean(chosen),
+              textContent: about ? `${label} – ${about}` : label,
+            }),
+          ),
+        );
+      }
+
+      const DRAW = {
+        1: (item, message) => make("div", { className: "row" }, ...draw(item.components, message)),
+        2: (item, message) =>
+          item.url
+            ? make(
+                "a",
+                {
+                  href: item.url,
+                  target: "_blank",
+                  rel: "noreferrer",
+                },
+                emoji(item.emoji),
+                item.label ?? "",
+              )
+            : make(
+                "button",
+                {
+                  type: "button",
+                  className: `style-${item.style}`,
+                  disabled: (item.disabled ?? false) || !message.canClick,
+
+                  onclick: () => click(message, item.custom_id),
+                },
+                emoji(item.emoji),
+                item.label ?? "",
+              ),
+        3: selectIn,
+        5: selectIn,
+        6: selectIn,
+        7: selectIn,
+        8: selectIn,
+        9: (item, message) =>
+          make(
+            "div",
+            { className: "section" },
+            make("div", {}, ...draw(item.components, message)),
+            ...draw([item.accessory], message),
+          ),
+        10: (item) =>
+          make("div", { className: "text", dir: "auto", innerHTML: markdown(item.content) }),
+        11: (item) => make("img", { src: item.media.url, alt: item.description ?? "" }),
+        12: (item) =>
+          make(
+            "div",
+            {},
+            ...item.items.map((entry) =>
+              make("img", {
+                className: "gallery",
+                src: entry.media.url,
+                alt: entry.description ?? "",
+              }),
+            ),
+          ),
+        13: (item) => make("div", { textContent: `File: ${item.file.url}` }),
+        14: (item) => make("hr", { className: item.divider === false ? "plain" : "" }),
+        17: (item, message) => {
+          const box = make("div", { className: "container" }, ...draw(item.components, message));
+          if (item.accent_color)
+            box.style.setProperty("--tone", `#${item.accent_color.toString(16).padStart(6, "0")}`);
+          return box;
+        },
+        24: (item, message) =>
+          make(
+            "div",
+            {},
+            ...item.items.map((part, index) => {
+              const key = `${message.id}:${index}:${part.label}`;
+              return make(
+                "details",
+                {
+                  className: "fold",
+                  open: opened.has(key) || Boolean(part.expanded),
+                  ontoggle: (event) => (event.target.open ? opened.add(key) : opened.delete(key)),
+                },
+                make(
+                  "summary",
+                  {},
+                  part.label,
+                  part.description ? make("small", { textContent: ` ${part.description}` }) : null,
+                ),
+                ...draw(part.components, message),
+              );
+            }),
+          ),
+        25: (item, message) =>
+          make(
+            "details",
+            { className: "menu" },
+            make("summary", { textContent: "•••", ariaLabel: "More" }),
+            make(
+              "div",
+              {},
+              ...item.groups.flatMap((group) => [
+                group.label ? make("small", { textContent: group.label }) : null,
+                ...group.components.map((entry) =>
+                  make(
+                    "button",
+                    {
+                      type: "button",
+                      disabled: entry.disabled ?? false,
+                      className: entry.style === 2 ? "danger" : "",
+                      onclick: () =>
+                        entry.url
+                          ? open(entry.url, "_blank", "noreferrer")
+                          : click(message, entry.custom_id),
+                    },
+                    emoji(entry.emoji),
+                    entry.label,
+                    entry.description ? make("small", { textContent: entry.description }) : null,
+                  ),
+                ),
+              ]),
+            ),
+          ),
+      };
+      function selectIn(item, message) {
+        const node = select(item);
+        if (node.multiple) {
+          const send = make("button", {
+            type: "button",
+            textContent: "Choose",
+            onclick: () =>
+              click(
+                message,
+                item.custom_id,
+                [...node.selectedOptions].map((option) => option.value),
+              ),
+          });
+          return make("div", {}, node, send);
+        }
+        node.onchange = () => node.value && click(message, item.custom_id, [node.value]);
+        return node;
+      }
+      const draw = (items, message) =>
+        items.map(
+          (item) =>
+            DRAW[item.type]?.(item, message) ??
+            make("p", { textContent: `Unknown component ${item.type}` }),
+        );
+
+      function openDialog({ id, title, components }) {
+        const dialog = $("dialog");
+        const readers = [];
+        const fields = components.map((field) => {
+          if (field.type === 10) return DRAW[10](field);
+          const { component } = field;
+          const about = field.description
+            ? make("small", { textContent: field.description })
+            : null;
+          const read = (reader) => readers.push([component.custom_id, reader]);
+          if (component.type === 21 || component.type === 22) {
+            const type = component.type === 21 ? "radio" : "checkbox";
+            const inputs = component.options.map((option) =>
+              make("input", {
+                type,
+                name: component.custom_id,
+                value: option.value,
+                checked: Boolean(option.default),
+              }),
+            );
+            read(() => {
+              const chosen = inputs.filter((input) => input.checked).map((input) => input.value);
+              return type === "radio" ? (chosen[0] ?? null) : chosen;
+            });
+            return make(
+              "fieldset",
+              {},
+              make("legend", { textContent: field.label }),
+              about,
+              ...component.options.map((option, index) =>
+                make(
+                  "label",
+                  {},
+                  inputs[index],
+                  ` ${option.label}`,
+                  option.description ? make("small", { textContent: option.description }) : null,
+                ),
+              ),
+            );
+          }
+          if (component.type === 23) {
+            const input = make("input", { type: "checkbox", checked: component.default ?? false });
+            read(() => input.checked);
+            return make("label", {}, input, ` ${field.label}`, about);
+          }
+          if (component.type === 19) {
+            const input = make("input", { type: "checkbox" });
+            read(() =>
+              input.checked
+                ? [
+                    {
+                      id: "1",
+                      name: "picture.png",
+                      url: `${location.origin}/sim/covers/1.svg`,
+                      contentType: "image/png",
+                      size: 1000,
+                    },
+                  ]
+                : [],
+            );
+            return make(
+              "label",
+              {},
+              make("span", { textContent: field.label }),
+              about,
+              input,
+              " Attach a sample picture",
+            );
+          }
+          const isText = component.type === 4;
+          const input = isText
+            ? make(component.style === 2 ? "textarea" : "input", {
+                value: component.value ?? "",
+                placeholder: component.placeholder ?? "",
+                required: component.required !== false,
+              })
+            : select(component);
+          read(() =>
+            isText
+              ? input.value
+              : [...input.selectedOptions].map((option) => option.value).filter(Boolean),
+          );
+          return make("label", {}, make("span", { textContent: field.label }), about, input);
+        });
+        const error = make("p", { className: "danger", role: "alert" });
+        const form = make(
+          "form",
+          {
+            onsubmit: async (event) => {
+              event.preventDefault();
+              const values = Object.fromEntries(readers.map(([name, reader]) => [name, reader()]));
+              if (await act("submit", { dialogId: id, values })) dialog.close();
+              else error.textContent = $("error").textContent;
+            },
+          },
+          make("h2", { textContent: title }),
+          make("p", {}),
+          ...fields,
+          error,
+          make(
+            "div",
+            { className: "row" },
+            make("button", { className: "primary", textContent: "Submit" }),
+            make("button", {
+              type: "button",
+              textContent: "Cancel",
+              onclick: () => dialog.close(),
+            }),
+          ),
+        );
+        dialog.replaceChildren(form);
+        if (!dialog.open) dialog.showModal();
+      }
+
+      function drawMessage(message) {
+        const author = state.people.find((person) => person.id === message.authorId);
+        return make(
+          "article",
+          { className: "message" },
+          make(
+            "div",
+            { className: "author" },
+            author?.name ?? "Controller",
+            author?.bot === false ? null : make("small", { textContent: "  app" }),
+            message.isPrivate ? make("small", { textContent: "  only you see this" }) : null,
+          ),
+          message.payload
+            ? make("div", {}, ...draw(message.payload.components, message))
+            : make("div", {
+                className: "text",
+                dir: "auto",
+                innerHTML: markdown(message.content ?? ""),
+              }),
+        );
+      }
+
+      function fill(node, entries, chosen) {
+        const key = JSON.stringify(entries);
+        if (node.dataset.key !== key) {
+          node.dataset.key = key;
+          node.replaceChildren(
+            ...entries.map(([value, label]) => make("option", { value, textContent: label })),
+          );
+        }
+        if (chosen !== undefined && entries.some(([value]) => value === chosen))
+          node.value = chosen;
+      }
+
+      function showCommand() {
+        const bot = state.bots.find((entry) => entry.id === $("bot").value);
+        fill(
+          $("name"),
+          (bot?.commands ?? []).map(({ name }) => [name, `/${name}`]),
+          $("name").value,
+        );
+        const command = bot?.commands.find((entry) => entry.name === $("name").value);
+        $("about").textContent = command?.description ?? "";
+        const key = `${bot?.id}/${command?.name}`;
+        if ($("options").dataset.key === key) return;
+        $("options").dataset.key = key;
+        $("options").replaceChildren(
+          ...(command?.options ?? []).map((option) => {
+            const props = { name: option.name, required: option.required };
+            const input = option.choices
+              ? make(
+                  "select",
+                  props,
+                  make("option", { value: "", textContent: "" }),
+                  ...option.choices.map((entry) =>
+                    make("option", { value: entry.value, textContent: entry.name }),
+                  ),
+                )
+              : option.type === "Boolean"
+                ? make(
+                    "select",
+                    props,
+                    ...["", "true", "false"].map((value) =>
+                      make("option", {
+                        value,
+                        textContent: { true: "Yes", false: "No" }[value] ?? "",
+                      }),
+                    ),
+                  )
+                : make("input", {
+                    ...props,
+                    type: option.type === "Integer" ? "number" : "text",
+                    autocomplete: "off",
+                  });
+            input.dataset.type = option.type;
+            return make(
+              "label",
+              {},
+              make("span", { textContent: option.name }),
+              input,
+              make("small", { textContent: option.description }),
+            );
+          }),
+        );
+      }
+
+      function show() {
+        $("server").textContent = state.server;
+        fill(
+          $("as"),
+          state.people.filter((person) => !person.bot).map((person) => [person.id, person.name]),
+          as,
+        );
+        const texts = state.channels.filter((channel) => !channel.voice);
+        const isDirect = channelId === "direct";
+        $("texts").replaceChildren(
+          ...texts.map((channel) =>
+            make("button", {
+              type: "button",
+              className: "channel",
+              ariaCurrent: channel.id === channelId,
+              textContent: `# ${channel.name}`,
+              onclick: () => openChannel(channel.id),
+            }),
+          ),
+          make("button", {
+            type: "button",
+            className: "channel",
+            ariaCurrent: isDirect,
+            textContent: `Direct messages (${state.directMessages.length})`,
+            onclick: () => openChannel("direct"),
+          }),
+        );
+        const me = state.people.find((person) => person.id === as);
+        $("voices").replaceChildren(
+          ...state.channels
+            .filter((channel) => channel.voice)
+            .flatMap((channel) => [
+              make("button", {
+                type: "button",
+                className: "channel",
+                title: "Join",
+                ariaCurrent: me?.channelId === channel.id,
+                textContent: `🔊 ${channel.name}`,
+                onclick: () => act("move", { channelId: channel.id }),
+              }),
+              make(
+                "ul",
+                { className: "inside" },
+                channel.status ? make("li", { textContent: channel.status }) : null,
+                ...state.people
+                  .filter((person) => person.channelId === channel.id)
+                  .map((person) => make("li", { textContent: person.name })),
+              ),
+            ]),
+        );
+        $("leave").hidden = !me?.channelId;
+        const log = $("messages");
+        const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+        const messages = isDirect
+          ? state.directMessages
+          : (state.channels.find((channel) => channel.id === channelId)?.messages ?? []);
+        const key = JSON.stringify([channelId, messages, as]);
+        if (log.dataset.key !== key) {
+          log.dataset.key = key;
+          log.replaceChildren(
+            ...messages.map((message) => drawMessage({ ...message, canClick: !isDirect })),
+          );
+          if (atEnd) log.scrollTop = log.scrollHeight;
+        }
+        fill(
+          $("bot"),
+          state.bots.map((bot) => [bot.id, bot.name]),
+          $("bot").value,
+        );
+        showCommand();
+        $("dashboard").href = `/api/v1/auth/login?${new URLSearchParams({ as, page: "/" })}`;
+        $("problems").replaceChildren(
+          ...(state.problems.length
+            ? state.problems.map((text) => make("li", { textContent: text }))
+            : [make("span", { textContent: "None" })]),
+        );
+      }
+
+      async function load() {
+        const response = await fetch(`/sim/state?${new URLSearchParams(as ? { as } : {})}`);
+        state = await response.json();
+        as = state.viewer;
+        channelId ??= state.channels.find((channel) => !channel.voice)?.id;
+        show();
+      }
+      const openChannel = (id) => {
+        channelId = id;
+        show();
+        $("messages").scrollTop = $("messages").scrollHeight;
+      };
+
+      $("as").onchange = (event) => {
+        as = event.target.value;
+        void load();
+      };
+      $("leave").onclick = () => act("move", { channelId: null });
+      $("bot").onchange = showCommand;
+      $("name").onchange = showCommand;
+      $("say").onsubmit = async (event) => {
+        event.preventDefault();
+        const input = event.target.elements.content;
+        if (input.value.trim() && (await act("say", { content: input.value }))) input.value = "";
+      };
+      $("command").onsubmit = async (event) => {
+        event.preventDefault();
+        const options = {};
+        for (const input of $("options").querySelectorAll("input, select")) {
+          if (input.value === "") continue;
+          const { type } = input.dataset;
+          options[input.name] =
+            type === "Integer"
+              ? Number(input.value)
+              : type === "Boolean"
+                ? input.value === "true"
+                : input.value;
+        }
+        await act("command", { botId: $("bot").value, name: $("name").value, options });
+      };
+      const events = new EventSource("/sim/events");
+      events.onmessage = load;
+      addEventListener("pagehide", () => events.close());
+      await load();
+      $("messages").scrollTop = $("messages").scrollHeight;
+    </script>
+  </body>
+</html>

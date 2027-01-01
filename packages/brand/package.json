@@ -1,0 +1,26 @@
+{
+  "name": "@umc/brand",
+  "version": "2.0.0",
+  "private": true,
+  "description": "The logo, its colours and the script that writes every size of it.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./mark.js": {
+      "types": "./src/mark.d.ts",
+      "default": "./src/mark.js"
+    },
+    "./assets/*": "./assets/*"
+  },
+  "scripts": {
+    "build:assets": "node src/build.js",
+    "build:icons": "node src/icons.js",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "catalog:",
+    "@umc/eslint-config": "workspace:*",
+    "eslint": "catalog:",
+    "lucide-static": "catalog:"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "name": "@umc/dashboard",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Web dashboard for owners and customers.",
+  "type": "module",
+  "exports": {
+    "./demo": "./demo/build.js"
+  },
+  "scripts": {
+    "dev": "vite",
+    "start": "vite preview",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@umc/brand": "workspace:*",
+    "clsx": "catalog:",
+    "lucide-react": "catalog:",
+    "radix-ui": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-router": "catalog:",
+    "tailwind-merge": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@umc/api": "workspace:*",
+    "@umc/eslint-config": "workspace:*",
+    "@vitejs/plugin-react": "catalog:",
+    "eslint": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

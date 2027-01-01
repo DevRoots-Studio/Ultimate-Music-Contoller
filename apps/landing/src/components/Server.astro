@@ -1,0 +1,346 @@
+---
+import { EXAMPLES } from "../data/tracks";
+import BotFace from "./BotFace.astro";
+import Edge from "./Edge.astro";
+
+const [echo, juniper, marlow] = EXAMPLES as [
+  (typeof EXAMPLES)[0],
+  (typeof EXAMPLES)[0],
+  (typeof EXAMPLES)[0],
+];
+const ROOMS = [
+  { id: "lounge", name: "Lounge", color: echo.colors[0], people: echo.people, bot: echo },
+  { id: "gaming", name: "Gaming", color: juniper.colors[0], people: juniper.people, bot: juniper },
+  { id: "study", name: "Study", color: marlow.colors[0], people: marlow.people, bot: null },
+  { id: "movies", name: "Movies", color: "#a9f3d1", people: ["Omar"], bot: null },
+];
+---
+
+<section class="section" id="how" data-server>
+  <div class="head">
+    <h2>Ask for a song, and a free bot comes</h2>
+    <p class="lead">Try it. Go to a channel and send the message. Three bots look after four channels.</p>
+  </div>
+  <div class="board">
+    <div class="rooms" role="group" aria-label="Go to a channel">
+      {
+        ROOMS.map(({ id, name, color, people, bot }) => (
+          <div class="room" data-room={id} style={`--room: ${color}`}>
+            <button type="button" aria-pressed={id === "study" ? "true" : "false"}>
+              <span class="hidden">Go to </span>
+              {name}
+            </button>
+            <p class="people">
+              {people.map((person) => (
+                <span>{person}</span>
+              ))}
+              {id === "study" && (
+                <strong data-you>You</strong>
+              )}
+            </p>
+            <div class="seat" data-seat>
+              {bot && (
+                <div class="bot" data-bot={bot.bot} data-title={bot.title}>
+                  <BotFace example={bot} />
+                  <p>
+                    <b>{bot.bot}</b>
+                    <span data-plays>{bot.title}</span>
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        ))
+      }
+    </div>
+    <div class="chat">
+      <div class="bench">
+        <p data-bench>Free now</p>
+        <div class="seat" data-free>
+          <div class="bot" data-bot={marlow.bot}>
+            <BotFace example={marlow} />
+            <p><b>{marlow.bot}</b><span data-plays></span></p>
+          </div>
+        </div>
+      </div>
+      <div class="answer" aria-live="polite">
+        <p class="said" data-said>You are in Study. Send the message to hear what happens.</p>
+      </div>
+      <div class="bar">
+        <code>/play Paper Boats</code>
+        <button type="button" class="key" data-send>Send</button>
+      </div>
+      <button type="button" class="again" data-again>Start again</button>
+    </div>
+  </div>
+  <p class="note">An example server. The answers are the ones the bots give.</p>
+  <Edge color="var(--sun)" seed={2} />
+</section>
+
+<style>
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+    align-items: end;
+    gap: 1.5rem clamp(2rem, 5vw, 6rem);
+  }
+  .board {
+    margin-top: clamp(2.5rem, 5vw, 5rem);
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+    gap: 1rem;
+  }
+  .rooms {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+  .room {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    min-height: clamp(13rem, 20vw, 19rem);
+    padding: clamp(1rem, 1.8vw, 1.8rem);
+    border-radius: 1.4rem;
+    background: var(--room);
+    box-shadow: 0 0.5rem 0 color-mix(in oklab, var(--room), black 32%);
+    transition:
+      translate 200ms var(--press),
+      box-shadow 200ms var(--press);
+  }
+  .room:has([aria-pressed="true"]) {
+    translate: 0 0.35rem;
+    box-shadow: 0 0.15rem 0 color-mix(in oklab, var(--room), black 32%);
+  }
+  .room > button {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-stretch: 125%;
+    font-weight: 800;
+    font-size: clamp(1.25rem, 2.7vw, 2.6rem);
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+  }
+  /* The whole room can be pressed. */
+  .room > button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  .room:has(:focus-visible) {
+    outline: 3px solid var(--ink);
+    outline-offset: 4px;
+  }
+  .room > button:focus-visible {
+    outline: none;
+  }
+  .people {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.1rem 0.8rem;
+    margin-top: 0.5rem;
+    line-height: 1.7;
+  }
+  .people strong {
+    padding: 0 0.6rem;
+    border-radius: 0.45rem;
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 650;
+  }
+  .seat {
+    align-self: end;
+    min-height: 4rem;
+    display: flex;
+    align-items: end;
+  }
+  .bot {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    line-height: 1.25;
+  }
+  .bot :global(svg) {
+    width: 4rem;
+    flex: none;
+  }
+  .bot b,
+  .bot span {
+    display: block;
+  }
+  .bot b {
+    font-weight: 700;
+  }
+  .chat {
+    display: grid;
+    grid-template-rows: auto 1fr auto auto;
+    gap: 1.2rem;
+    padding: clamp(1.1rem, 1.8vw, 1.8rem);
+    border-radius: 1.4rem;
+    background: var(--forest);
+    color: var(--paper);
+    box-shadow: 0 0.5rem 0 #021d13;
+    --text: var(--paper);
+  }
+  .bench {
+    min-height: 6.4rem;
+  }
+  .bench > p {
+    color: var(--mint);
+    margin-bottom: 0.6rem;
+  }
+  .said {
+    white-space: pre-line;
+    font-size: 1.15rem;
+    line-height: 1.4;
+  }
+  .answer {
+    align-self: end;
+    min-height: 7.5rem;
+    display: flex;
+    align-items: end;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8rem;
+    padding: 0.55rem 0.6rem 0.9rem 1rem;
+    border-radius: 1rem;
+    background: #0c5039;
+  }
+  .bar code {
+    font: inherit;
+    font-weight: 600;
+  }
+  .bar .key {
+    --top: var(--emerald);
+    --label: var(--ink);
+  }
+  .again {
+    justify-self: start;
+    padding: 0.3rem 0;
+    border: 0;
+    background: none;
+    color: var(--mint);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .note {
+    margin-top: 2rem;
+  }
+  @media (max-width: 1000px) {
+    .head,
+    .board {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 560px) {
+    .rooms {
+      gap: 0.8rem;
+    }
+    .room {
+      min-height: 13.5rem;
+    }
+    .bot {
+      display: grid;
+      gap: 0.3rem;
+    }
+    .bot :global(svg) {
+      width: 3.2rem;
+    }
+    .room .bot {
+      font-size: 0.92rem;
+    }
+  }
+</style>
+
+<script>
+  import { clock, EXAMPLES } from "../data/tracks";
+
+  const root = document.querySelector<HTMLElement>("[data-server]")!;
+  const board = root.querySelector<HTMLElement>(".board")!;
+  const first = [...board.querySelectorAll<HTMLElement>("[data-seat], [data-free], .people")].map(
+    (node) => [node, [...node.children]] as const,
+  );
+  const said = root.querySelector<HTMLElement>("[data-said]")!;
+  const start = said.textContent!;
+  const you = root.querySelector<HTMLElement>("[data-you]")!;
+  const free = root.querySelector<HTMLElement>("[data-free]")!;
+  const SONG = EXAMPLES[0]!.seconds;
+  const isStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /** How many songs wait in a channel, and when the next one could start. */
+  let queues: Record<string, { songs: number; wait: number }>;
+  const fresh = () => ({
+    lounge: { songs: 2, wait: 372 },
+    gaming: { songs: 0, wait: EXAMPLES[1]!.seconds - EXAMPLES[1]!.at },
+  });
+  queues = fresh();
+  const roomOf = (node: Element) => node.closest<HTMLElement>("[data-room]")!;
+
+  /** Moves something to another place and lets it travel there. */
+  function travel(node: HTMLElement, place: HTMLElement, milliseconds: number) {
+    const from = node.getBoundingClientRect();
+    place.append(node);
+    if (isStill) return;
+    const to = node.getBoundingClientRect();
+    const [x, y] = [from.left - to.left, from.top - to.top];
+    node.animate(
+      [
+        { transform: `translate(${x}px, ${y}px)`, zIndex: 3 },
+        { transform: "translate(0, 0)", zIndex: 3 },
+      ],
+      { duration: milliseconds, easing: "cubic-bezier(0.77, 0, 0.175, 1)" },
+    );
+  }
+  function go(room: HTMLElement) {
+    for (const button of board.querySelectorAll<HTMLElement>(".room > button")) {
+      button.ariaPressed = String(roomOf(button) === room);
+    }
+  }
+
+  function send() {
+    const room = roomOf(you);
+    const name = room.dataset.room!;
+    const here = room.querySelector<HTMLElement>("[data-bot]");
+    const idle = free.querySelector<HTMLElement>("[data-bot]");
+    const queue = queues[name];
+    if (here && queue) {
+      queue.songs += 1;
+      said.textContent = `Added to the queue\nPaper Boats\nNumber ${queue.songs} · starts in about ${clock(queue.wait)}`;
+      queue.wait += SONG;
+    } else if (idle) {
+      idle.querySelector("[data-plays]")!.textContent = "Paper Boats";
+      travel(idle, room.querySelector<HTMLElement>("[data-seat]")!, 620);
+      queues[name] = { songs: 0, wait: SONG };
+      root.querySelector("[data-bench]")!.textContent = "Nobody is free";
+      said.textContent = `${idle.dataset.bot} joins you.\nNow playing: Paper Boats`;
+    } else {
+      said.textContent = "All music bots are busy in other channels.";
+    }
+  }
+
+  board.addEventListener("click", (event) => {
+    const target = event.target as Element;
+    if (target.closest("[data-send]")) send();
+    else if (target.closest("[data-again]")) {
+      for (const [node, children] of first) node.replaceChildren(...children);
+      queues = fresh();
+      free.querySelector("[data-plays]")!.textContent = "";
+      root.querySelector("[data-bench]")!.textContent = "Free now";
+      said.textContent = start;
+      go(roomOf(you));
+    } else if (target.closest(".room > button")) {
+      const room = roomOf(target);
+      if (room === roomOf(you)) return;
+      travel(you, room.querySelector<HTMLElement>(".people")!, 320);
+      go(room);
+      said.textContent = `You are in ${room.querySelector("button")!.lastChild!.textContent!.trim()}.`;
+    }
+  });
+</script>

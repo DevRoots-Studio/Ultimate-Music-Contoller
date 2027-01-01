@@ -1,0 +1,30 @@
+{
+  "name": "@umc/landing",
+  "version": "3.0.0",
+  "private": true,
+  "description": "The website that presents the music bots.",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "start": "astro preview",
+    "build": "astro build",
+    "typecheck": "astro check",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/alexandria": "catalog:",
+    "@fontsource-variable/mona-sans": "catalog:",
+    "@umc/brand": "workspace:*",
+    "astro": "catalog:"
+  },
+  "devDependencies": {
+    "@astrojs/check": "catalog:",
+    "@umc/dashboard": "workspace:*",
+    "@umc/eslint-config": "workspace:*",
+    "@umc/player": "workspace:*",
+    "eslint": "catalog:",
+    "typescript": "catalog:landing",
+    "vitest": "catalog:"
+  }
+}

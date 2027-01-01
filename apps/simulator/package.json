@@ -1,0 +1,26 @@
+{
+  "name": "@umc/simulator",
+  "version": "3.0.0",
+  "private": true,
+  "description": "A Discord that only exists on this computer, to try and test the bots without a server.",
+  "type": "module",
+  "scripts": {
+    "sim": "node src/server.js",
+    "lint": "eslint .",
+    "test": "node --test --test-force-exit \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "@umc/api": "workspace:*",
+    "@umc/bot": "workspace:*",
+    "@umc/core": "workspace:*",
+    "@umc/player": "workspace:*",
+    "discord.js": "catalog:"
+  },
+  "devDependencies": {
+    "@umc/eslint-config": "workspace:*",
+    "eslint": "catalog:"
+  },
+  "exports": {
+    "./*": "./src/*"
+  }
+}

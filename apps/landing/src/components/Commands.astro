@@ -1,0 +1,78 @@
+---
+import { COMMANDS } from "../data/commands";
+import Edge from "./Edge.astro";
+---
+
+<section class="section" id="commands">
+  <div class="head">
+    <h2>Say it in English or Arabic</h2>
+    <p class="lead">
+      Write the command with a slash, or only the word if your server has a music chat.
+    </p>
+  </div>
+  <dl>
+    {
+      COMMANDS.map(({ what, slash, arabic }) => (
+        <div>
+          <dt>
+            <span class="wide">{slash}</span>
+            <span class="arabic" lang="ar" dir="rtl">
+              {arabic}
+            </span>
+          </dt>
+          <dd>{what}</dd>
+        </div>
+      ))
+    }
+  </dl>
+  <Edge color="var(--sun)" seed={6} />
+</section>
+
+<style>
+  .section {
+    --ground: var(--mint);
+  }
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+    align-items: end;
+    gap: 1.5rem clamp(2rem, 5vw, 6rem);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(2.2rem, 4.4vw, 4.6rem) clamp(1.5rem, 5vw, 6rem);
+    margin-top: clamp(3rem, 6vw, 6rem);
+  }
+  dt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 1rem;
+    font-size: clamp(1.4rem, 2.35vw, 2.4rem);
+  }
+  .arabic {
+    font-family: "Alexandria Variable", sans-serif;
+    font-weight: 700;
+    line-height: 1.5;
+    color: #08704a;
+  }
+  dd {
+    margin-top: 0.2rem;
+  }
+  @media (max-width: 1000px) {
+    .head {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    dl {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 620px) {
+    dl {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.5rem;
+    }
+  }
+</style>
