@@ -22,8 +22,9 @@ export function AccountPage({ me }: { me: Me }) {
             icon={LogOut}
             onClick={async () => {
               await api.post("/auth/logout").catch(() => {});
-              client.clear();
+              // "me" has to stay: what listens to it wouldn't hear about a new one.
               client.setQueryData(["me"], null);
+              client.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== "me" });
             }}
           >
             Sign out
